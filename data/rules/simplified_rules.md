@@ -174,6 +174,7 @@ There's special handling for য-ফলা and ব-ফলা:
   - `ky` → `ক্য` (k + hasant + ya)
   - `kw` → `ক্ব` (k + hasant + ba)
   - `zy` / `zY` → `য্য` (regular `z` base + ya-phola marker)
+  - `yy` → `য্য` (source inventory, `shoyya` → `শয্যা`); a capital `Y` after `y` or `Y` puts the ya-phola on `য়` instead: `yY` / `YY` → `য়্য`, `royYal` → `রয়্যাল`, `saiyYed` → `সাইয়্যেদ`
   - `bw` → `ব্ব` (regular `b` base + ba-phola marker)
   - Valid phola clusters may also be typed with an explicit boundary: `k,,y` → `ক্য`, `k,,w` → `ক্ব`, `m,,w,,r` → `ম্ব্র`
   - `mw` → `ম্ব`, `mwr` → `ম্ব্র`

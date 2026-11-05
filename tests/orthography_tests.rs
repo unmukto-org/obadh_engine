@@ -1545,3 +1545,35 @@ fn test_engine_never_stacks_a_vowel_sign_or_hangs_one_off_a_numeral() {
             .join("\n")
     );
 }
+
+#[test]
+fn capital_y_after_y_puts_ya_phola_on_antastha_y() {
+    let engine = ObadhEngine::new();
+    for (input, expected) in [
+        ("yY", "য়্য"),
+        ("YY", "য়্য"),
+        ("y,,Y", "য়্য"),
+        ("royYal", "রয়্যাল"),
+        ("saiyYed", "সাইয়্যেদ"),
+        ("iyYuth", "ইয়্যুথ"),
+        ("sofTowyYar", "সফটওয়য়্যার"),
+        // `yy` is the source inventory's য্য, and the other spellings stay with it.
+        ("yy", "য্য"),
+        ("Yy", "য্য"),
+        ("y,,y", "য্য"),
+        ("zy", "য্য"),
+        ("zY", "য্য"),
+        ("shoyya", "শয্যা"),
+        ("sahayy", "সাহায্য"),
+        // The neighbouring য় paths do not change.
+        ("yz", "য়য"),
+        ("y,,z", "য়্য"),
+        ("yaY", "য়্যা"),
+        ("royaYl", "রয়্যাল"),
+        ("kY", "ক্য"),
+        ("TrYak", "ট্র্যাক"),
+        ("rYab", "র\u{200D}্যাব"),
+    ] {
+        assert_eq!(engine.transliterate(input), expected, "{input}");
+    }
+}
