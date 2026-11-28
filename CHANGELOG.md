@@ -25,6 +25,18 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 - Suggestion safety: 906 slurs and vulgar words (`data/safety/`) are never
   offered as a completion or correction unless typed exactly. Matching is on
   whole words, so চোদ্দ and গুদাম are unaffected.
+- Next-word artifact V4: interpolated modified Kneser-Ney costs with per-row
+  backoff costs, so all n-gram orders rank on one scale; sentence-initial words
+  are anchored on `<bos>`. Built by `tools/autosuggest/build_interpolated_ngram.py`
+  with per-document capped counts, benchmark sentences excluded
+  (`build_benchmark_exclusions.py`) and colloquial sources imported by
+  `import_colloquial.py` (BanglaTLit train, Tatoeba, Bengali YouTube comments).
+  Romanization benchmark next-word top-1 (test): BanglaTLit 3.6% → 9.1%,
+  Dakshina 10.8% → 10.9% against the same recipe without benchmark sentences.
+- Next-word safety: n-gram, personal-overlay, generator and open-vocabulary
+  next words skip the safety list and its context-only pairs before the list
+  is truncated. `AutosuggestLm::is_suppressed_after_id` and
+  `AutosuggestOpenVocabRejectionKind::Suppressed` are new.
 
 ### Changed
 
@@ -35,6 +47,10 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
   radius of one, and exact English loanwords lead the list. `suggest_detailed`
   p99 on the benchmark test split drops from 4.7 to 8.0 ms to 3.5 to 4.8 ms on
   an M-series Mac.
+- Clients must replace `autosuggest-ngram-c64.bin` with the V4 build (same
+  name; older engines reject it as an unsupported version). Personal snapshots
+  saved against the previous artifact no longer match its vocabulary
+  fingerprint and load as empty. Mean c64 lookup goes from 0.13 to 0.19 us.
 
 ### Fixed
 

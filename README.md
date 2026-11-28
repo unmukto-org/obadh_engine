@@ -367,9 +367,43 @@ cargo run --release --features cli --bin obadh-autocorrect -- suggest-fst \
 Autosuggest is the next-word layer above committed Bengali text. It does not run
 while a Roman token is active and does not replace active-word autocorrect.
 
-The static runtime is a compact n-gram candidate generator with suffix backoff.
-The browser playground uses the compact c16 artifact. Native integrations can
-use the c64 candidate artifact plus an optional scorer or generator model.
+The static runtime is a compact n-gram candidate generator. The browser
+playground uses the compact c16 artifact (V3: rows ordered by raw count, longest
+matching row first). Native integrations use the c64 artifact (V4) plus an
+optional scorer or generator model.
+
+V4 stores interpolated modified Kneser-Ney estimates: each candidate carries a
+quantized cost (`-ln P`) and each context row the cost of backing off from it.
+The runtime adds the backoff cost of every row it passes, so a fourgram, a
+trigram and a unigram candidate compete on one probability scale, and a sparse
+context's few continuations no longer crowd out better-supported shorter
+contexts. At a sentence start the first words are anchored on `<bos>`
+(`<bos> আমি` is its own trigram row). The c64 build adds openly licensed
+colloquial text (BanglaTLit train comments, Tatoeba, Bengali YouTube comments)
+at 10x weight, caps each n-gram at two counts per 100-sentence document
+window, and leaves out every sentence that shares a 5-gram with the
+romanization benchmark's dev or test text
+(`tools/autosuggest/build_interpolated_ngram.py`).
+
+Next-word accuracy on the romanization benchmark (test split, top-1 / top-3 /
+top-6, model only, gold prior words):
+
+| Artifact | Dakshina sentences | BanglaTLit comments |
+| --- | --- | --- |
+| previous c64 (V3) | 11.58 / 19.23 / 24.58 | 3.57 / 6.68 / 10.06 |
+| previous recipe without benchmark sentences | 10.76 / 18.30 / 23.69 | 3.57 / 6.66 / 10.06 |
+| c64 V4 | 10.93 / 18.52 / 23.80 | 9.05 / 16.24 / 21.57 |
+
+The previous artifact had counted 7,332 of the 9,896 Dakshina benchmark
+sentences verbatim from Wikipedia, so its Dakshina numbers are inflated; the
+middle row is the honest baseline. BanglaTLit's gain is mostly in-domain: its
+train comments and the benchmark come from the same forums. Without them the
+same build scores 4.51 / 8.12 / 11.80 there.
+
+Every next-word list (n-gram, personal overlay, generator tokens and
+open-vocabulary text) skips the words on the suggestion safety list
+(`crate::safety`) and its context-only pairs (`কুত্তার বাচ্চা`). Filtering happens
+while candidates are merged, so the list still holds the requested count.
 
 The neural path is intentionally bounded and platform-runtime agnostic. A scorer
 model ranks a static candidate pool. A generator model can return known-vocab
@@ -409,7 +443,9 @@ For keyboard integrations:
 - restore with `import_personal_snapshot`
 - call `push_boundary()` on sentence/editor boundaries
 
-Validate the packaged generator:
+Validate the packaged generator. The current generator package was trained
+against the previous V3 c64 artifact and its manifest pins it, so validation
+fails against the V4 c64 until the package is retrained or re-validated:
 
 ```bash
 cargo run --release --features cli --bin obadh-autosuggest -- validate-generator \
@@ -544,8 +580,15 @@ Corpus snapshot used by the current autosuggest package:
 | Bangla newspaper | `408,471` | `8,887,488` | `105,605,338` |
 | total | `578,220` | `13,344,360` | `161,638,268` |
 
-The autosuggest vocabulary uses `32,768` tokens, covers `148,611,832` corpus
-tokens, and reaches `91.94%` token coverage.
+The c64 artifact also counts `56,717` BanglaTLit train sentences (MIT),
+`15,711` Tatoeba sentences (CC BY 2.0 FR) and `16,069` Bengali YouTube drama
+comments (CC BY 4.0, Sazzed); sources and attribution are in
+`data/autosuggest/README.md`.
+
+The base autosuggest vocabulary uses `32,768` tokens, covers `148,611,832` corpus
+tokens, and reaches `91.94%` token coverage. The c64 vocabulary appends `4,028`
+colloquial words (IDs `32768..36795`) and ships as
+`autosuggest-ngram-c64.vocab.tsv`.
 
 ## WASM Playground
 
@@ -630,10 +673,10 @@ passes unsupported characters through (`ké` gives `কé`).
 | English loanword FST bytes | `93,324` |
 | optimized WASM | about `280 KB` |
 | autosuggest n-gram artifact | `25,195,978` bytes |
-| autosuggest c64 candidate artifact | `29,486,274` bytes |
+| autosuggest c64 candidate artifact | `32,621,484` bytes (V4) |
 | autosuggest INT8 generator | `18,492,708` bytes |
 | autosuggest Core ML generator package | `17,668,804` bytes |
-| autosuggest native context lookup sample | `~0.185 us` |
+| autosuggest native context lookup sample | `~0.19 us` (c64 V4, top 5) |
 | autosuggest c64 candidate-input sample | `~0.83 us` |
 | autosuggest generator scored-union handoff | `~14.38 us` release, personal-aware |
 | autosuggest Core ML generator sample | `~459 us` |
@@ -642,7 +685,7 @@ Autosuggest package quality snapshot:
 
 | Path | top-1 all | top-5 all | top-10 all |
 | --- | ---: | ---: | ---: |
-| static c64 pool | `16.84%` | `31.34%` | `37.99%` |
+| static c64 pool (V3) | `16.84%` | `31.34%` | `37.99%` |
 | scored-union GRU256 | `16.84%` | `32.89%` | `39.42%` |
 
 Replay and held-out metrics are regression signals for runtime packaging, not
