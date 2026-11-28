@@ -147,11 +147,15 @@ def prepare_dakshina_sentences(root, writer):
         split = split_of.get(native)
         if split is None:
             continue
-        for pos, (bn, rom) in enumerate(pairs):
+        # Row ids carry the Bangla token index, which is also the next-word row's
+        # position, so the two layers can be joined per word.
+        bn_index = 0
+        for bn, rom in pairs:
+            width = len([t for t in bn.split(" ") if t])
             # Lines that hold several tokens are non 1-1 alignments; skip them.
-            if " " in bn or " " in rom:
-                continue
-            active_row(writer, "dakshina-sent", split, f"{sent_id}:{pos}", rom, bn, pos=pos)
+            if width == 1 and " " not in rom:
+                active_row(writer, "dakshina-sent", split, f"{sent_id}:{bn_index}", rom, bn, pos=bn_index)
+            bn_index += width
         tokens = [norm_bn(bn) for bn, _ in pairs for bn in bn.split(" ") if bn]
         next_rows(writer, "dakshina-sent", split, sent_id, tokens)
 
@@ -235,7 +239,7 @@ def prepare_banglatlit(root, writer, stats):
                     # Annotators replaced usernames with ইউজার ("user").
                     if bn[b] == "\u0987\u0989\u099c\u09be\u09b0" and not rom[a].startswith(("us", "iu", "yu")):
                         continue
-                    kept += int(active_row(writer, "banglatlit", split, f"{sent_id}:{a}", rom[a], bn[b], pos=a))
+                    kept += int(active_row(writer, "banglatlit", split, f"{sent_id}:{b}", rom[a], bn[b], pos=b))
         stats[f"banglatlit.{split}.roman_tokens"] = tokens
         stats[f"banglatlit.{split}.aligned_word_pairs_kept"] = kept
 
