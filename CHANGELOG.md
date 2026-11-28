@@ -8,28 +8,31 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
-## [0.10.1] - 2026-11-28
+## [0.11.0] - 2026-11-28
 
-A fix release from an audit of 0.10.0. The C ABI is unchanged (version 3), as
-are the record layout and the confidence scale. Deterministic output changes
-in the cases listed under Changed.
+A release from an audit of 0.10.0. It is a minor version because deterministic
+output changes in the cases listed under Changed. The C ABI is unchanged
+(version 3), as are the record layout and the confidence scale.
 
 ### Changed
 
 - Lowercase `o` after a ya-phola or ba-phola is the inherent vowel at the end
   of a word too, as in Avro: `bishwo` gives বিশ্ব, `sotyo` gives সত্য, `modhyo`
   gives মধ্য. They gave বিশ্বো, সত্যো and মধ্যো. Uppercase `O` still writes ো.
+- `jn` is জ + ন, as in Avro: `rajniti` gives রাজনিতি (was রাজ্ঞিতি), and the
+  learned channel then offers রাজনীতি. জ্ঞ is typed `gg` (`ggan`, `biggan`) or
+  `jNG`. `jnan` no longer writes জ্ঞান directly; the channel offers it first.
 - `nc` is ঞ্চ, as `nj` is ঞ্জ and as in Avro: `oncol` gives অঞ্চল and `poncash`
   gives পঞ্চাশ. `nch` and `nk` stay unjoined (`shunche` → শুনছে, `jibonke` →
   জিবনকে).
 - A hasant typed after a cluster that already formed continues that cluster:
   `kr,,y` gives ক্র্য (was ক্র্য়), `cch,,w` gives চ্ছ্ব, `kk,,k` gives ক্ক্ক (was
-  কক্ক), `jn,,l` gives জ্ঞ্ল.
+  কক্ক), `gg,,l` gives জ্ঞ্ল.
 - A conjunct is found by its typed components, not by the letters they spell
   when run together: `xh` gives ক্সহ (was ক্ষ), `dHr` gives দহ্র (was ধ্র),
   `k,,s,,h` gives ক্স্হ (was ক্ষ). Only inputs with `x`, `q`, `H` or `,,` change.
 - A ya-phola keeps the listed form of the conjunct under it: `matsy` gives
-  মাৎস্য (was মাত্স্য), `jny` and `ggy` give জ্ঞ্য, `kkhNy` gives ক্ষ্ণ্য. Casual
+  মাৎস্য (was মাত্স্য), `ggy` gives জ্ঞ্য, `kkhNy` gives ক্ষ্ণ্য. Casual
   spellings such as `biggyan` change with it (বিজ্ঞ্যান, was বিগ্গ্যান; Avro
   writes the same).
 - A deliberately typed real word is left alone. When the Roman input has a

@@ -79,7 +79,7 @@ stores.
 
 ## Baseline
 
-Engine 0.10.1 (`bn.fst` fingerprint `e38a2b18aab9c595`, `translit.bin`
+Engine 0.11.0 (`bn.fst` fingerprint `e38a2b18aab9c595`, `translit.bin`
 `5a2ee5ad2b64f3a6`, n-gram `952995078c1319ca`), test split:
 
 | set | n | det-exact | top-1 | top-3 | top-5 | commit (auto-insert on) | gold in bn.fst |
