@@ -10,6 +10,15 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ### Fixed
 
+- `rr,,Z` and `rr,,nga` no longer come out as Roman text; they give র্য and র্ঙা
+  like `rrZ` and `rrNga`.
+- A ya-phola keeps the listed form of the conjunct under it: `matsy` gives
+  মাৎস্য (was মাত্স্য), `jny` and `ggy` give জ্ঞ্য, `kkhNy` gives ক্ষ্ণ্য. Casual
+  spellings such as `biggyan` change with it (বিজ্ঞ্যান, was বিগ্গ্যান).
+- A dropped hasant no longer disables the reph-ya marker: `a,,rY` gives আর‍্য
+  like `arY`.
+- Transliteration time is linear in word length for repeated reph and reph-ya
+  units. 4 kB of `krY` took 24 s and 32 kB of `rrk` took 1.7 s.
 - A damaged or truncated `bn.fst` or loanword FST is refused at load. It used
   to open and then panic inside the `fst` crate on lookup, which aborts the
   host through the C ABI. `FstLexicon::from_bytes`, `LoanwordLexicon::from_bytes`
