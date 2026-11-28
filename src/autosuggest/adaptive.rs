@@ -183,7 +183,8 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         personal: PersonalAutosuggest,
         options: AutosuggestOptions,
     ) -> Self {
-        let capacity = session_repetition_guard_pool_limit(options.max_candidates);
+        let capacity = session_repetition_guard_pool_limit(options.max_candidates)
+            .min(super::lm::CANDIDATE_RESERVE_LIMIT);
         Self {
             lm,
             personal,
@@ -1386,7 +1387,9 @@ impl PersonalAutosuggest {
         context: AutosuggestContext,
         options: AutosuggestOptions,
     ) -> Result<AutosuggestResult<'a>, AutosuggestArtifactError> {
-        let limit = options.max_candidates.max(1);
+        let limit = options
+            .max_candidates
+            .clamp(1, super::lm::CANDIDATE_RESERVE_LIMIT);
         let mut personal = Vec::with_capacity(limit);
         let mut model = Vec::with_capacity(limit);
         let mut candidates = Vec::with_capacity(limit);
@@ -2523,6 +2526,7 @@ fn personal_snapshot_header_len(version: u32) -> Result<usize, PersonalAutosugge
 }
 
 fn reserve_to<T>(values: &mut Vec<T>, capacity: usize) {
+    let capacity = capacity.min(super::lm::CANDIDATE_RESERVE_LIMIT);
     if values.capacity() < capacity {
         // Vec reservations are additional to len, not to existing capacity.
         values.reserve_exact(capacity - values.len());

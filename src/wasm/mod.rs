@@ -39,7 +39,12 @@ fn now() -> f64 {
     get_performance().map_or(0.0, |performance| performance.now())
 }
 
+/// Most slots a scratch buffer reserves ahead of time; `limit` comes from
+/// JavaScript, and a reservation of that size would abort the module.
+const SCRATCH_RESERVE_LIMIT: usize = 256;
+
 fn reserve_vec_to<T>(values: &mut Vec<T>, capacity: usize) {
+    let capacity = capacity.min(SCRATCH_RESERVE_LIMIT);
     if values.capacity() < capacity {
         // Vec reservations are additional to len, not to existing capacity.
         values.reserve_exact(capacity - values.len());
@@ -1274,7 +1279,8 @@ fn autosuggest_candidate_infos_with_text(
     limit: usize,
 ) -> Result<Vec<AutosuggestCandidateInfo>, AutosuggestArtifactError> {
     let limit = limit.max(1);
-    let mut candidates: Vec<AutosuggestCandidateInfo> = Vec::with_capacity(limit);
+    let mut candidates: Vec<AutosuggestCandidateInfo> =
+        Vec::with_capacity(limit.min(SCRATCH_RESERVE_LIMIT));
 
     push_autosuggest_text_infos(personal, text_suggestions, true, limit, &mut candidates);
 

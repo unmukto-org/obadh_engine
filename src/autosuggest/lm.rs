@@ -28,6 +28,11 @@ pub(crate) const PAD_ID: u32 = AUTOSUGGEST_PAD_ID;
 pub(crate) const BOS_ID: u32 = AUTOSUGGEST_BOS_ID;
 pub(crate) const UNK_ID: u32 = AUTOSUGGEST_UNK_ID;
 
+/// Most candidate slots any call reserves ahead of time. `max_candidates` is
+/// a cap on the answer, not a size the caller has promised to fill, so a
+/// larger request grows its buffers on demand instead.
+pub(crate) const CANDIDATE_RESERVE_LIMIT: usize = 256;
+
 #[derive(Debug, Clone, Copy)]
 pub struct AutosuggestOptions {
     pub max_candidates: usize,
@@ -598,7 +603,8 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         context: &str,
         options: AutosuggestOptions,
     ) -> Result<AutosuggestResult<'_>, AutosuggestArtifactError> {
-        let mut candidates = Vec::with_capacity(options.max_candidates.max(1));
+        let mut candidates =
+            Vec::with_capacity(options.max_candidates.clamp(1, CANDIDATE_RESERVE_LIMIT));
         let metadata = self.suggest_for_text_into(context, options, &mut candidates)?;
         Ok(AutosuggestResult {
             context_token_count: metadata.context_token_count,
@@ -624,7 +630,8 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         context_tokens: &[&str],
         options: AutosuggestOptions,
     ) -> Result<AutosuggestResult<'_>, AutosuggestArtifactError> {
-        let mut candidates = Vec::with_capacity(options.max_candidates.max(1));
+        let mut candidates =
+            Vec::with_capacity(options.max_candidates.clamp(1, CANDIDATE_RESERVE_LIMIT));
         let metadata = self.suggest_for_tokens_into(context_tokens, options, &mut candidates)?;
         Ok(AutosuggestResult {
             context_token_count: metadata.context_token_count,
@@ -694,7 +701,8 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         context: AutosuggestContext,
         options: AutosuggestOptions,
     ) -> Result<AutosuggestResult<'_>, AutosuggestArtifactError> {
-        let mut candidates = Vec::with_capacity(options.max_candidates.max(1));
+        let mut candidates =
+            Vec::with_capacity(options.max_candidates.clamp(1, CANDIDATE_RESERVE_LIMIT));
         let metadata = self.suggest_for_context_into(context, options, &mut candidates)?;
         Ok(AutosuggestResult {
             context_token_count: metadata.context_token_count,

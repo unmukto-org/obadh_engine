@@ -37,3 +37,34 @@ fn set_options_grows_scratch_to_the_new_pool() {
     );
 }
 
+#[test]
+fn huge_candidate_limit_does_not_panic() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "ভাত"]);
+    let result = std::panic::catch_unwind(|| {
+        let mut session = session_for(&lm, 64, 1);
+        session.set_options(AutosuggestOptions {
+            max_candidates: usize::MAX,
+        });
+        session.suggest().map(|_| ()).ok();
+    });
+    assert!(result.is_ok(), "session panicked on a huge max_candidates");
+}
+
+#[test]
+fn huge_candidate_limit_does_not_panic_in_suggest_for_text() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "ভাত"]);
+    let result = std::panic::catch_unwind(|| {
+        lm.suggest_for_text(
+            "আমি",
+            AutosuggestOptions {
+                max_candidates: usize::MAX,
+            },
+        )
+        .map(|_| ())
+        .ok();
+    });
+    assert!(
+        result.is_ok(),
+        "suggest_for_text panicked on a huge max_candidates"
+    );
+}
