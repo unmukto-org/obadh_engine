@@ -8,6 +8,36 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+### Fixed
+
+- A damaged or truncated `bn.fst` or loanword FST is refused at load. It used
+  to open and then panic inside the `fst` crate on lookup, which aborts the
+  host through the C ABI. `FstLexicon::from_bytes`, `LoanwordLexicon::from_bytes`
+  and `obadh_autocorrect_open` now check the FST's stored checksum (about 3 ms
+  for `bn.fst`). `FstLexicon::verify` is new.
+- No panic unwinds across the C ABI: every entry point that runs engine code
+  returns its failure value (0, false or null) instead.
+- Safety list lookups and vocab lookups use canonical Bengali spelling. Listed
+  words written with U+09DC, U+09DD or U+09DF, with a two-part ো or ৌ, or with a
+  joiner inside were learned and offered as next words. `safety::canonical_word`
+  is new; `obadh_autocorrect_word_frequency` and
+  `obadh_autocorrect_word_alternatives` accept either spelling.
+- Context-only safety pairs apply after a context word that is not in the
+  n-gram vocab (17 of the 23 are not).
+- `AutocorrectEngine::decide` applies the safety list.
+- A full personal overlay keeps learning: a rejected new entry wears the
+  weakest entry down instead of being dropped without trace.
+- The transliteration channel no longer returns the typed word as its own
+  correction when the Roman input has surrounding whitespace.
+- A very large `max_candidates`, WASM `limit` or scorer `pool_k` no longer
+  panics with a capacity overflow.
+- README install snippets name the current version.
+
+### Changed
+
+- `tools/eval/romanization/run.sh` loads `translit.bin` by default.
+- `cargo clippy --all-targets --all-features -- -D warnings` passes.
+
 ## [0.10.0] - 2026-11-28
 
 ### Added

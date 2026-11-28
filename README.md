@@ -511,6 +511,9 @@ Conventions:
   `confidence` is `0xFFFF` unless the channel is calibrated (source 12).
 - **UTF-8.** Inputs are `(pointer, length)` byte spans; invalid UTF-8 makes the
   call a no-op. A handle is not shared across threads without external locking.
+- **Failure.** `obadh_autocorrect_open` returns null for a lexicon that fails
+  its FST checksum, so a truncated copy is caught at load. A panic inside the
+  engine does not unwind into the caller: the call returns 0, false or null.
 
 The ABI version (`obadh_abi_version`, currently `3`) is independent of the
 crate's semantic version: additive symbols leave it unchanged, while a removed or

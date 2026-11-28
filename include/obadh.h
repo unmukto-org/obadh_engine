@@ -29,6 +29,10 @@
  * UTF-8: inputs are (ptr, len) UTF-8 spans. Invalid UTF-8 makes the call a no-op
  *   (returns 0 / false / null). A zero length is the empty string.
  *
+ * Panics: none is expected. If engine code panics, the call returns 0 / false /
+ *   null instead of unwinding into the caller. This needs a build with
+ *   unwinding panics (the default).
+ *
  * The ABI version (obadh_abi_version) is independent of the crate's semver:
  * additive symbols do not bump it.
  */
@@ -70,7 +74,8 @@ size_t obadh_transliterate_lenient(const ObadhEngine *engine,
 /* ----------------------------------------------------------------- autocorrect */
 
 /* Open from a bn.fst path and an optional loanword FST path (length 0 to omit).
- * Returns NULL on failure. */
+ * Returns NULL on failure, including a file that fails its checksum. The check
+ * reads the whole lexicon once. */
 ObadhAutocorrect *obadh_autocorrect_open(const uint8_t *fst_path, size_t fst_path_len,
                                          const uint8_t *loanword_path, size_t loanword_path_len);
 void              obadh_autocorrect_free(ObadhAutocorrect *autocorrect);
