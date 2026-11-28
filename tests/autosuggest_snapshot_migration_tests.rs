@@ -4,7 +4,7 @@
 //! Needs the real artifacts, so it is ignored by default:
 //!
 //! ```bash
-//! OBADH_LEGACY_NGRAM=path/to/v3/autosuggest-ngram-c64.bin \
+//! OBADH_LEGACY_NGRAM=data/autosuggest/models/ngram/autosuggest-ngram.bin \
 //! OBADH_NGRAM=data/autosuggest/models/ngram/autosuggest-ngram-c64.bin \
 //!   cargo test --test autosuggest_snapshot_migration_tests -- --ignored
 //! ```
@@ -56,18 +56,24 @@ fn snapshot_from_the_shipped_v3_artifact_keeps_its_learned_words_in_v4() {
     session.commit_token("আমি").unwrap();
     session.commit_token("গেলাম").unwrap();
     session.suggest().unwrap();
-    assert!(session
-        .candidates()
-        .iter()
-        .any(|c| c.text == "সমুদ্রে" && c.source == AutosuggestSource::Personal));
+    // আছো was personal text in V3. V4 has it in the vocab, so the import
+    // adopts it as an ordinary learned word.
+    for word in ["সমুদ্রে", "আছো"] {
+        assert!(
+            session
+                .candidates()
+                .iter()
+                .any(|c| c.text == word && c.source == AutosuggestSource::Personal),
+            "{word} is not a learned candidate"
+        );
+    }
     session.suggest_personal_text();
     let learned_text = session
         .personal_text_suggestions()
         .iter()
         .filter_map(|s| session.personal_text_suggestion_text(*s))
         .collect::<Vec<_>>();
-    assert!(learned_text.contains(&"আছো"), "{learned_text:?}");
-    assert!(learned_text.contains(&"ঝুমঝুমি"), "{learned_text:?}");
+    assert_eq!(learned_text, ["ঝুমঝুমি"]);
 
     // Exports carry the V4 fingerprint and round-trip; V3 cannot read them.
     let mut exported = Vec::new();
