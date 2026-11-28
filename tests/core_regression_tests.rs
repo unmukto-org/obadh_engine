@@ -50,3 +50,41 @@ fn reph_unit_run_scan_is_linear_in_word_length() {
     assert_linear("rrk", 1500);
     assert_linear("rr,,k", 1000);
 }
+
+/// Roman must never leak. `rr,,` before a reph target is documented as
+/// redundant (simplified_rules.md:52), so these equal `rrZ` / `rrNga`.
+#[test]
+fn redundant_reph_hasant_before_folded_targets_does_not_leak_roman() {
+    check(&[
+        ("rr,,Z", "র্য"),
+        ("rr,,Za", "র্যা"),
+        ("krr,,Z", "কর্য"),
+        ("rr,,nga", "র্ঙা"),
+    ]);
+    let engine = ObadhEngine::new();
+    assert_eq!(engine.transliterate("rr,,Z"), engine.transliterate("rrZ"));
+    assert_eq!(
+        engine.transliterate("rr,,nga"),
+        engine.transliterate("rrNga")
+    );
+}
+
+/// Productive ya-phola on a listed base must keep the base's listed
+/// rendering (simplified_rules.md:181, :44; juktoborno_corpus_tests.rs:278).
+#[test]
+fn productive_ya_phola_keeps_the_listed_base_rendering() {
+    check(&[
+        ("ts", "ৎস"),
+        ("tsy", "ৎস্য"),
+        ("matsy", "মাৎস্য"),
+        ("rrtsy", "র্ৎস্য"),
+        ("jn", "জ্ঞ"),
+        ("jny", "জ্ঞ্য"),
+        ("ggy", "জ্ঞ্য"),
+        ("nj", "ঞ্জ"),
+        ("njy", "ঞ্জ্য"),
+        ("kkhN", "ক্ষ্ণ"),
+        ("kkhNy", "ক্ষ্ণ্য"),
+        ("kshNy", "ক্ষ্ণ্য"),
+    ]);
+}

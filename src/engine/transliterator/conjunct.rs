@@ -42,7 +42,29 @@ impl Transliterator {
 
         if parts.first() == Some(&"rr") {
             Self::append_reph_prefix(output);
+            // Reph over a single consonant that is not a listed `rr` + X key
+            // (`rr,,Z` → র্য, `rr,,nga` → র্ঙা): render the consonant directly.
+            if let [single] = &parts[1..] {
+                let Some(component) = self.conjunct_component(single) else {
+                    return false;
+                };
+                output.push_str(component);
+                return true;
+            }
             return self.append_conjunct_parts_unchecked(output, &parts[1..]);
+        }
+
+        // Productive ya-phola on a listed base keeps the base's listed rendering
+        // (ৎস + ্য, জ্ঞ + ্য, ক্ষ্ণ + ্য) instead of re-joining its components.
+        if let Some((phola, base)) = parts.split_last() {
+            if matches!(*phola, "y" | "Y") && base.len() >= 2 {
+                if let Some(mapped) = self.conjuncts.create_conjunct_from_parts(base) {
+                    output.push_str(mapped);
+                    output.push_str(HASANT);
+                    output.push('য');
+                    return true;
+                }
+            }
         }
 
         for (index, part) in parts.iter().enumerate() {
