@@ -591,13 +591,47 @@ pub unsafe extern "C" fn obadh_autocorrect_word_alternatives(
 /// Next-word autosuggest over committed Bengali, with the on-device personal
 /// overlay.
 ///
-/// The session borrows the LM. The LM is boxed (heap-stable address) and the
-/// borrow is extended to `'static`; `session` is declared before `lm` so it is
-/// dropped first, ending the borrow before the LM is freed. This makes the
-/// self-reference sound.
-pub struct ObadhAutosuggest {
-    session: AutosuggestSession<'static, memmap2::Mmap>,
-    _lm: Box<AutosuggestLm<memmap2::Mmap>>,
+/// The session borrows the LM, which this handle also owns. The LM lives in a
+/// leaked heap allocation held as a raw pointer, so no `Box` claims unique
+/// access while the session's shared borrow is alive. `Drop` ends the session
+/// first and then frees the LM.
+pub struct ObadhAutosuggest<D: AsRef<[u8]> + 'static = memmap2::Mmap> {
+    session: std::mem::ManuallyDrop<AutosuggestSession<'static, D>>,
+    lm: std::ptr::NonNull<AutosuggestLm<D>>,
+}
+
+impl<D: AsRef<[u8]> + 'static> ObadhAutosuggest<D> {
+    fn new(lm: AutosuggestLm<D>) -> Self {
+        let lm = std::ptr::NonNull::from(Box::leak(Box::new(lm)));
+        // SAFETY: the allocation stays put and is freed only in `Drop`, after
+        // the session that borrows it.
+        let lm_ref: &'static AutosuggestLm<D> = unsafe { lm.as_ref() };
+        let session = AutosuggestSession::with_personal_config(
+            lm_ref,
+            PersonalAutosuggestConfig::default(),
+            AutosuggestOptions { max_candidates: 8 },
+        );
+        Self {
+            session: std::mem::ManuallyDrop::new(session),
+            lm,
+        }
+    }
+
+    fn lm(&self) -> &AutosuggestLm<D> {
+        // SAFETY: valid until `Drop`; only shared references are ever made.
+        unsafe { self.lm.as_ref() }
+    }
+}
+
+impl<D: AsRef<[u8]> + 'static> Drop for ObadhAutosuggest<D> {
+    fn drop(&mut self) {
+        // SAFETY: the session goes first, ending its borrow; the pointer came
+        // from `Box::leak` in `new` and is freed exactly once.
+        unsafe {
+            std::mem::ManuallyDrop::drop(&mut self.session);
+            drop(Box::from_raw(self.lm.as_ptr()));
+        }
+    }
 }
 
 /// Open an autosuggest handle from an n-gram artifact path. Returns null on
@@ -614,18 +648,7 @@ pub unsafe extern "C" fn obadh_autosuggest_open(
         let Ok(lm) = AutosuggestLm::from_path(path) else {
             return std::ptr::null_mut();
         };
-        let lm = Box::new(lm);
-        // SAFETY: `lm` is boxed, so its address is stable for the box's lifetime, and
-        // `session` (declared first) is dropped before `_lm`, so the borrow never
-        // outlives the LM.
-        let lm_ref: &'static AutosuggestLm<memmap2::Mmap> =
-            &*(lm.as_ref() as *const AutosuggestLm<memmap2::Mmap>);
-        let session = AutosuggestSession::with_personal_config(
-            lm_ref,
-            PersonalAutosuggestConfig::default(),
-            AutosuggestOptions { max_candidates: 8 },
-        );
-        Box::into_raw(Box::new(ObadhAutosuggest { session, _lm: lm }))
+        Box::into_raw(Box::new(ObadhAutosuggest::new(lm)))
     })
 }
 
@@ -643,7 +666,7 @@ pub unsafe extern "C" fn obadh_autosuggest_fingerprint(
     autosuggest: *const ObadhAutosuggest,
 ) -> u64 {
     guard(0, || match autosuggest.as_ref() {
-        Some(autosuggest) => autosuggest._lm.artifact_fingerprint(),
+        Some(autosuggest) => autosuggest.lm().artifact_fingerprint(),
         None => 0,
     })
 }
@@ -666,7 +689,7 @@ pub unsafe extern "C" fn obadh_autosuggest_commit(
     })
 }
 
-impl ObadhAutosuggest {
+impl<D: AsRef<[u8]> + 'static> ObadhAutosuggest<D> {
     /// Next-word suggestions for the current session context, merging the
     /// personal overlay's learned words with the model's: learned words matching
     /// the current context first, then model candidates, then learned words with
@@ -729,7 +752,7 @@ impl ObadhAutosuggest {
     /// Stateless model suggestions for an explicit context string, without
     /// touching or requiring the session's learned state.
     fn context_suggestions(&self, context: &str, limit: usize) -> Vec<String> {
-        match self._lm.suggest_for_text(
+        match self.lm().suggest_for_text(
             context,
             AutosuggestOptions {
                 max_candidates: limit,
@@ -962,6 +985,26 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= 19, "only {checked} entry points were checked");
+    }
+
+    #[test]
+    fn autosuggest_handle_owns_its_model_and_frees_it_after_the_session() {
+        // The same construction the C entry point uses, over in-memory bytes so
+        // it can run under Miri (`cargo +nightly miri test --features cabi
+        // autosuggest_handle_owns`).
+        use crate::autosuggest::artifact::test_support::build_fixture;
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "ভাত", "খাই"];
+        let lm = AutosuggestLm::from_bytes(build_fixture(&tokens, &[(4, 100, 100)], &[])).unwrap();
+        let mut handle = Box::new(ObadhAutosuggest::new(lm));
+        assert_ne!(handle.lm().artifact_fingerprint(), 0);
+        for token in ["আমি", "ভাত", "খাই", "নতুনশব্দ"] {
+            handle.session.commit_token(token).unwrap();
+        }
+        assert!(!handle.session_suggestions(4).is_empty());
+        assert!(!handle.context_suggestions("আমি", 4).is_empty());
+        let moved = handle;
+        assert_ne!(moved.lm().artifact_fingerprint(), 0);
+        drop(moved);
     }
 
     #[test]
