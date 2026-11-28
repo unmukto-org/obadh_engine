@@ -386,6 +386,18 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         Ok(metadata)
     }
 
+    /// The last committed word of the current sentence as text, in or out of
+    /// the vocab; `None` at a sentence start or after an unresolved token.
+    pub(crate) fn previous_word(&self) -> Option<&str> {
+        if !self.previous_unknown_word.is_empty() {
+            return Some(self.previous_unknown_word.as_str());
+        }
+        self.context
+            .recent_token_ids()
+            .last()
+            .and_then(|id| self.lm.token_text(*id).ok())
+    }
+
     pub fn suggest_ids(&mut self) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
         self.suggest_ids_with_options(self.options)
     }

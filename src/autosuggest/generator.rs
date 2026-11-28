@@ -1042,6 +1042,9 @@ pub struct AutosuggestGeneratorSession {
     static_candidates: Vec<AutosuggestCandidateId>,
     generated: Vec<AutosuggestGeneratedCandidateId>,
     generated_text: Vec<AutosuggestValidatedTextCandidate>,
+    /// The word before the prepared context's insertion point, kept as text so
+    /// open-vocabulary outputs can be checked against context-only safety pairs.
+    previous_word: String,
     merged: Vec<AutosuggestMergedCandidateId>,
     scored_union: Vec<AutosuggestScoredUnionCandidateId>,
     unified: Vec<AutosuggestUnifiedCandidate>,
@@ -1062,6 +1065,7 @@ impl AutosuggestGeneratorSession {
             static_candidates: Vec::with_capacity(candidate_pool),
             generated: Vec::with_capacity(top_k_output),
             generated_text: Vec::with_capacity(top_k_output),
+            previous_word: String::new(),
             merged: Vec::with_capacity(top_k_output),
             scored_union: Vec::with_capacity(union_capacity),
             unified: Vec::with_capacity(union_capacity),
@@ -1127,6 +1131,12 @@ impl AutosuggestGeneratorSession {
         context: AutosuggestContext,
     ) -> Result<usize, AutosuggestGeneratorHandoffError> {
         self.clear_outputs();
+        self.remember_previous_word(
+            context
+                .recent_token_ids()
+                .last()
+                .and_then(|id| lm.token_text(*id).ok()),
+        );
         self.clear_static_candidates();
         self.handoff
             .u32_context_for_context_into(lm, context, &mut self.context_ids_u32)
@@ -1151,6 +1161,7 @@ impl AutosuggestGeneratorSession {
         session: &mut AutosuggestSession<'lm, D>,
     ) -> Result<AutosuggestRerankInputMetadata, AutosuggestGeneratorHandoffError> {
         self.clear_outputs();
+        self.remember_previous_word(session.previous_word());
         self.clear_static_candidates();
         let candidate_pool = self
             .handoff
@@ -1173,6 +1184,12 @@ impl AutosuggestGeneratorSession {
         context: AutosuggestContext,
     ) -> Result<usize, AutosuggestGeneratorHandoffError> {
         self.clear_outputs();
+        self.remember_previous_word(
+            context
+                .recent_token_ids()
+                .last()
+                .and_then(|id| lm.token_text(*id).ok()),
+        );
         self.clear_static_candidates();
         self.handoff
             .coreml_context_for_context_into(lm, context, &mut self.context_ids_i32)
@@ -1197,6 +1214,7 @@ impl AutosuggestGeneratorSession {
         session: &mut AutosuggestSession<'lm, D>,
     ) -> Result<AutosuggestRerankInputMetadata, AutosuggestGeneratorHandoffError> {
         self.clear_outputs();
+        self.remember_previous_word(session.previous_word());
         self.clear_static_candidates();
         let candidate_pool = self
             .handoff
@@ -1257,6 +1275,11 @@ impl AutosuggestGeneratorSession {
         policy: AutosuggestOpenVocabPolicy,
     ) -> Result<&[AutosuggestValidatedTextCandidate], AutosuggestOpenVocabError> {
         accept_open_vocab_texts_into(texts, model_scores, policy, &mut self.generated_text)?;
+        if !self.previous_word.is_empty() {
+            let previous = self.previous_word.as_str();
+            self.generated_text
+                .retain(|candidate| !crate::safety::is_suppressed_after(previous, &candidate.text));
+        }
         self.unified.clear();
         Ok(&self.generated_text)
     }
@@ -1411,6 +1434,11 @@ impl AutosuggestGeneratorSession {
             + union_capacity * mem::size_of::<AutosuggestScoredUnionCandidateId>()
             + union_capacity * mem::size_of::<AutosuggestUnifiedCandidate>()
             + union_capacity * DEFAULT_AUTOSUGGEST_OPEN_VOCAB_TEXT_HEAP_BYTES
+    }
+
+    fn remember_previous_word(&mut self, previous: Option<&str>) {
+        self.previous_word.clear();
+        self.previous_word.push_str(previous.unwrap_or(""));
     }
 
     fn clear_outputs(&mut self) {
@@ -3174,6 +3202,35 @@ mod tests {
         assert!(overlapped.has_generated_text_signal());
         assert!(!unified.iter().any(|candidate| candidate.text == "hello"));
         assert!(session.estimated_heap_bytes() <= session.heap_limit_bytes());
+    }
+
+    #[test]
+    fn generator_session_applies_bigram_suppression_to_open_vocab_text() {
+        let context_word = "তোর";
+        let next = "মা\u{09AF}\u{09BC}েরে";
+        assert!(crate::safety::is_suppressed_after(context_word, next));
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", context_word, "ভাত"];
+        let lm = AutosuggestLm::from_bytes(build_fixture(&tokens, &[(5, 10, 10)], &[])).unwrap();
+        assert_eq!(lm.token_id(next).unwrap(), None);
+        let mut manifest = fixture_manifest();
+        manifest.ngram.bytes = lm.model_info().artifact_bytes;
+        manifest.ngram.artifact_fingerprint = format!("{:016x}", lm.artifact_fingerprint());
+        manifest.ngram.vocab_size = lm.model_info().vocab_size;
+        manifest.ngram.vocab_fingerprint = lm.model_info().vocab_fingerprint;
+        let mut session =
+            AutosuggestGeneratorSession::from_manifest_for_lm(&manifest, &lm).unwrap();
+        let mut context = AutosuggestContext::new();
+        lm.push_context_text(&mut context, context_word).unwrap();
+        session.prepare_coreml_context(&lm, context).unwrap();
+
+        let accepted = session
+            .accept_open_vocab_text_outputs(&[next], &[8.0], AutosuggestOpenVocabPolicy::default())
+            .unwrap()
+            .iter()
+            .map(|candidate| candidate.text.clone())
+            .collect::<Vec<_>>();
+
+        assert!(accepted.is_empty(), "offered after তোর: {accepted:?}");
     }
 
     #[test]
