@@ -111,6 +111,30 @@ fn u64_at(b: &[u8], o: usize) -> u64 {
     u64::from_le_bytes(b[o..o + 8].try_into().unwrap())
 }
 
+/// Start of each table, then the total length, for the header's counts:
+/// `[table, unigrams, bigrams, trigrams, bows, roman blob, bangla blob, end]`.
+/// Computed in `u64` so a 32-bit target cannot wrap. `None` on overflow.
+fn table_offsets(g: u32, nb: u32, nt: u32, nw: u32, rl: u32, bl: u32) -> Option<[u64; 8]> {
+    let table = HEADER as u64;
+    let unigrams = table.checked_add(12 * u64::from(g))?;
+    let bigrams = unigrams.checked_add(8 * u64::from(g))?;
+    let trigrams = bigrams.checked_add(8 * u64::from(nb))?;
+    let bows = trigrams.checked_add(12 * u64::from(nt))?;
+    let roman_blob = bows.checked_add(8 * u64::from(nw))?;
+    let bangla_blob = roman_blob.checked_add(u64::from(rl))?;
+    let end = bangla_blob.checked_add(u64::from(bl))?;
+    Some([
+        table,
+        unigrams,
+        bigrams,
+        trigrams,
+        bows,
+        roman_blob,
+        bangla_blob,
+        end,
+    ])
+}
+
 impl<D: AsRef<[u8]>> TranslitModel<D> {
     pub fn from_data(data: D) -> Result<Self, TranslitArtifactError> {
         let b = data.as_ref();
@@ -128,23 +152,20 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         if g > u32::from(u16::MAX) {
             return Err(TranslitArtifactError::TooManyGraphones(g));
         }
-        let (g, nb, nt, nw) = (
-            g as usize,
-            u32_at(b, 16) as usize,
-            u32_at(b, 20) as usize,
-            u32_at(b, 24) as usize,
-        );
-        let (rl, bl) = (u32_at(b, 28) as usize, u32_at(b, 32) as usize);
-        let table = HEADER;
-        let unigrams = table + 12 * g;
-        let bigrams = unigrams + 8 * g;
-        let trigrams = bigrams + 8 * nb;
-        let bows = trigrams + 12 * nt;
-        let roman_blob = bows + 8 * nw;
-        let bangla_blob = roman_blob + rl;
-        if bangla_blob + bl != b.len() {
+        // Ids 0 and 1 are the word start and end; decoding reads their rows.
+        if g < 2 {
             return Err(TranslitArtifactError::Truncated);
         }
+        let (nb, nt, nw) = (u32_at(b, 16), u32_at(b, 20), u32_at(b, 24));
+        let (rl, bl) = (u32_at(b, 28), u32_at(b, 32));
+        let offsets = table_offsets(g, nb, nt, nw, rl, bl)
+            .filter(|offsets| offsets[7] == b.len() as u64)
+            .ok_or(TranslitArtifactError::Truncated)?;
+        // Every offset is at most the file length, so it fits usize.
+        let [table, unigrams, bigrams, trigrams, bows, roman_blob, bangla_blob, _] =
+            offsets.map(|offset| offset as usize);
+        let (g, nb, nt, nw) = (g as usize, nb as usize, nt as usize, nw as usize);
+        let (rl, bl) = (rl as usize, bl as usize);
         let model = Self {
             data,
             graphones: g,
@@ -674,6 +695,49 @@ mod tests {
         assert_eq!(candidates[0].text, "খানকা");
         // The listed twin still holds half of the posterior.
         assert_eq!(candidates[0].confidence, Some(500));
+    }
+
+    #[test]
+    fn rejects_an_artifact_without_the_two_reserved_graphones() {
+        // Ids 0 and 1 are the word start and end; decoding reads their rows.
+        for graphones in [0_u32, 1] {
+            let mut bytes = MAGIC.to_vec();
+            for value in [VERSION, graphones, 0, 0, 0, 0, 0, 0] {
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            bytes.extend(std::iter::repeat_n(0_u8, 20 * graphones as usize));
+            assert_eq!(
+                TranslitModel::from_data(bytes).err(),
+                Some(TranslitArtifactError::Truncated)
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_counts_whose_tables_cannot_fit() {
+        // On a 32-bit target these products overflow usize; the sizes are
+        // added up in u64 so the answer is the same everywhere.
+        let mut bytes = MAGIC.to_vec();
+        for value in [
+            VERSION,
+            3,
+            u32::MAX,
+            u32::MAX,
+            u32::MAX,
+            u32::MAX,
+            u32::MAX,
+            0,
+        ] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        assert_eq!(
+            TranslitModel::from_data(bytes).err(),
+            Some(TranslitArtifactError::Truncated)
+        );
+        assert!(
+            table_offsets(3, u32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX)
+                .is_some_and(|offsets| offsets[7] > u64::from(u32::MAX))
+        );
     }
 
     #[test]
