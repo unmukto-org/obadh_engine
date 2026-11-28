@@ -1,0 +1,52 @@
+//! Regressions found by the post-0.10 audit of the deterministic core.
+
+use obadh_engine::ObadhEngine;
+use std::time::{Duration, Instant};
+
+fn check(cases: &[(&str, &str)]) {
+    let engine = ObadhEngine::new();
+    let mut failures = Vec::new();
+    for (input, expected) in cases {
+        let actual = engine.transliterate(input);
+        if actual != *expected {
+            failures.push(format!("{input:?}: got {actual:?}, want {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+fn best_of_three(engine: &ObadhEngine, input: &str) -> Duration {
+    (0..3)
+        .map(|_| {
+            let start = Instant::now();
+            std::hint::black_box(engine.transliterate(input));
+            start.elapsed()
+        })
+        .min()
+        .unwrap()
+}
+
+/// Quadrupling the input must not cost more than ~4x. A cubic pass costs 64x,
+/// a quadratic one 16x; the 10x ceiling leaves room for timer noise.
+fn assert_linear(unit: &str, small_repeats: usize) {
+    let engine = ObadhEngine::new();
+    let small = unit.repeat(small_repeats);
+    let large = unit.repeat(small_repeats * 4);
+    let _ = engine.transliterate(&small); // warm the lazy tables
+    let t_small = best_of_three(&engine, &small).max(Duration::from_micros(20));
+    let t_large = best_of_three(&engine, &large);
+    let ratio = t_large.as_secs_f64() / t_small.as_secs_f64();
+    assert!(
+        ratio < 10.0,
+        "{unit:?} x{small_repeats} took {t_small:?}, x{} took {t_large:?} ({ratio:.1}x for 4x input)",
+        small_repeats * 4
+    );
+}
+
+/// A run of reph-over-consonant units rescans to the end of the run for
+/// every unit: quadratic. 100 kB of `rrk` takes ~17 s in release on 0.10.0.
+#[test]
+fn reph_unit_run_scan_is_linear_in_word_length() {
+    assert_linear("rrk", 1500);
+    assert_linear("rr,,k", 1000);
+}

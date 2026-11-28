@@ -104,6 +104,11 @@ fn reph_tail_conjunct_prefix_in_range(
     let reph_base = reph_base_part(first)?;
     let mut tail_parts = BorrowedParts::from_one(reph_base);
     let mut best_length = None;
+    // Byte-prefix cursor over the listed conjuncts. Once it dies no longer tail
+    // can be a listed conjunct, and a derived ya-phola needs a listed (or single
+    // consonant) base, so nothing past the current unit can match either.
+    let mut node =
+        conjunct_defs.advance_conjunct_match(conjunct_defs.conjunct_match_root(), reph_base);
 
     for (current, unit) in units.iter().enumerate().take(end).skip(start + 1) {
         if unit.text.is_empty() {
@@ -112,6 +117,7 @@ fn reph_tail_conjunct_prefix_in_range(
 
         for part in unit.text.split(",,") {
             tail_parts.push(part);
+            node = node.and_then(|node| conjunct_defs.advance_conjunct_match(node, part));
         }
 
         let length = current - start + 1;
@@ -120,6 +126,10 @@ fn reph_tail_conjunct_prefix_in_range(
             && !is_ambiguous_reph_r_phola_before_vowel(units, start, length, tail_parts.as_slice())
         {
             best_length = Some(length);
+        }
+
+        if node.is_none() {
+            break;
         }
     }
 
