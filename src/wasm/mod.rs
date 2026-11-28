@@ -647,11 +647,10 @@ impl ObadhAutosuggestWasm {
 
     #[wasm_bindgen(js_name = importPersonalSnapshot)]
     pub fn import_personal_snapshot(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
-        self.personal = PersonalAutosuggest::from_compact_bytes_for_model(
+        self.personal = PersonalAutosuggest::from_compact_bytes_for_lm(
             PersonalAutosuggestConfig::default(),
             bytes,
-            self.lm.vocab_size(),
-            self.lm.vocab_fingerprint(),
+            &self.lm,
         )
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
         Ok(())

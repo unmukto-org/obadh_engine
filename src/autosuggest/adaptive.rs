@@ -243,7 +243,7 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         &mut self,
         mut personal: PersonalAutosuggest,
     ) -> Result<(), AutosuggestArtifactError> {
-        personal.validate_for_model(self.lm.vocab_size(), self.lm.vocab_fingerprint())?;
+        personal.validate_for_lm(self.lm)?;
         personal.stamp_model_fingerprint(self.lm.vocab_fingerprint());
         self.replace_personal(personal);
         Ok(())
@@ -253,12 +253,8 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         &mut self,
         bytes: &[u8],
     ) -> Result<(), PersonalAutosuggestSnapshotError> {
-        let personal = PersonalAutosuggest::from_compact_bytes_for_model(
-            self.personal.config(),
-            bytes,
-            self.lm.vocab_size(),
-            self.lm.vocab_fingerprint(),
-        )?;
+        let personal =
+            PersonalAutosuggest::from_compact_bytes_for_lm(self.personal.config(), bytes, self.lm)?;
         self.replace_personal(personal);
         Ok(())
     }
@@ -378,6 +374,21 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             self.options.max_candidates,
             &mut self.personal_text_scratch,
         );
+        // Listed words are dropped while collecting; context-only pairs need the
+        // previous word's text, which the personal overlay does not keep.
+        if let Some(previous) = self
+            .context
+            .recent_token_ids()
+            .last()
+            .and_then(|id| self.lm.token_text(*id).ok())
+        {
+            let personal = &self.personal;
+            self.personal_text_scratch.retain(|suggestion| {
+                personal
+                    .text_suggestion_text(*suggestion)
+                    .is_some_and(|text| !crate::safety::is_suppressed_after(previous, text))
+            });
+        }
         AutosuggestMetadata {
             context_token_count: self.context.token_count(),
             matched_context_token_count: self.context.matched_token_count(),
@@ -778,6 +789,23 @@ impl PersonalAutosuggest {
         validate_personal_model_fingerprint(self.model_fingerprint, model_fingerprint)
     }
 
+    /// Validate against a loaded LM. Besides the LM's own vocab fingerprint this
+    /// accepts the fingerprint of a vocab the LM extends (a legacy prefix), as
+    /// long as every token ID stays inside that prefix, so learned data
+    /// survives an artifact update that only appended words.
+    pub fn validate_for_lm<D: AsRef<[u8]>>(
+        &self,
+        lm: &AutosuggestLm<D>,
+    ) -> Result<(), AutosuggestArtifactError> {
+        let limit = lm
+            .personal_snapshot_token_limit(self.model_fingerprint)
+            .ok_or(AutosuggestArtifactError::ModelFingerprintMismatch {
+                expected: lm.vocab_fingerprint(),
+                actual: self.model_fingerprint,
+            })?;
+        self.validate_token_ids(limit)
+    }
+
     pub fn clear(&mut self) {
         self.entries.clear();
         self.text_entries.clear();
@@ -967,6 +995,19 @@ impl PersonalAutosuggest {
         };
         personal.rebuild_unigram_cache();
         personal.rebuild_text_unigram_cache();
+        Ok(personal)
+    }
+
+    /// Load a snapshot for `lm` (see [`Self::validate_for_lm`]) and restamp it
+    /// with the LM's fingerprint, so later exports carry the current one.
+    pub fn from_compact_bytes_for_lm<D: AsRef<[u8]>>(
+        config: PersonalAutosuggestConfig,
+        bytes: &[u8],
+        lm: &AutosuggestLm<D>,
+    ) -> Result<Self, PersonalAutosuggestSnapshotError> {
+        let mut personal = Self::from_compact_bytes(config, bytes)?;
+        personal.validate_for_lm(lm)?;
+        personal.stamp_model_fingerprint(lm.vocab_fingerprint());
         Ok(personal)
     }
 
@@ -1412,6 +1453,7 @@ impl PersonalAutosuggest {
         let metadata = lm.suggest_for_context_into(context, pool_options, model_scratch)?;
         reserve_to(output, limit);
         let context_ids = repetition_context_ids;
+        let previous = context.recent_token_ids().last().copied();
         for admit_repeated in [false, true] {
             for suggestion in personal_scratch.iter() {
                 if output.len() >= limit {
@@ -1423,6 +1465,7 @@ impl PersonalAutosuggest {
                 push_personal_candidate_if_repetition_pass_matches(
                     lm,
                     context_ids,
+                    previous,
                     suggestion,
                     admit_repeated,
                     output,
@@ -1452,6 +1495,7 @@ impl PersonalAutosuggest {
                     push_personal_candidate_if_repetition_pass_matches(
                         lm,
                         context_ids,
+                        previous,
                         suggestion,
                         admit_repeated,
                         output,
@@ -1511,6 +1555,7 @@ impl PersonalAutosuggest {
         let metadata = lm.suggest_ids_for_context_into(context, pool_options, model_scratch)?;
         reserve_to(output, limit);
         let context_ids = repetition_context_ids;
+        let previous = context.recent_token_ids().last().copied();
         for admit_repeated in [false, true] {
             for suggestion in personal_scratch.iter() {
                 if output.len() >= limit {
@@ -1520,7 +1565,9 @@ impl PersonalAutosuggest {
                     continue;
                 }
                 push_personal_candidate_id_if_repetition_pass_matches(
+                    lm,
                     context_ids,
+                    previous,
                     suggestion,
                     admit_repeated,
                     output,
@@ -1548,7 +1595,9 @@ impl PersonalAutosuggest {
                         continue;
                     }
                     push_personal_candidate_id_if_repetition_pass_matches(
+                        lm,
                         context_ids,
+                        previous,
                         suggestion,
                         admit_repeated,
                         output,
@@ -1727,6 +1776,7 @@ impl PersonalAutosuggest {
             start + self.text_entries[start..].partition_point(|entry| entry.context == context);
         for (relative_index, entry) in self.text_entries[start..end].iter().enumerate() {
             if entry.count < self.config.min_count
+                || crate::safety::is_suppressed(&entry.text)
                 || output.iter().any(|suggestion| {
                     self.text_suggestion_text(*suggestion)
                         .is_some_and(|existing| existing == entry.text)
@@ -2235,6 +2285,8 @@ impl PersonalTextUnigramCache {
                 break;
             }
             if suggestion.count < min_count
+                || personal_text_for_suggestion(suggestion, entries).is_empty()
+                || crate::safety::is_suppressed(personal_text_for_suggestion(suggestion, entries))
                 || output
                     .iter()
                     .any(|existing| same_text_suggestion(*existing, suggestion, entries))
@@ -2529,11 +2581,13 @@ pub(crate) fn session_repetition_guard_pool_limit(limit: usize) -> usize {
 fn push_personal_candidate_if_repetition_pass_matches<'a, D: AsRef<[u8]>>(
     lm: &'a AutosuggestLm<D>,
     context_ids: &[u32],
+    previous: Option<u32>,
     suggestion: &PersonalAutosuggestSuggestion,
     admit_repeated: bool,
     output: &mut Vec<AutosuggestCandidate<'a>>,
 ) -> Result<(), AutosuggestArtifactError> {
-    if !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
+    if lm.is_suppressed_after_id(previous, suggestion.token_id)
+        || !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
         || output
             .iter()
             .any(|existing| existing.token_id == suggestion.token_id)
@@ -2567,13 +2621,16 @@ fn push_model_candidate_if_repetition_pass_matches<'a>(
     output.push(candidate.clone());
 }
 
-fn push_personal_candidate_id_if_repetition_pass_matches(
+fn push_personal_candidate_id_if_repetition_pass_matches<D: AsRef<[u8]>>(
+    lm: &AutosuggestLm<D>,
     context_ids: &[u32],
+    previous: Option<u32>,
     suggestion: &PersonalAutosuggestSuggestion,
     admit_repeated: bool,
     output: &mut Vec<AutosuggestCandidateId>,
 ) {
-    if !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
+    if lm.is_suppressed_after_id(previous, suggestion.token_id)
+        || !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
         || output
             .iter()
             .any(|existing| existing.token_id == suggestion.token_id)
@@ -2677,7 +2734,9 @@ fn validate_personal_model_fingerprint(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::autosuggest::artifact::test_support::{build_fixture, Row};
+    use crate::autosuggest::artifact::test_support::{
+        build_cost_fixture_with_legacy_prefixes, build_fixture, CostRow, Row,
+    };
 
     fn fixture() -> AutosuggestLm<Vec<u8>> {
         let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "আজ", "ভাত", "খাই", "যাই"];
@@ -2809,6 +2868,204 @@ mod tests {
                 ("আমি", AutosuggestSource::Personal)
             ]
         );
+    }
+
+    const LEGACY_TOKENS: [&str; 8] = ["<pad>", "<bos>", "<unk>", "আমি", "আজ", "ভাত", "খাই", "যাই"];
+    const SNAPSHOT_FINGERPRINT_OFFSET: usize = 28;
+
+    fn legacy_lm() -> AutosuggestLm<Vec<u8>> {
+        AutosuggestLm::from_bytes(build_fixture(
+            &LEGACY_TOKENS,
+            &[(5, 100, 100), (6, 90, 90), (7, 80, 80)],
+            &[Row {
+                context: vec![3],
+                candidates: vec![(7, 20, 20), (5, 10, 10)],
+            }],
+        ))
+        .unwrap()
+    }
+
+    /// The legacy vocab plus appended words, declaring the legacy vocab as a prefix.
+    fn extended_lm(legacy_fingerprint: u32) -> AutosuggestLm<Vec<u8>> {
+        let mut tokens = LEGACY_TOKENS.to_vec();
+        tokens.extend(["আছো", "ব্রো"]);
+        AutosuggestLm::from_bytes(build_cost_fixture_with_legacy_prefixes(
+            &tokens,
+            &[(5, 100, 2000), (8, 90, 2100), (7, 80, 2200)],
+            &[CostRow {
+                context: vec![3],
+                backoff_cost: 500,
+                candidates: vec![(7, 20, 700), (8, 15, 900)],
+            }],
+            &[(LEGACY_TOKENS.len() as u32, legacy_fingerprint)],
+        ))
+        .unwrap()
+    }
+
+    fn learned_snapshot(lm: &AutosuggestLm<Vec<u8>>, words: &[&str]) -> Vec<u8> {
+        let mut session = AutosuggestSession::with_personal_config(
+            lm,
+            PersonalAutosuggestConfig {
+                max_entries: 32,
+                min_count: 1,
+            },
+            AutosuggestOptions { max_candidates: 4 },
+        );
+        for _ in 0..3 {
+            for word in words {
+                session.clear_context();
+                session.commit_token("আমি").unwrap();
+                session.commit_token(word).unwrap();
+            }
+        }
+        let mut bytes = Vec::new();
+        session.write_personal_snapshot_into(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn snapshots_from_a_legacy_vocab_prefix_import_into_the_extended_artifact() {
+        let legacy = legacy_lm();
+        // খাই is in both vocabularies; গাছো is learned as personal text.
+        let snapshot = learned_snapshot(&legacy, &["খাই", "গাছো"]);
+        assert_eq!(
+            u32::from_le_bytes(snapshot[28..32].try_into().unwrap()),
+            legacy.vocab_fingerprint()
+        );
+
+        let extended = extended_lm(legacy.vocab_fingerprint());
+        assert_ne!(extended.vocab_fingerprint(), legacy.vocab_fingerprint());
+        assert_eq!(
+            extended.legacy_vocab_prefixes(),
+            &[crate::autosuggest::AutosuggestVocabPrefix {
+                tokens: LEGACY_TOKENS.len() as u32,
+                vocab_fingerprint: legacy.vocab_fingerprint(),
+            }]
+        );
+        let mut session = AutosuggestSession::with_personal_config(
+            &extended,
+            PersonalAutosuggestConfig {
+                max_entries: 32,
+                min_count: 1,
+            },
+            AutosuggestOptions { max_candidates: 4 },
+        );
+        session.import_personal_snapshot(&snapshot).unwrap();
+        session.clear_context();
+        session.commit_token("আমি").unwrap();
+        session.suggest().unwrap();
+        assert_eq!(
+            session.candidates().first().map(|c| (c.text, c.source)),
+            Some(("খাই", AutosuggestSource::Personal))
+        );
+        session.suggest_personal_text();
+        assert!(session
+            .personal_text_suggestions()
+            .iter()
+            .any(|s| session.personal_text_suggestion_text(*s) == Some("গাছো")));
+
+        // Exports carry the new fingerprint from now on, and re-import.
+        let mut exported = Vec::new();
+        session.write_personal_snapshot_into(&mut exported);
+        assert_eq!(
+            u32::from_le_bytes(exported[28..32].try_into().unwrap()),
+            extended.vocab_fingerprint()
+        );
+        session.import_personal_snapshot(&exported).unwrap();
+
+        let loaded = PersonalAutosuggest::from_compact_bytes_for_lm(
+            PersonalAutosuggestConfig::default(),
+            &snapshot,
+            &extended,
+        )
+        .unwrap();
+        assert_eq!(loaded.model_fingerprint(), extended.vocab_fingerprint());
+    }
+
+    #[test]
+    fn snapshots_from_other_vocabularies_are_still_rejected() {
+        let legacy = legacy_lm();
+        let extended = extended_lm(legacy.vocab_fingerprint());
+        let mut session = AutosuggestSession::with_personal_config(
+            &extended,
+            PersonalAutosuggestConfig::default(),
+            AutosuggestOptions::default(),
+        );
+
+        let unrelated = alternate_fixture();
+        let foreign = learned_snapshot(&unrelated, &["খাই"]);
+        assert!(matches!(
+            session.import_personal_snapshot(&foreign).unwrap_err(),
+            PersonalAutosuggestSnapshotError::Model(
+                AutosuggestArtifactError::ModelFingerprintMismatch { .. }
+            )
+        ));
+
+        // A legacy stamp does not license IDs beyond the legacy prefix.
+        let mut forged = learned_snapshot(&extended, &["আছো"]);
+        forged[SNAPSHOT_FINGERPRINT_OFFSET..SNAPSHOT_FINGERPRINT_OFFSET + 4]
+            .copy_from_slice(&legacy.vocab_fingerprint().to_le_bytes());
+        assert!(matches!(
+            session.import_personal_snapshot(&forged).unwrap_err(),
+            PersonalAutosuggestSnapshotError::Model(AutosuggestArtifactError::InvalidTokenId(8))
+        ));
+    }
+
+    #[test]
+    fn session_never_offers_listed_words_even_when_learned() {
+        // খানকি is an in-vocabulary listed word; চোদনা is learned as personal text.
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "খানকি", "ভাত", "খাই", "যাই"];
+        let lm = AutosuggestLm::from_bytes(build_fixture(
+            &tokens,
+            &[(4, 100, 100), (5, 90, 90), (6, 80, 80), (7, 70, 70)],
+            &[Row {
+                context: vec![3],
+                candidates: vec![(4, 20, 20), (7, 10, 10)],
+            }],
+        ))
+        .unwrap();
+        let mut session = AutosuggestSession::with_personal_config(
+            &lm,
+            PersonalAutosuggestConfig {
+                max_entries: 32,
+                min_count: 1,
+            },
+            AutosuggestOptions { max_candidates: 4 },
+        );
+        for _ in 0..3 {
+            session.clear_context();
+            session.commit_token("আমি").unwrap();
+            session.commit_token("খানকি").unwrap();
+            session.clear_context();
+            session.commit_token("আমি").unwrap();
+            session.commit_token("চোদনা").unwrap();
+            session.clear_context();
+            session.commit_token("আমি").unwrap();
+            session.commit_token("ব্রো").unwrap();
+        }
+        session.clear_context();
+        session.commit_token("আমি").unwrap();
+        session.suggest().unwrap();
+        let texts = session
+            .candidates()
+            .iter()
+            .map(|candidate| candidate.text)
+            .collect::<Vec<_>>();
+        assert!(!texts.contains(&"খানকি"), "{texts:?}");
+        assert_eq!(texts.len(), 4, "filtering must not shorten the list");
+        session.suggest_ids().unwrap();
+        assert!(session
+            .candidate_ids()
+            .iter()
+            .all(|candidate| candidate.token_id != 4));
+        session.suggest_personal_text();
+        let learned = session
+            .personal_text_suggestions()
+            .iter()
+            .filter_map(|suggestion| session.personal_text_suggestion_text(*suggestion))
+            .collect::<Vec<_>>();
+        assert!(learned.contains(&"ব্রো"), "{learned:?}");
+        assert!(!learned.contains(&"চোদনা"), "{learned:?}");
     }
 
     #[test]

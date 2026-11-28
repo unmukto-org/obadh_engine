@@ -14,6 +14,16 @@ pub fn is_suppressed(word: &str) -> bool {
         .is_ok()
 }
 
+/// Every listed word, for layers that resolve the list to their own IDs once.
+pub(crate) fn suppressed_words() -> &'static [&'static str] {
+    &table::WORDS
+}
+
+/// Every `(context, next)` pair suppressed only after its context word.
+pub(crate) fn suppressed_bigrams() -> &'static [(&'static str, &'static str)] {
+    &table::BIGRAMS
+}
+
 /// Whether `next` must not be offered as the word after `context`.
 pub fn is_suppressed_after(context: &str, next: &str) -> bool {
     is_suppressed(next)
