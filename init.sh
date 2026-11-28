@@ -8,6 +8,31 @@ AUTOCORRECT_PATH="data/autocorrect"
 AUTOSUGGEST_PATH="data/autosuggest"
 AUTOSUGGEST_GENERATOR_PREFIX="$AUTOSUGGEST_PATH/models/neural/autosuggest-generator-gru256-topk128-c64-balanced"
 
+# By default only the runtime artifacts under models/ are downloaded (~160 MB).
+# The corpora and source lexicons (~700 MB more) are needed only to rebuild the
+# datasets with tools/; pass --full-data to fetch them. The data repos are
+# public, so every LFS download counts against the org's bandwidth quota.
+RUNTIME_LFS_INCLUDE="models/**"
+FULL_DATA=0
+
+usage() {
+  cat <<'USAGE'
+Usage: ./init.sh [--full-data]
+
+  --full-data  also download the corpora and source lexicons (needed only to
+               rebuild datasets with tools/; about 700 MB more)
+USAGE
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --full-data) FULL_DATA=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
 info() {
   printf '==> %s\n' "$1"
 }
@@ -66,7 +91,15 @@ prepare_submodule_path() {
 pull_lfs() {
   local path="$1"
   [ -d "$path" ] || die "missing submodule path: $path"
-  info "Resolving LFS objects in $path"
+  # Stored in the submodule's own config so later `git submodule update` and
+  # `git lfs pull` runs keep the same scope.
+  if [ "$FULL_DATA" -eq 1 ]; then
+    git -C "$path" config --unset lfs.fetchinclude || true
+    info "Resolving all LFS objects in $path"
+  else
+    git -C "$path" config lfs.fetchinclude "$RUNTIME_LFS_INCLUDE"
+    info "Resolving runtime LFS objects ($RUNTIME_LFS_INCLUDE) in $path"
+  fi
   git -C "$path" lfs pull
 }
 
@@ -92,7 +125,9 @@ git lfs install
 prepare_submodule_path "$AUTOCORRECT_PATH"
 prepare_submodule_path "$AUTOSUGGEST_PATH"
 git submodule sync --recursive -- "$AUTOCORRECT_PATH" "$AUTOSUGGEST_PATH"
-git submodule update --init --recursive -- "$AUTOCORRECT_PATH" "$AUTOSUGGEST_PATH"
+# Skip the smudge filter here: otherwise checkout downloads every LFS object
+# before pull_lfs can scope the fetch.
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive -- "$AUTOCORRECT_PATH" "$AUTOSUGGEST_PATH"
 
 pull_lfs "$AUTOCORRECT_PATH"
 pull_lfs "$AUTOSUGGEST_PATH"

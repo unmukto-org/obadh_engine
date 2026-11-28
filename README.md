@@ -60,8 +60,11 @@ cd obadh_engine
 ./init.sh
 ```
 
-`init.sh` initializes the data submodules, resolves Git LFS objects, verifies
-required runtime artifacts, and installs playground dependencies.
+`init.sh` initializes the data submodules, resolves the runtime Git LFS
+objects (`models/**` in each data repo), verifies required runtime artifacts,
+and installs playground dependencies. Run `./init.sh --full-data` to also fetch
+the corpora and source lexicons, which are needed only to rebuild the datasets
+with `tools/`.
 
 Native prerequisites not installed by `init.sh`:
 
@@ -420,9 +423,10 @@ n-gram artifacts, and neural packages.
 Manual recovery:
 
 ```bash
-git submodule update --init --recursive -- data/autocorrect data/autosuggest
-git -C data/autocorrect lfs pull
-git -C data/autosuggest lfs pull
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive -- data/autocorrect data/autosuggest
+git -C data/autocorrect lfs pull --include="models/**"
+git -C data/autosuggest lfs pull --include="models/**"
+# drop --include to fetch the full corpora and lexicons
 ```
 
 Runtime artifact map:
