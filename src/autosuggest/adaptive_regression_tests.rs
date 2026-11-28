@@ -125,3 +125,52 @@ fn precomposed_spelling_of_a_vocab_word_is_not_learned_as_a_new_word() {
         "the vocab word typed with U+09DF was learned as out-of-vocabulary text"
     );
 }
+
+/// The context word of most suppression bigrams is itself a listed word, so
+/// it is not in the shipped vocab and reaches the session as personal text.
+#[test]
+fn bigram_suppression_holds_when_context_word_is_out_of_vocab() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "বাচ্চা", "ভাত"]);
+    assert!(crate::safety::is_suppressed_after("কুত্তার", "বাচ্চা"));
+    assert_eq!(lm.token_id("কুত্তার").unwrap(), None);
+    let mut session = session_for(&lm, 64, 1);
+    for _ in 0..3 {
+        session.clear_context();
+        session.commit_token("কুত্তার").unwrap();
+        session.commit_token("বাচ্চা").unwrap();
+    }
+    session.clear_context();
+    session.commit_token("কুত্তার").unwrap();
+    session.suggest().unwrap();
+    let texts = session
+        .candidates()
+        .iter()
+        .map(|candidate| candidate.text)
+        .collect::<Vec<_>>();
+    assert!(!texts.contains(&"বাচ্চা"), "offered after কুত্তার: {texts:?}");
+}
+
+#[test]
+fn bigram_suppression_holds_for_personal_text_after_out_of_vocab_context() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "ভাত"]);
+    let context = "শু\u{09AF}\u{09BC}োরের";
+    assert!(crate::safety::is_suppressed_after(context, "বাচ্ছা"));
+    let mut session = session_for(&lm, 64, 1);
+    for _ in 0..3 {
+        session.clear_context();
+        session.commit_token(context).unwrap();
+        session.commit_token("বাচ্ছা").unwrap();
+    }
+    session.clear_context();
+    session.commit_token(context).unwrap();
+    session.suggest_personal_text();
+    let learned = session
+        .personal_text_suggestions()
+        .iter()
+        .filter_map(|suggestion| session.personal_text_suggestion_text(*suggestion))
+        .collect::<Vec<_>>();
+    assert!(
+        !learned.contains(&"বাচ্ছা"),
+        "offered after শুয়োরের: {learned:?}"
+    );
+}

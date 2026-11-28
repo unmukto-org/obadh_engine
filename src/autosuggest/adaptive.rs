@@ -169,6 +169,10 @@ pub struct AutosuggestSession<'lm, D: AsRef<[u8]>> {
     context: AutosuggestContext,
     personal_context: PersonalAutosuggestContext,
     repetition_history: AutosuggestRepetitionHistory,
+    /// The last committed word when the vocab does not hold it, so the model
+    /// context cannot name it. Context-only safety pairs are checked against
+    /// this text; most of their context words are themselves outside the vocab.
+    previous_unknown_word: String,
     options: AutosuggestOptions,
     personal_scratch: Vec<PersonalAutosuggestSuggestion>,
     personal_text_scratch: Vec<PersonalAutosuggestTextSuggestion>,
@@ -192,6 +196,7 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             context: AutosuggestContext::new(),
             personal_context: PersonalAutosuggestContext::new(),
             repetition_history: AutosuggestRepetitionHistory::new(),
+            previous_unknown_word: String::new(),
             options,
             personal_scratch: Vec::with_capacity(capacity),
             personal_text_scratch: Vec::with_capacity(capacity),
@@ -218,6 +223,7 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         self.context.clear();
         self.personal_context.clear();
         self.repetition_history.clear();
+        self.previous_unknown_word.clear();
         self.clear_cached_suggestions();
     }
 
@@ -225,6 +231,7 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         self.context.push_boundary();
         self.personal_context.push_boundary();
         self.repetition_history.clear();
+        self.previous_unknown_word.clear();
         self.clear_cached_suggestions();
     }
 
@@ -303,6 +310,13 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             )?;
         self.repetition_history
             .observe_resolved_token(token_id, had_text, boundary_after);
+        self.previous_unknown_word.clear();
+        if token_id.is_none() && !boundary_after {
+            let canonical = crate::safety::canonical_word(raw_token);
+            if let Some(text) = analyze_context_token(&canonical).text {
+                self.previous_unknown_word.push_str(text);
+            }
+        }
         self.clear_cached_suggestions();
         Ok(learned)
     }
@@ -333,6 +347,7 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             token_id.is_some(),
             boundary_after,
         );
+        self.previous_unknown_word.clear();
         self.clear_cached_suggestions();
         Ok(learned)
     }
@@ -348,12 +363,13 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             );
         self.repetition_history
             .observe_resolved_token(None, true, boundary_after);
+        self.previous_unknown_word.clear();
         self.clear_cached_suggestions();
     }
 
     pub fn suggest(&mut self) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
         self.ensure_candidate_capacity();
-        self.personal.suggest_with_lm_for_personal_context_into(
+        let metadata = self.personal.suggest_with_lm_for_personal_context_into(
             self.lm,
             self.context,
             self.personal_context,
@@ -362,7 +378,13 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             &mut self.personal_scratch,
             &mut self.model_scratch,
             &mut self.candidates,
-        )
+        )?;
+        if !self.previous_unknown_word.is_empty() {
+            let previous = self.previous_unknown_word.as_str();
+            self.candidates
+                .retain(|candidate| !crate::safety::is_suppressed_after(previous, candidate.text));
+        }
+        Ok(metadata)
     }
 
     pub fn suggest_ids(&mut self) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
@@ -378,12 +400,15 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         );
         // Listed words are dropped while collecting; context-only pairs need the
         // previous word's text, which the personal overlay does not keep.
-        if let Some(previous) = self
-            .context
-            .recent_token_ids()
-            .last()
-            .and_then(|id| self.lm.token_text(*id).ok())
-        {
+        let previous = if self.previous_unknown_word.is_empty() {
+            self.context
+                .recent_token_ids()
+                .last()
+                .and_then(|id| self.lm.token_text(*id).ok())
+        } else {
+            Some(self.previous_unknown_word.as_str())
+        };
+        if let Some(previous) = previous {
             let personal = &self.personal;
             self.personal_text_scratch.retain(|suggestion| {
                 personal
@@ -560,16 +585,24 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         options: AutosuggestOptions,
     ) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
         self.ensure_candidate_capacity_for(options.max_candidates);
-        self.personal.suggest_ids_with_lm_for_personal_context_into(
+        let metadata = self
+            .personal
+            .suggest_ids_with_lm_for_personal_context_into(
+                self.lm,
+                self.context,
+                self.personal_context,
+                self.repetition_history.recent_token_ids(),
+                options,
+                &mut self.personal_scratch,
+                &mut self.model_id_scratch,
+                &mut self.id_candidates,
+            )?;
+        drop_ids_suppressed_after(
             self.lm,
-            self.context,
-            self.personal_context,
-            self.repetition_history.recent_token_ids(),
-            options,
-            &mut self.personal_scratch,
-            &mut self.model_id_scratch,
+            &self.previous_unknown_word,
             &mut self.id_candidates,
-        )
+        );
+        Ok(metadata)
     }
 
     fn suggest_ids_with_options_into(
@@ -578,16 +611,20 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         output: &mut Vec<AutosuggestCandidateId>,
     ) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
         self.ensure_candidate_capacity_for(options.max_candidates);
-        self.personal.suggest_ids_with_lm_for_personal_context_into(
-            self.lm,
-            self.context,
-            self.personal_context,
-            self.repetition_history.recent_token_ids(),
-            options,
-            &mut self.personal_scratch,
-            &mut self.model_id_scratch,
-            output,
-        )
+        let metadata = self
+            .personal
+            .suggest_ids_with_lm_for_personal_context_into(
+                self.lm,
+                self.context,
+                self.personal_context,
+                self.repetition_history.recent_token_ids(),
+                options,
+                &mut self.personal_scratch,
+                &mut self.model_id_scratch,
+                output,
+            )?;
+        drop_ids_suppressed_after(self.lm, &self.previous_unknown_word, output);
+        Ok(metadata)
     }
 
     fn validate_token_id(&self, token_id: u32) -> Result<(), AutosuggestArtifactError> {
@@ -2525,6 +2562,23 @@ fn personal_snapshot_header_len(version: u32) -> Result<usize, PersonalAutosugge
         PERSONAL_VERSION => Ok(PERSONAL_HEADER_LEN),
         other => Err(PersonalAutosuggestError::UnsupportedVersion(other)),
     }
+}
+
+/// Drop ID candidates that a context-only safety pair forbids after
+/// `previous`, a word the vocab does not hold. No-op when `previous` is empty.
+fn drop_ids_suppressed_after<D: AsRef<[u8]>>(
+    lm: &AutosuggestLm<D>,
+    previous: &str,
+    candidates: &mut Vec<AutosuggestCandidateId>,
+) {
+    if previous.is_empty() {
+        return;
+    }
+    candidates.retain(|candidate| {
+        lm.token_text(candidate.token_id).map_or(true, |text| {
+            !crate::safety::is_suppressed_after(previous, text)
+        })
+    });
 }
 
 fn reserve_to<T>(values: &mut Vec<T>, capacity: usize) {
