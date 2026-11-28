@@ -66,6 +66,17 @@ const AUTOCORRECT_RESPONSE_LIMIT: usize = 8;
 
 // --------------------------------------------------------------- marshalling
 
+/// Run one entry point's body and return `fallback` if it panics.
+///
+/// A panic that unwinds out of an `extern "C"` function aborts the process,
+/// which for a keyboard means the host loses its input method. No panic is
+/// expected; this keeps an unforeseen one from being fatal. The handle stays
+/// valid afterwards, though a mutating call may have been cut short. Builds
+/// with `panic = "abort"` get no protection from it.
+fn guard<T>(fallback: T, body: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or(fallback)
+}
+
 /// Borrow a UTF-8 string from a raw `(ptr, len)` span. `None` on invalid UTF-8;
 /// a zero length is the empty string (pointer may be null).
 unsafe fn input_str<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
@@ -157,10 +168,12 @@ pub unsafe extern "C" fn obadh_transliterate(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let (Some(engine), Some(input)) = (engine.as_ref(), input_str(input, input_len)) else {
-        return 0;
-    };
-    write_bytes(engine.transliterate(input).as_bytes(), out, cap)
+    guard(0, || {
+        let (Some(engine), Some(input)) = (engine.as_ref(), input_str(input, input_len)) else {
+            return 0;
+        };
+        write_bytes(engine.transliterate(input).as_bytes(), out, cap)
+    })
 }
 
 /// Transliterate Roman input to Bengali after dropping unsupported characters.
@@ -173,10 +186,12 @@ pub unsafe extern "C" fn obadh_transliterate_lenient(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let (Some(engine), Some(input)) = (engine.as_ref(), input_str(input, input_len)) else {
-        return 0;
-    };
-    write_bytes(engine.transliterate_lenient(input).as_bytes(), out, cap)
+    guard(0, || {
+        let (Some(engine), Some(input)) = (engine.as_ref(), input_str(input, input_len)) else {
+            return 0;
+        };
+        write_bytes(engine.transliterate_lenient(input).as_bytes(), out, cap)
+    })
 }
 
 // ------------------------------------------------------------------ autocorrect
@@ -210,29 +225,31 @@ pub unsafe extern "C" fn obadh_autocorrect_open(
     loanword_path: *const u8,
     loanword_path_len: usize,
 ) -> *mut ObadhAutocorrect {
-    let Some(fst_path) = input_str(fst_path, fst_path_len) else {
-        return std::ptr::null_mut();
-    };
-    let Some(lexicon) = mmap_fst_lexicon(fst_path) else {
-        return std::ptr::null_mut();
-    };
-    let loanwords = match input_str(loanword_path, loanword_path_len) {
-        Some(path) if !path.is_empty() => match std::fs::read(path) {
-            Ok(bytes) => match LoanwordLexicon::from_bytes(bytes) {
-                Ok(loanwords) => Some(loanwords),
+    guard(std::ptr::null_mut(), || {
+        let Some(fst_path) = input_str(fst_path, fst_path_len) else {
+            return std::ptr::null_mut();
+        };
+        let Some(lexicon) = mmap_fst_lexicon(fst_path) else {
+            return std::ptr::null_mut();
+        };
+        let loanwords = match input_str(loanword_path, loanword_path_len) {
+            Some(path) if !path.is_empty() => match std::fs::read(path) {
+                Ok(bytes) => match LoanwordLexicon::from_bytes(bytes) {
+                    Ok(loanwords) => Some(loanwords),
+                    Err(_) => return std::ptr::null_mut(),
+                },
                 Err(_) => return std::ptr::null_mut(),
             },
-            Err(_) => return std::ptr::null_mut(),
-        },
-        Some(_) => None,
-        None => return std::ptr::null_mut(),
-    };
-    Box::into_raw(Box::new(ObadhAutocorrect {
-        engine: ObadhEngine::new(),
-        lexicon,
-        loanwords,
-        translit: None,
-    }))
+            Some(_) => None,
+            None => return std::ptr::null_mut(),
+        };
+        Box::into_raw(Box::new(ObadhAutocorrect {
+            engine: ObadhEngine::new(),
+            lexicon,
+            loanwords,
+            translit: None,
+        }))
+    })
 }
 
 /// Load the learned transliteration channel (`translit.bin`) into an
@@ -246,22 +263,25 @@ pub unsafe extern "C" fn obadh_autocorrect_load_transliteration(
     path: *const u8,
     path_len: usize,
 ) -> bool {
-    let (Some(autocorrect), Some(path)) = (autocorrect.as_mut(), input_str(path, path_len)) else {
-        return false;
-    };
-    let Ok(file) = File::open(Path::new(path)) else {
-        return false;
-    };
-    let Ok(mmap) = memmap2::MmapOptions::new().map(&file) else {
-        return false;
-    };
-    match TranslitModel::from_data(mmap) {
-        Ok(model) => {
-            autocorrect.translit = Some(model);
-            true
+    guard(false, || {
+        let (Some(autocorrect), Some(path)) = (autocorrect.as_mut(), input_str(path, path_len))
+        else {
+            return false;
+        };
+        let Ok(file) = File::open(Path::new(path)) else {
+            return false;
+        };
+        let Ok(mmap) = memmap2::MmapOptions::new().map(&file) else {
+            return false;
+        };
+        match TranslitModel::from_data(mmap) {
+            Ok(model) => {
+                autocorrect.translit = Some(model);
+                true
+            }
+            Err(_) => false,
         }
-        Err(_) => false,
-    }
+    })
 }
 
 /// Content fingerprint of the loaded transliteration artifact, or 0 when none
@@ -270,10 +290,12 @@ pub unsafe extern "C" fn obadh_autocorrect_load_transliteration(
 pub unsafe extern "C" fn obadh_autocorrect_transliteration_fingerprint(
     autocorrect: *const ObadhAutocorrect,
 ) -> u64 {
-    match autocorrect.as_ref().and_then(|a| a.translit.as_ref()) {
-        Some(model) => model.artifact_fingerprint(),
-        None => 0,
-    }
+    guard(0, || {
+        match autocorrect.as_ref().and_then(|a| a.translit.as_ref()) {
+            Some(model) => model.artifact_fingerprint(),
+            None => 0,
+        }
+    })
 }
 
 /// Release an autocorrect handle.
@@ -290,10 +312,10 @@ pub unsafe extern "C" fn obadh_autocorrect_free(autocorrect: *mut ObadhAutocorre
 pub unsafe extern "C" fn obadh_autocorrect_fingerprint(
     autocorrect: *const ObadhAutocorrect,
 ) -> u64 {
-    match autocorrect.as_ref() {
+    guard(0, || match autocorrect.as_ref() {
         Some(autocorrect) => autocorrect.lexicon.artifact_fingerprint(),
         None => 0,
-    }
+    })
 }
 
 /// The lexicon frequency of `word` — the stored count, on the same scale as
@@ -314,10 +336,13 @@ pub unsafe extern "C" fn obadh_autocorrect_word_frequency(
     word: *const u8,
     word_len: usize,
 ) -> u64 {
-    let (Some(autocorrect), Some(word)) = (autocorrect.as_ref(), input_str(word, word_len)) else {
-        return 0;
-    };
-    autocorrect.lexicon.exact_frequency(word).unwrap_or(0)
+    guard(0, || {
+        let (Some(autocorrect), Some(word)) = (autocorrect.as_ref(), input_str(word, word_len))
+        else {
+            return 0;
+        };
+        autocorrect.lexicon.exact_frequency(word).unwrap_or(0)
+    })
 }
 
 impl ObadhAutocorrect {
@@ -500,16 +525,18 @@ pub unsafe extern "C" fn obadh_autocorrect_suggest_detailed(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let (Some(autocorrect), Some(roman)) = (autocorrect.as_ref(), input_str(roman, roman_len))
-    else {
-        return 0;
-    };
-    let Some(result) = autocorrect.suggest_result(roman) else {
-        return 0;
-    };
-    let limit = limit.clamp(1, AUTOCORRECT_RESPONSE_LIMIT);
-    let candidates: Vec<FstCandidate> = result.candidates.into_iter().take(limit).collect();
-    write_detailed_list(&candidates, out, cap)
+    guard(0, || {
+        let (Some(autocorrect), Some(roman)) = (autocorrect.as_ref(), input_str(roman, roman_len))
+        else {
+            return 0;
+        };
+        let Some(result) = autocorrect.suggest_result(roman) else {
+            return 0;
+        };
+        let limit = limit.clamp(1, AUTOCORRECT_RESPONSE_LIMIT);
+        let candidates: Vec<FstCandidate> = result.candidates.into_iter().take(limit).collect();
+        write_detailed_list(&candidates, out, cap)
+    })
 }
 
 /// Active-typing candidate bar for `roman`: the deterministic baseline first,
@@ -525,11 +552,13 @@ pub unsafe extern "C" fn obadh_compose_suggestions(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let (Some(autocorrect), Some(roman)) = (autocorrect.as_ref(), input_str(roman, roman_len))
-    else {
-        return 0;
-    };
-    write_str_list(&autocorrect.compose_texts(roman, limit), out, cap)
+    guard(0, || {
+        let (Some(autocorrect), Some(roman)) = (autocorrect.as_ref(), input_str(roman, roman_len))
+        else {
+            return 0;
+        };
+        write_str_list(&autocorrect.compose_texts(roman, limit), out, cap)
+    })
 }
 
 /// Alternative spellings for an already-composed Bengali `word`, as a packed
@@ -544,10 +573,13 @@ pub unsafe extern "C" fn obadh_autocorrect_word_alternatives(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let (Some(autocorrect), Some(word)) = (autocorrect.as_ref(), input_str(word, word_len)) else {
-        return 0;
-    };
-    write_str_list(&autocorrect.word_alternatives_texts(word, limit), out, cap)
+    guard(0, || {
+        let (Some(autocorrect), Some(word)) = (autocorrect.as_ref(), input_str(word, word_len))
+        else {
+            return 0;
+        };
+        write_str_list(&autocorrect.word_alternatives_texts(word, limit), out, cap)
+    })
 }
 
 // ------------------------------------------------------------------ autosuggest
@@ -571,24 +603,26 @@ pub unsafe extern "C" fn obadh_autosuggest_open(
     path: *const u8,
     path_len: usize,
 ) -> *mut ObadhAutosuggest {
-    let Some(path) = input_str(path, path_len) else {
-        return std::ptr::null_mut();
-    };
-    let Ok(lm) = AutosuggestLm::from_path(path) else {
-        return std::ptr::null_mut();
-    };
-    let lm = Box::new(lm);
-    // SAFETY: `lm` is boxed, so its address is stable for the box's lifetime, and
-    // `session` (declared first) is dropped before `_lm`, so the borrow never
-    // outlives the LM.
-    let lm_ref: &'static AutosuggestLm<memmap2::Mmap> =
-        &*(lm.as_ref() as *const AutosuggestLm<memmap2::Mmap>);
-    let session = AutosuggestSession::with_personal_config(
-        lm_ref,
-        PersonalAutosuggestConfig::default(),
-        AutosuggestOptions { max_candidates: 8 },
-    );
-    Box::into_raw(Box::new(ObadhAutosuggest { session, _lm: lm }))
+    guard(std::ptr::null_mut(), || {
+        let Some(path) = input_str(path, path_len) else {
+            return std::ptr::null_mut();
+        };
+        let Ok(lm) = AutosuggestLm::from_path(path) else {
+            return std::ptr::null_mut();
+        };
+        let lm = Box::new(lm);
+        // SAFETY: `lm` is boxed, so its address is stable for the box's lifetime, and
+        // `session` (declared first) is dropped before `_lm`, so the borrow never
+        // outlives the LM.
+        let lm_ref: &'static AutosuggestLm<memmap2::Mmap> =
+            &*(lm.as_ref() as *const AutosuggestLm<memmap2::Mmap>);
+        let session = AutosuggestSession::with_personal_config(
+            lm_ref,
+            PersonalAutosuggestConfig::default(),
+            AutosuggestOptions { max_candidates: 8 },
+        );
+        Box::into_raw(Box::new(ObadhAutosuggest { session, _lm: lm }))
+    })
 }
 
 /// Release an autosuggest handle.
@@ -604,10 +638,10 @@ pub unsafe extern "C" fn obadh_autosuggest_free(autosuggest: *mut ObadhAutosugge
 pub unsafe extern "C" fn obadh_autosuggest_fingerprint(
     autosuggest: *const ObadhAutosuggest,
 ) -> u64 {
-    match autosuggest.as_ref() {
+    guard(0, || match autosuggest.as_ref() {
         Some(autosuggest) => autosuggest._lm.artifact_fingerprint(),
         None => 0,
-    }
+    })
 }
 
 /// Commit a token into the session context, learning it into the personal
@@ -618,12 +652,14 @@ pub unsafe extern "C" fn obadh_autosuggest_commit(
     token: *const u8,
     token_len: usize,
 ) -> i32 {
-    let (Some(autosuggest), Some(token)) = (autosuggest.as_mut(), input_str(token, token_len))
-    else {
-        return 0;
-    };
-    let learned = autosuggest.session.commit_token(token).unwrap_or(false);
-    i32::from(learned)
+    guard(0, || {
+        let (Some(autosuggest), Some(token)) = (autosuggest.as_mut(), input_str(token, token_len))
+        else {
+            return 0;
+        };
+        let learned = autosuggest.session.commit_token(token).unwrap_or(false);
+        i32::from(learned)
+    })
 }
 
 impl ObadhAutosuggest {
@@ -716,14 +752,16 @@ pub unsafe extern "C" fn obadh_autosuggest_suggest(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let Some(autosuggest) = autosuggest.as_mut() else {
-        return 0;
-    };
-    write_str_list(
-        &autosuggest.session_suggestions(limit.clamp(1, 16)),
-        out,
-        cap,
-    )
+    guard(0, || {
+        let Some(autosuggest) = autosuggest.as_mut() else {
+            return 0;
+        };
+        write_str_list(
+            &autosuggest.session_suggestions(limit.clamp(1, 16)),
+            out,
+            cap,
+        )
+    })
 }
 
 /// Stateless next-word suggestions for an explicit Bengali `context` string, as a
@@ -738,32 +776,38 @@ pub unsafe extern "C" fn obadh_autosuggest_suggest_for_context(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let (Some(autosuggest), Some(context)) =
-        (autosuggest.as_ref(), input_str(context, context_len))
-    else {
-        return 0;
-    };
-    write_str_list(
-        &autosuggest.context_suggestions(context, limit.clamp(1, 16)),
-        out,
-        cap,
-    )
+    guard(0, || {
+        let (Some(autosuggest), Some(context)) =
+            (autosuggest.as_ref(), input_str(context, context_len))
+        else {
+            return 0;
+        };
+        write_str_list(
+            &autosuggest.context_suggestions(context, limit.clamp(1, 16)),
+            out,
+            cap,
+        )
+    })
 }
 
 /// Clear the session's typing context (but keep learned personal words).
 #[no_mangle]
 pub unsafe extern "C" fn obadh_autosuggest_clear_session(autosuggest: *mut ObadhAutosuggest) {
-    if let Some(autosuggest) = autosuggest.as_mut() {
-        autosuggest.session.clear_context();
-    }
+    guard((), || {
+        if let Some(autosuggest) = autosuggest.as_mut() {
+            autosuggest.session.clear_context();
+        }
+    })
 }
 
 /// Clear the on-device personal overlay (learned words).
 #[no_mangle]
 pub unsafe extern "C" fn obadh_autosuggest_clear_personal(autosuggest: *mut ObadhAutosuggest) {
-    if let Some(autosuggest) = autosuggest.as_mut() {
-        autosuggest.session.personal_mut().clear();
-    }
+    guard((), || {
+        if let Some(autosuggest) = autosuggest.as_mut() {
+            autosuggest.session.personal_mut().clear();
+        }
+    })
 }
 
 /// Export the personal overlay as a compact snapshot, snprintf-style. Persist it
@@ -774,12 +818,14 @@ pub unsafe extern "C" fn obadh_autosuggest_export_personal(
     out: *mut u8,
     cap: usize,
 ) -> usize {
-    let Some(autosuggest) = autosuggest.as_ref() else {
-        return 0;
-    };
-    let mut bytes = Vec::with_capacity(autosuggest.session.personal_snapshot_len());
-    autosuggest.session.write_personal_snapshot_into(&mut bytes);
-    write_bytes(&bytes, out, cap)
+    guard(0, || {
+        let Some(autosuggest) = autosuggest.as_ref() else {
+            return 0;
+        };
+        let mut bytes = Vec::with_capacity(autosuggest.session.personal_snapshot_len());
+        autosuggest.session.write_personal_snapshot_into(&mut bytes);
+        write_bytes(&bytes, out, cap)
+    })
 }
 
 /// Import a personal-overlay snapshot produced by
@@ -790,14 +836,16 @@ pub unsafe extern "C" fn obadh_autosuggest_import_personal(
     input: *const u8,
     input_len: usize,
 ) -> i32 {
-    if input.is_null() || input_len == 0 {
-        return 0;
-    }
-    let Some(autosuggest) = autosuggest.as_mut() else {
-        return 0;
-    };
-    let bytes = slice::from_raw_parts(input, input_len);
-    i32::from(autosuggest.session.import_personal_snapshot(bytes).is_ok())
+    guard(0, || {
+        if input.is_null() || input_len == 0 {
+            return 0;
+        }
+        let Some(autosuggest) = autosuggest.as_mut() else {
+            return 0;
+        };
+        let bytes = slice::from_raw_parts(input, input_len);
+        i32::from(autosuggest.session.import_personal_snapshot(bytes).is_ok())
+    })
 }
 
 #[cfg(test)]
@@ -868,6 +916,48 @@ mod tests {
             offset += len;
         }
         items
+    }
+
+    #[test]
+    fn a_panic_inside_an_entry_point_becomes_the_fallback() {
+        let hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let value = guard(7_usize, || panic!("boom"));
+        std::panic::set_hook(hook);
+        assert_eq!(value, 7);
+        assert_eq!(guard(0_usize, || 3), 3);
+    }
+
+    #[test]
+    fn every_fallible_entry_point_runs_inside_the_guard() {
+        // Constructors of the plain engine, the version getters and the
+        // `_free` functions cannot panic; everything else must be guarded.
+        let unguarded = [
+            "obadh_abi_version",
+            "obadh_engine_version",
+            "obadh_engine_new",
+            "obadh_engine_free",
+            "obadh_autocorrect_free",
+            "obadh_autosuggest_free",
+        ];
+        let source = include_str!("cabi.rs");
+        let source = &source[..source.find("#[cfg(test)]").unwrap()];
+        let marker = "extern \"C\" fn ";
+        let mut checked = 0;
+        for (start, _) in source.match_indices(marker) {
+            let rest = &source[start + marker.len()..];
+            let name = &rest[..rest.find('(').unwrap()];
+            if unguarded.contains(&name) {
+                continue;
+            }
+            let body = &rest[rest.find("{\n").unwrap() + 2..];
+            assert!(
+                body.trim_start().starts_with("guard("),
+                "{name} can unwind across the C boundary"
+            );
+            checked += 1;
+        }
+        assert!(checked >= 19, "only {checked} entry points were checked");
     }
 
     #[test]
