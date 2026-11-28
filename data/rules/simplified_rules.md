@@ -86,6 +86,13 @@ Bengali has its own numerals that are mapped directly from Latin numerals:
 - A trailing explicit hasant after a formed conjunct remains visible:
   - Signal: `k,,k,,` → `ক্ক্`
   - Signal: `n,,d,,r,,` → `ন্দ্র্`
+- A hasant typed after a cluster that already formed continues that cluster; the
+  consonant after it joins the whole cluster, not only its last letter. This
+  differs from Avro, where `,,` always leaves a visible hasant and never joins:
+  - Signal: `kr,,y` → `ক্র্য`
+  - Signal: `kk,,k` → `ক্ক্ক`
+  - Signal: `cch,,w` → `চ্ছ্ব`
+  - Signal: `jn,,l` → `জ্ঞ্ল`
 - As a standalone marker, `,,` renders the hasant directly:
   - Signal: `,,` → `্`
 - A vowel typed after an explicit dead consonant is independent, not a dependent kar on that dead consonant:

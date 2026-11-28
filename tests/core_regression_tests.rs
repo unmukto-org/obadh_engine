@@ -184,3 +184,20 @@ fn signal_soup_never_leaks_roman_or_emits_a_malformed_sign() {
             .join("\n")
     );
 }
+
+/// An explicit hasant typed after an implicit cluster must extend that
+/// cluster, not break it or strand the phola marker.
+#[test]
+fn explicit_hasant_extends_the_implicit_cluster_before_it() {
+    check(&[
+        // kry / k,,ry / k,,r,,y all give ক্র্য today; kr,,y gives ক্র্য় (ya-phola on য়).
+        ("kr,,y", "ক্র্য"),
+        ("x,,y", "ক্স্য"),
+        // cchw / c,,chw give চ্ছ্ব; cch,,w gives চ্ছ্ওয় (hasant before an independent vowel).
+        ("cch,,w", "চ্ছ্ব"),
+        // kk,, gives ক্ক্, so one more k must give ক্ক্ক, not কক্ক.
+        ("kk,,k", "ক্ক্ক"),
+        // k,,s,,m and x,,m give ক্স্ম.
+        ("ks,,m", "ক্স্ম"),
+    ]);
+}

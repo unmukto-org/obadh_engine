@@ -50,7 +50,7 @@ pub(super) fn is_conjunct_run_component(unit: &PhoneticUnit) -> bool {
         || (unit.unit_type == PhoneticUnitType::Unknown && unit.text == "w")
 }
 
-fn longest_conjunct_prefix_in_range(
+pub(super) fn longest_conjunct_prefix_in_range(
     units: &[PhoneticUnit],
     start: usize,
     end: usize,

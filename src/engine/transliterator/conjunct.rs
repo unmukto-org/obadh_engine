@@ -54,25 +54,28 @@ impl Transliterator {
             return self.append_conjunct_parts_unchecked(output, &parts[1..]);
         }
 
-        // Productive ya-phola on a listed base keeps the base's listed rendering
-        // (ৎস + ্য, জ্ঞ + ্য, ক্ষ্ণ + ্য) instead of re-joining its components.
-        if let Some((phola, base)) = parts.split_last() {
-            if matches!(*phola, "y" | "Y") && base.len() >= 2 {
-                if let Some(mapped) = self.conjuncts.create_conjunct_from_parts(base) {
-                    output.push_str(mapped);
-                    output.push_str(HASANT);
-                    output.push('য');
-                    return true;
+        // Not one listed conjunct: a productive ya-phola, or a chain typed with
+        // explicit hasants. Take the longest listed conjunct at each step so a
+        // cluster keeps its listed form (ৎস + ্য, জ্ঞ + ্ল, ক্ষ্ণ + ্য) instead of
+        // being re-joined letter by letter.
+        let longest = self.conjuncts.max_conjunct_parts();
+        let mut rest = parts;
+        while let Some(first) = rest.first() {
+            let mut taken = 1;
+            let mut listed = None;
+            for length in (2..=rest.len().min(longest)).rev() {
+                if let Some(mapped) = self.conjuncts.create_conjunct_from_parts(&rest[..length]) {
+                    listed = Some(mapped);
+                    taken = length;
+                    break;
                 }
             }
-        }
-
-        for (index, part) in parts.iter().enumerate() {
-            let Some(component) = self.conjunct_component(part) else {
-                return false;
-            };
-            output.push_str(component);
-            if index < parts.len() - 1 {
+            match listed.or_else(|| self.conjunct_component(first)) {
+                Some(text) => output.push_str(text),
+                None => return false,
+            }
+            rest = &rest[taken..];
+            if !rest.is_empty() {
                 output.push_str(HASANT);
             }
         }
