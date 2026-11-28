@@ -1201,6 +1201,13 @@ fn fst_autocorrect_result(
             fst_autocorrect_lab_options(translit.is_some()),
         )
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let mut decision = decision;
+    crate::autocorrect::keep_deliberate_word(
+        roman_input,
+        &obadh_output,
+        decision.exact_frequency.is_some(),
+        &mut decision.candidates,
+    );
     let candidates = match translit {
         Some(model) => merge_transliteration(
             model.candidates(

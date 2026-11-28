@@ -48,7 +48,7 @@ pub use roman_repair::{
 // `FstCandidateSource` variants on the results.
 pub use qwerty::key_slip_repaired_outputs;
 pub use translit::{
-    merge_transliteration, translit_channel_input, TranslitArtifactError, TranslitCandidate,
-    TranslitModel, TRANSLIT_BASELINE_BONUS, TRANSLIT_BEAM, TRANSLIT_FREQUENCY_WEIGHT,
-    TRANSLIT_MAX_INPUT,
+    is_deliberate_roman_input, keep_deliberate_word, merge_transliteration, translit_channel_input,
+    TranslitArtifactError, TranslitCandidate, TranslitModel, TRANSLIT_BASELINE_BONUS,
+    TRANSLIT_BEAM, TRANSLIT_FREQUENCY_WEIGHT, TRANSLIT_MAX_INPUT,
 };

@@ -1,0 +1,504 @@
+# Crowded areas: Roman keys that several Bangla letters share.
+# area<TAB>input<TAB>Obadh output<TAB>Avro Phonetic output<TAB>verdict
+# The Avro column was produced from the public Avro Phonetic rule table
+# (jsAvroPhonetic, as packaged in pyAvroPhonetic avrodict.json) and is here for
+# reference only. tests/crowded_area_tests.rs asserts the Obadh column.
+r	r	র	র	same
+r	ra	রা	রা	same
+r	ri	রি	রি	same
+r	R	ড়	ড়	same
+r	Ra	ড়া	ড়া	same
+r	Ri	ড়ি	ড়ি	same
+r	rh	রহ	রহ	same
+r	rha	রহা	রহা	same
+r	Rh	ঢ়	ঢ়	same
+r	Rha	ঢ়া	ঢ়া	same
+r	rr	র্	রর	obadh-rule: rr is the reph signal
+r	rrk	র্ক	র্ক	same
+r	rrka	র্কা	র্কা	same
+r	korrm	কর্ম	কর্ম	same
+r	kormo	করম	করম	same
+r	dhormo	ধরম	ধরম	same
+r	dhorrm	ধর্ম	ধর্ম	same
+r	baRi	বাড়ি	বাড়ি	same
+r	bari	বারি	বারি	same
+r	pora	পরা	পরা	same
+r	poRa	পড়া	পড়া	same
+r	poRha	পঢ়া	পঢ়া	same
+r	aShaRh	আষাঢ়	আষাঢ়	same
+r	ashaRh	আশাঢ়	আশাঢ়	same
+r	gaRi	গাড়ি	গাড়ি	same
+r	gari	গারি	গারি	same
+r	kr	ক্র	ক্র	same
+r	kra	ক্রা	ক্রা	same
+r	pr	প্র	প্র	same
+r	pro	প্র	প্র	same
+r	tr	ত্র	ত্র	same
+r	sr	স্র	স্র	same
+r	mr	ম্র	ম্র	same
+r	rY	র‍্য	রয়	obadh-rule: ry is the রয় glide; rY and rZ are the reph-ya marker
+r	rYa	র‍্যা	রয়া	obadh-rule: ry is the রয় glide; rY and rZ are the reph-ya marker
+r	rYab	র‍্যাব	রয়াব	obadh-rule: ry is the রয় glide; rY and rZ are the reph-ya marker
+r	rZ	র‍্য	র‍্য	same
+r	ry	রয়	র‍্য	obadh-rule: ry is the রয় glide; rY and rZ are the reph-ya marker
+r	rya	রয়া	র‍্যা	obadh-rule: ry is the রয় glide; rY and rZ are the reph-ya marker
+r	borno	বরন	বরন	same
+r	bornona	বরননা	বরননা	same
+r	orthat	অরথাত	অরথাত	same
+r	orrthat	অর্থাত	অর্থাত	same
+r	karjo	কারজ	কারজ	same
+r	karrzo	কার্য	কার্য	same
+r	surzo	সুরয	সুরয	same
+r	surrzo	সুর্য	সুর্য	same
+r	shurjo	শুরজ	শুরজ	same
+r	porzonto	পরযন্ত	পরযন্ত	same
+r	rrin	ঋন	ঋন	same
+r	krrishi	কৃশি	কৃশি	same
+r	rokto	রক্ত	রক্ত	same
+r	prarthona	প্রারথনা	প্রারথনা	same
+n	n	ন	ন	same
+n	na	না	না	same
+n	N	ণ	ণ	same
+n	Na	ণা	ণা	same
+n	ng	ং	ং	same
+n	nga	ঙা	ঙ্গা	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	Ng	ঙ	ঙ	same
+n	Nga	ঙা	ঙা	same
+n	NG	ঞ	ঞ	same
+n	bang	বাং	বাং	same
+n	bangla	বাংলা	বাংলা	same
+n	bangali	বাঙালি	বাঙ্গালি	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	baNgali	বাঙালি	বাঙালি	same
+n	bangal	বাঙাল	বাঙ্গাল	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	rong	রং	রং	same
+n	rongin	রঙিন	রঙ্গিন	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	ronger	রঙের	রঙ্গের	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	songbad	সংবাদ	সংবাদ	same
+n	shongkha	শংখা	শংখা	same
+n	onko	অনক	অঙ্ক	obadh-rule: n + k and n + ch stay apart so jibonke is জীবনকে-shaped and shunche is শুনছে; Ngk and NGch write the conjuncts
+n	oNko	অণক	অণক	same
+n	ongko	অংক	অংক	same
+n	ongsho	অংশ	অংশ	same
+n	ongko	অংক	অংক	same
+n	sNgho	সঙহ	সঙহ	same
+n	songho	সংহ	সঙ্ঘ	obadh-rule: ng + h stays ং + হ so singho is সিংহ; nggh writes ঙ্ঘ
+n	kangal	কাঙাল	কাঙ্গাল	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	ganga	গাঙা	গাঙ্গা	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	gonga	গঙা	গঙ্গা	obadh-rule: ng before a vowel is ঙ with a kar (বাঙালি, রঙিন); ngg writes ঙ্গ
+n	nj	ঞ্জ	ঞ্জ	same
+n	njo	ঞ্জ	ঞ্জ	same
+n	onjoli	অঞ্জলি	অঞ্জলি	same
+n	kinjol	কিঞ্জল	কিঞ্জল	same
+n	nc	ঞ্চ	ঞ্চ	same
+n	panca	পাঞ্চা	পাঞ্চা	same
+n	ponchash	পনছাশ	পঞ্ছাশ	obadh-rule: n + k and n + ch stay apart so jibonke is জীবনকে-shaped and shunche is শুনছে; Ngk and NGch write the conjuncts
+n	nch	নছ	ঞ্ছ	obadh-rule: n + k and n + ch stay apart so jibonke is জীবনকে-shaped and shunche is শুনছে; Ngk and NGch write the conjuncts
+n	Nj	ণজ	ণজ	same
+n	jn	জ্ঞ	জন	obadh-rule: jn is the documented জ্ঞ shorthand; Avro has only gg and jNG
+n	jnan	জ্ঞান	জনান	obadh-rule: jn is the documented জ্ঞ shorthand; Avro has only gg and jNG
+n	bigGan	বিজ্ঞান	বিজ্ঞান	same
+n	biggan	বিজ্ঞান	বিজ্ঞান	same
+n	gg	জ্ঞ	জ্ঞ	same
+n	ggan	জ্ঞান	জ্ঞান	same
+n	agga	আজ্ঞা	আজ্ঞা	same
+n	N^	ণঁ	ণঁ	same
+n	nN	নণ	নণ	same
+n	porinoti	পরিনতি	পরিনতি	same
+n	poriNoti	পরিণতি	পরিণতি	same
+n	karoN	কারণ	কারণ	same
+n	karon	কারন	কারন	same
+n	horin	হরিন	হরিন	same
+n	horiN	হরিণ	হরিণ	same
+s	s	স	স	same
+s	sa	সা	সা	same
+s	S	শ	শ	same
+s	Sa	শা	শা	same
+s	sh	শ	শ	same
+s	sha	শা	শা	same
+s	Sh	ষ	ষ	same
+s	Sha	ষা	ষা	same
+s	ss	সস	সস	same
+s	shes	শেস	শেস	same
+s	sheSh	শেষ	শেষ	same
+s	shesh	শেশ	শেশ	same
+s	bish	বিশ	বিশ	same
+s	biSh	বিষ	বিষ	same
+s	bishesh	বিশেশ	বিশেশ	same
+s	bisheSh	বিশেষ	বিশেষ	same
+s	shosho	শশ	শশ	same
+s	soshosto	সশস্ত	সশস্ত	same
+s	sal	সাল	সাল	same
+s	shal	শাল	শাল	same
+s	Shal	ষাল	ষাল	same
+s	kosto	কস্ত	কস্ত	same
+s	koShTo	কষ্ট	কষ্ট	same
+s	kshT	ক্ষট	কশট	obadh-rule: ksh and kS are ক্ষ aliases
+s	nosto	নস্ত	নস্ত	same
+s	nashta	নাশতা	নাশ্তা	obadh-rule: only listed conjuncts join; শ + ত is not one
+s	sshS	সশশ	সশশ	same
+t	t	ত	ত	same
+t	ta	তা	তা	same
+t	T	ট	ট	same
+t	Ta	টা	টা	same
+t	th	থ	থ	same
+t	tha	থা	থা	same
+t	Th	ঠ	ঠ	same
+t	Tha	ঠা	ঠা	same
+t	t``	ৎ	ৎ	same
+t	tt	ত্ত	ত্ত	same
+t	tT	তট	তট	same
+t	Tt	টত	টত	same
+t	TT	ট্ট	ট্ট	same
+t	tth	ত্থ	ত্থ	same
+t	ttho	ত্থ	ত্থ	same
+t	kotha	কথা	কথা	same
+t	koTha	কঠা	কঠা	same
+t	kat	কাত	কাত	same
+t	kaT	কাট	কাট	same
+t	hat	হাত	হাত	same
+t	haT	হাট	হাট	same
+t	hotat	হতাত	হতাত	same
+t	hoTaT	হটাট	হটাট	same
+t	hoThat	হঠাত	হঠাত	same
+t	hotat``	হতাৎ	হতাৎ	same
+t	utsob	উৎসব	উতসব	obadh-rule: a dead ত before স is ৎ (উৎসব)
+t	ut``sob	উৎসব	উৎসব	same
+t	sot	সত	সত	same
+t	sot``	সৎ	সৎ	same
+t	path	পাথ	পাথ	same
+t	paTh	পাঠ	পাঠ	same
+t	uthan	উথান	উথান	same
+t	uThan	উঠান	উঠান	same
+t	pat	পাত	পাত	same
+t	pata	পাতা	পাতা	same
+t	paTa	পাটা	পাটা	same
+t	thik	থিক	থিক	same
+t	Thik	ঠিক	ঠিক	same
+d	d	দ	দ	same
+d	da	দা	দা	same
+d	D	ড	ড	same
+d	Da	ডা	ডা	same
+d	dh	ধ	ধ	same
+d	dha	ধা	ধা	same
+d	Dh	ঢ	ঢ	same
+d	Dha	ঢা	ঢা	same
+d	dd	দ্দ	দ্দ	same
+d	dD	দড	দড	same
+d	DD	ড্ড	ড্ড	same
+d	ddh	দ্ধ	দ্ধ	same
+d	dol	দল	দল	same
+d	Dol	ডল	ডল	same
+d	dhaka	ধাকা	ধাকা	same
+d	Dhaka	ঢাকা	ঢাকা	same
+d	dan	দান	দান	same
+d	Dan	ডান	ডান	same
+d	dak	দাক	দাক	same
+d	Dak	ডাক	ডাক	same
+d	dhol	ধল	ধল	same
+d	Dhol	ঢল	ঢল	same
+d	baddo	বাদ্দ	বাদ্দ	same
+d	boddho	বদ্ধ	বদ্ধ	same
+d	buddhi	বুদ্ধি	বুদ্ধি	same
+d	aDDa	আড্ডা	আড্ডা	same
+d	uddar	উদ্দার	উদ্দার	same
+jzy	j	জ	জ	same
+jzy	ja	জা	জা	same
+jzy	J	জ	জ	same
+jzy	Ja	জা	জা	same
+jzy	z	য	য	same
+jzy	za	যা	যা	same
+jzy	Z	য	্য	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	Za	যা	্যা	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	y	য়	ইয়	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	ya	য়া	ইয়া	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	Y	য়	য়	same
+jzy	Ya	য়া	য়া	same
+jzy	jh	ঝ	ঝ	same
+jzy	jha	ঝা	ঝা	same
+jzy	jj	জ্জ	জ্জ	same
+jzy	jz	জয	জয	same
+jzy	zy	য্য	য্য	same
+jzy	zY	য্য	যয়	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	yy	য্য	ইয়্য	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	yY	য়্য	ইয়য়	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	YY	য়্য	য়য়	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	ky	ক্য	ক্য	same
+jzy	kya	ক্যা	ক্যা	same
+jzy	kZ	কয	ক্য	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	kY	ক্য	কয়	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	jai	জাই	জাই	same
+jzy	zai	যাই	যাই	same
+jzy	jodi	জদি	জদি	same
+jzy	zodi	যদি	যদি	same
+jzy	jokhon	জখন	জখন	same
+jzy	zokhon	যখন	যখন	same
+jzy	hoy	হয়	হয়	same
+jzy	hoya	হয়া	হয়া	same
+jzy	maya	মায়া	মায়া	same
+jzy	doya	দয়া	দয়া	same
+jzy	kaj	কাজ	কাজ	same
+jzy	kaz	কায	কায	same
+jzy	bajar	বাজার	বাজার	same
+jzy	noy	নয়	নয়	same
+jzy	niyom	নিয়ম	নিয়ম	same
+jzy	byakoron	ব্যাকরন	ব্যাকরন	same
+jzy	bYakoron	ব্যাকরন	বয়াকরন	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	boyosh	বয়শ	বয়শ	same
+jzy	sohojo	সহজ	সহজ	same
+jzy	sojjo	সজ্জ	সজ্জ	same
+jzy	shojjo	শজ্জ	শজ্জ	same
+jzy	shoyya	শয্যা	শয়্যা	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	projukti	প্রজুক্তি	প্রজুক্তি	same
+jzy	proZukti	প্রযুক্তি	প্রঅ্যুক্তি	obadh-rule: y after a consonant and Y are ya-phola, y elsewhere is য়, a stray Z is য
+jzy	jugol	জুগল	জুগল	same
+jzy	zugol	যুগল	যুগল	same
+ow	o	অ	অ	same
+ow	O	ও	ও	same
+ow	w	ওয়	ও	obadh-rule: standalone w is the ওয় glide
+ow	wa	ওয়া	ওয়া	same
+ow	W	ওয়	ও	obadh-rule: standalone w is the ওয় glide
+ow	ou	অউ	অউ	same
+ow	OU	ঔ	ঔ	same
+ow	oi	অই	অই	same
+ow	OI	ঐ	ঐ	same
+ow	kou	কউ	কউ	same
+ow	kOU	কৌ	কৌ	same
+ow	koi	কই	কই	same
+ow	kOI	কৈ	কৈ	same
+ow	ko	ক	ক	same
+ow	kO	কো	কো	same
+ow	boi	বই	বই	same
+ow	bou	বউ	বউ	same
+ow	nouka	নউকা	নউকা	same
+ow	nOUka	নৌকা	নৌকা	same
+ow	toiri	তইরি	তইরি	same
+ow	tOIri	তৈরি	তৈরি	same
+ow	kw	ক্ব	ক্ব	same
+ow	kwa	ক্বা	ক্বা	same
+ow	tw	ত্ব	ত্ব	same
+ow	sw	স্ব	স্ব	same
+ow	swami	স্বামি	স্বামি	same
+ow	shami	শামি	শামি	same
+ow	biSw	বিশ্ব	বিশ্ব	same
+ow	wo	ওয়	ওয়	same
+ow	owa	অওয়া	অওা	obadh-rule: standalone w is the ওয় glide
+ow	haowa	হাওওয়া	হাওওা	obadh-rule: standalone w is the ওয় glide
+ow	khawa	খাওয়া	খাওা	obadh-rule: standalone w is the ওয় glide
+ow	dhowa	ধওয়া	ধওা	obadh-rule: standalone w is the ওয় glide
+ow	deoya	দেওয়া	দেওয়া	same
+ow	oo	অঅ	উ	obadh-rule: doubled lowercase vowels compose as typed (vowels.md); I and U are the long vowels
+ow	kol	কল	কল	same
+ow	kolo	কল	কল	same
+ow	bol	বল	বল	same
+ow	bolo	বল	বল	same
+ow	holo	হল	হল	same
+ow	hOlo	হোল	হোল	same
+ow	kono	কন	কন	same
+ow	konO	কনো	কনো	same
+ow	mon	মন	মন	same
+ow	mOn	মোন	মোন	same
+vowels	a	আ	আ	same
+vowels	aa	আআ	আআ	same
+vowels	A	আ	আ	same
+vowels	e	এ	এ	same
+vowels	E	এ	এ	same
+vowels	i	ই	ই	same
+vowels	I	ঈ	ঈ	same
+vowels	ee	এএ	ঈ	obadh-rule: doubled lowercase vowels compose as typed (vowels.md); I and U are the long vowels
+vowels	u	উ	উ	same
+vowels	U	ঊ	ঊ	same
+vowels	oo	অঅ	উ	obadh-rule: doubled lowercase vowels compose as typed (vowels.md); I and U are the long vowels
+vowels	ka	কা	কা	same
+vowels	kaa	কাআ	কাআ	same
+vowels	kA	কা	কা	same
+vowels	ke	কে	কে	same
+vowels	kE	কে	কে	same
+vowels	ki	কি	কি	same
+vowels	kI	কী	কী	same
+vowels	kee	কেএ	কী	obadh-rule: doubled lowercase vowels compose as typed (vowels.md); I and U are the long vowels
+vowels	ku	কু	কু	same
+vowels	kU	কূ	কূ	same
+vowels	koo	কঅ	কু	obadh-rule: doubled lowercase vowels compose as typed (vowels.md); I and U are the long vowels
+vowels	ami	আমি	আমি	same
+vowels	amI	আমী	আমী	same
+vowels	ai	আই	আই	same
+vowels	au	আউ	আউ	same
+vowels	ae	আএ	আএ	same
+vowels	aei	আএই	আএই	same
+vowels	kia	কিয়া	কিয়া	same
+vowels	kai	কাই	কাই	same
+vowels	kau	কাউ	কাউ	same
+vowels	keu	কেউ	কেউ	same
+vowels	kei	কেই	কেই	same
+vowels	kiu	কিউ	কিউ	same
+vowels	ia	ইয়া	ইয়া	same
+vowels	io	ইও	ইও	same
+vowels	ea	এআ	এয়া	obadh-rule: vowel pairs compose as typed; Avro inserts য়
+vowels	oa	অআ	অয়া	obadh-rule: vowel pairs compose as typed; Avro inserts য়
+vowels	ua	উআ	উয়া	obadh-rule: vowel pairs compose as typed; Avro inserts য়
+vowels	ue	উএ	উএ	same
+vowels	ui	উই	উই	same
+vowels	deshe	দেশে	দেশে	same
+vowels	dIn	দীন	দীন	same
+vowels	din	দিন	দিন	same
+vowels	dur	দুর	দুর	same
+vowels	dUr	দূর	দূর	same
+vowels	rup	রুপ	রুপ	same
+vowels	rUp	রূপ	রূপ	same
+vowels	nil	নিল	নিল	same
+vowels	nIl	নীল	নীল	same
+vowels	bhul	ভুল	ভুল	same
+vowels	bhUl	ভূল	ভূল	same
+vowels	ei	এই	এই	same
+vowels	eI	এঈ	এঈ	same
+ri	ri	রি	রি	same
+ri	rri	ঋ	ঋ	same
+ri	kri	ক্রি	ক্রি	same
+ri	krri	কৃ	কৃ	same
+ri	krrishi	কৃশি	কৃশি	same
+ri	rritu	ঋতু	ঋতু	same
+ri	rrishi	ঋশি	ঋশি	same
+ri	rrin	ঋন	ঋন	same
+ri	mrrito	মৃত	মৃত	same
+ri	nrri	নৃ	নৃ	same
+ri	brriShTi	বৃষ্টি	বৃষ্টি	same
+ri	brishti	ব্রিশতি	ব্রিশ্তি	obadh-rule: only listed conjuncts join; শ + ত is not one
+ri	dristi	দ্রিস্তি	দ্রিস্তি	same
+ri	drriShTi	দৃষ্টি	দৃষ্টি	same
+ri	hrridoy	হৃদয়	হৃদয়	same
+ri	pitrri	পিতৃ	পিতৃ	same
+marks	^	ঁ	ঁ	same
+marks	k^	কঁ	কঁ	same
+marks	ka^	কাঁ	কাঁ	same
+marks	ka^d	কাঁদ	কাঁদ	same
+marks	chand	ছান্দ	ছান্দ	same
+marks	cha^d	ছাঁদ	ছাঁদ	same
+marks	ng	ং	ং	same
+marks	kng	কং	কং	same
+marks	:	ঃ	ঃ	same
+marks	k:	কঃ	কঃ	same
+marks	ka:	কাঃ	কাঃ	same
+marks	du:kho	দুঃখ	দুঃখ	same
+marks	dukkho	দুক্ষ	দুক্ষ	same
+marks	ba^sh	বাঁশ	বাঁশ	same
+marks	hasi	হাসি	হাসি	same
+marks	ha^si	হাঁসি	হাঁসি	same
+marks	^a	ঁআ	ঁআ	same
+marks	a^	আঁ	আঁ	same
+marks	bangla^	বাংলাঁ	বাংলাঁ	same
+marks	ong	অং	অং	same
+marks	ko:	কঃ	কঃ	same
+marks	10:30	১০:৩০	১০ঃ৩০	obadh-rule: a point between digits is a decimal point and a colon between digits stays a colon
+marks	a:	আঃ	আঃ	same
+kx	kh	খ	খ	same
+kx	kha	খা	খা	same
+kx	Kh	খ	খ	same
+kx	K	ক	ক	same
+kx	ka	কা	কা	same
+kx	gh	ঘ	ঘ	same
+kx	gha	ঘা	ঘা	same
+kx	ch	ছ	ছ	same
+kx	cha	ছা	ছা	same
+kx	Ch	ছ	ছ	same
+kx	c	চ	চ	same
+kx	ca	চা	চা	same
+kx	chh	ছ	ছহ	obadh-rule: chh is an alias of ch
+kx	x	ক্স	এক্স	obadh-rule: x is ক্স in every position
+kx	xa	ক্সা	এক্সা	obadh-rule: x is ক্স in every position
+kx	ks	ক্স	ক্স	same
+kx	ksa	ক্সা	ক্সা	same
+kx	kS	ক্ষ	কশ	obadh-rule: ksh and kS are ক্ষ aliases
+kx	kSh	ক্ষ	ক্ষ	same
+kx	kSha	ক্ষা	ক্ষা	same
+kx	ksh	ক্ষ	কশ	obadh-rule: ksh and kS are ক্ষ aliases
+kx	ksha	ক্ষা	কশা	obadh-rule: ksh and kS are ক্ষ aliases
+kx	kkh	ক্ষ	ক্ষ	same
+kx	kkha	ক্ষা	ক্ষা	same
+kx	khh	খহ	খহ	same
+kx	jn	জ্ঞ	জন	obadh-rule: jn is the documented জ্ঞ shorthand; Avro has only gg and jNG
+kx	gg	জ্ঞ	জ্ঞ	same
+kx	rokkha	রক্ষা	রক্ষা	same
+kx	rokSha	রক্ষা	রক্ষা	same
+kx	rokha	রখা	রখা	same
+kx	shikkha	শিক্ষা	শিক্ষা	same
+kx	shikSha	শিক্ষা	শিক্ষা	same
+kx	pokkho	পক্ষ	পক্ষ	same
+kx	pokSho	পক্ষ	পক্ষ	same
+kx	bokkho	বক্ষ	বক্ষ	same
+kx	bakso	বাক্স	বাক্স	same
+kx	baksho	বাক্ষ	বাকশ	obadh-rule: ksh and kS are ক্ষ aliases
+kx	baxo	বাক্স	বাক্স	same
+kx	taxi	তাক্সি	তাক্সি	same
+kx	tyaxi	ত্যাক্সি	ত্যাক্সি	same
+kx	lokkhi	লক্ষি	লক্ষি	same
+kx	lokShmI	লক্ষ্মী	লক্ষ্মী	same
+kx	laksmi	লাক্সমি	লাক্সমি	same
+caps	Ami	আমি	আমি	same
+caps	Tumi	টুমি	টুমি	same
+caps	Bangla	বাংলা	বাংলা	same
+caps	Dhaka	ঢাকা	ঢাকা	same
+caps	Rahim	ড়াহিম	ড়াহিম	same
+caps	Rohim	ড়হিম	ড়হিম	same
+caps	Karim	কারিম	কারিম	same
+caps	Kori	করি	করি	same
+caps	Na	ণা	ণা	same
+caps	Shob	ষব	ষব	same
+caps	Se	শে	শে	same
+caps	Thik	ঠিক	ঠিক	same
+caps	Hae	হাএ	হাএ	same
+caps	Ora	ওরা	ওরা	same
+caps	Ei	এই	এই	same
+caps	Oi	ওই	ওই	same
+caps	Je	জে	জে	same
+caps	Jodi	জদি	জদি	same
+caps	Amar	আমার	আমার	same
+caps	Ke	কে	কে	same
+caps	Ki	কি	কি	same
+hasant	,,	্	্‌	same
+hasant	k,,	ক্	ক্‌	same
+hasant	k,,k	ক্ক	ক্‌ক	same
+hasant	kk	ক্ক	ক্ক	same
+hasant	kok	কক	কক	same
+hasant	k,,a	ক্আ	ক্‌আ	same
+hasant	ko,,	ক্	ক্‌	same
+hasant	ka,,	কা	কা্‌	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	k`	ক`	ক	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	`k	`ক	ক	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	k`k	ক`ক	কক	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	ko`k	ক`ক	কক	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	a`i	আ`ই	াই	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	ka`i	কা`ই	কাই	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	boi`ragi	বই`রাগি	বিরাগি	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	k``k	ক``ক	কক	obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	t``k	ৎক	ৎক	same
+hasant	``	``		obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	`	`		obadh-rule: `,,` joins and a lone backtick is literal; in Avro `,,` leaves a visible hasant and a backtick is a silent separator
+hasant	kr,,	ক্র্	ক্র্‌	same
+hasant	sk,,r	স্ক্র	স্ক্‌র	same
+numerals	1	১	১	same
+numerals	12	১২	১২	same
+numerals	123	১২৩	১২৩	same
+numerals	1a	১আ	১আ	same
+numerals	a1	আ১	আ১	same
+numerals	k2	ক২	ক২	same
+numerals	2k	২ক	২ক	same
+numerals	12k	১২ক	১২ক	same
+numerals	k12	ক১২	ক১২	same
+numerals	1.5	১.৫	১।৫	obadh-rule: a point between digits is a decimal point and a colon between digits stays a colon
+numerals	12.34	১২.৩৪	১২।৩৪	obadh-rule: a point between digits is a decimal point and a colon between digits stays a colon
+numerals	1,000	১,০০০	১,০০০	same
+numerals	10:30	১০:৩০	১০ঃ৩০	obadh-rule: a point between digits is a decimal point and a colon between digits stays a colon
+numerals	1st	১স্ত	১স্ত	same
+numerals	2nd	২ন্দ	২ন্দ	same
+numerals	5ta	৫তা	৫তা	same
+numerals	5Ta	৫টা	৫টা	same
+numerals	10ta	১০তা	১০তা	same
+numerals	ek1	এক১	এক১	same
+numerals	1ek	১এক	১এক	same
+numerals	3G	৩গ	৩গ	same
+numerals	4g	৪গ	৪গ	same
+numerals	a1b2	আ১ব২	আ১ব২	same
+numerals	0	০	০	same
+numerals	007	০০৭	০০৭	same
+numerals	1/2	১/২	১/২	same
+numerals	50%	৫০%	৫০%	same

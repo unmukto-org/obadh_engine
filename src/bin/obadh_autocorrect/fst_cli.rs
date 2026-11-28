@@ -209,6 +209,13 @@ pub fn suggest_fst(
             response_candidates,
         },
     )?;
+    let mut result = result;
+    obadh_engine::autocorrect::keep_deliberate_word(
+        input,
+        &obadh_output,
+        result.exact_frequency.is_some(),
+        &mut result.candidates,
+    );
     let ranked = match translit_model {
         Some(model) => merge_transliteration(
             model.candidates(

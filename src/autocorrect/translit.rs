@@ -449,6 +449,44 @@ pub fn translit_channel_input(roman: &str) -> Option<String> {
     plain.then(|| trimmed.to_ascii_lowercase())
 }
 
+/// Whether `roman` carries one of Obadh's deliberate signals: a capital after
+/// the first letter, a digit, or a symbol such as `,,`, `^`, `:` or a backtick.
+/// Plain lowercase letters, with or without a leading capital, are not.
+pub fn is_deliberate_roman_input(roman: &str) -> bool {
+    let trimmed = roman.trim();
+    !trimmed.is_empty() && translit_channel_input(trimmed).is_none()
+}
+
+/// Leave a deliberately typed real word alone.
+///
+/// When the Roman input used a deliberate signal and its deterministic output
+/// is a lexicon word, the user chose those letters: `dIn` is দীন, not a slip
+/// for দিন, and `cha^d` is ছাঁদ, not ছাদ. The corrections that would swap a
+/// letter, vowel length or mark are dropped, so no client rule can replace the
+/// word with them. Completions that extend the word stay, as does everything
+/// when the output is not a word (a deliberate signal can still be a typo).
+pub fn keep_deliberate_word(
+    roman: &str,
+    baseline: &str,
+    baseline_is_word: bool,
+    candidates: &mut Vec<FstCandidate>,
+) {
+    if !baseline_is_word || !is_deliberate_roman_input(roman) {
+        return;
+    }
+    candidates.retain(|candidate| {
+        candidate.text == baseline
+            || matches!(
+                candidate.source,
+                FstCandidateSource::Exact
+                    | FstCandidateSource::PrefixCompletion
+                    | FstCandidateSource::StemSuffixCompletion
+                    | FstCandidateSource::EnglishLoanwordExact
+                    | FstCandidateSource::EmoticonExact
+            )
+    });
+}
+
 impl<D: AsRef<[u8]>> TranslitModel<D> {
     /// Ranked transliteration candidates for `roman`, excluding `baseline`
     /// (the caller always shows it). Each carries a confidence: the posterior,

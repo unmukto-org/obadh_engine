@@ -45,9 +45,9 @@ use std::path::Path;
 use std::slice;
 
 use crate::autocorrect::{
-    key_slip_repaired_outputs, merge_transliteration, roman_repaired_outputs, FstCandidate,
-    FstLexicon, FstLoanwordMatch, FstRepairedBaseline, FstSuggestOptions, FstSuggestResult,
-    LoanwordLexicon, LoanwordSearchOptions, RomanRepairOptions, TranslitModel,
+    keep_deliberate_word, key_slip_repaired_outputs, merge_transliteration, roman_repaired_outputs,
+    FstCandidate, FstLexicon, FstLoanwordMatch, FstRepairedBaseline, FstSuggestOptions,
+    FstSuggestResult, LoanwordLexicon, LoanwordSearchOptions, RomanRepairOptions, TranslitModel,
     FST_MAX_LEVENSHTEIN_DISTANCE,
 };
 use crate::autosuggest::{
@@ -420,6 +420,13 @@ impl ObadhAutocorrect {
                 options,
             )
             .ok()?;
+        keep_deliberate_word(
+            roman,
+            &baseline,
+            result.exact_frequency.is_some(),
+            &mut result.candidates,
+        );
+        result.returned_candidates = result.candidates.len();
         if let Some(model) = &self.translit {
             let channel = model.candidates(
                 self.lexicon.map(),
@@ -1208,6 +1215,72 @@ mod tests {
             obadh_autocorrect_free(autocorrect);
             obadh_engine_free(engine);
         }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_deliberately_typed_word_is_not_corrected_to_its_neighbour() {
+        // দীন and দিন are both words; so are ছাঁদ and ছাদ, and পড়া and পরা.
+        // A capital or a mark is the user's choice between them.
+        let path = temp_fst(
+            "deliberate.fst",
+            &[
+                ("দীন", 2_028),
+                ("দিন", 178_949),
+                ("দিনে", 30_000),
+                ("দীনের", 300),
+                ("ছাঁদ", 52),
+                ("ছাদ", 3_800),
+                ("পড়া", 9_000),
+                ("পরা", 90_000),
+            ],
+        );
+        let path_bytes = path.to_str().unwrap().as_bytes();
+        let autocorrect = unsafe {
+            obadh_autocorrect_open(path_bytes.as_ptr(), path_bytes.len(), ptr::null(), 0)
+        };
+        assert!(!autocorrect.is_null());
+        let corrections = |roman: &str| -> Vec<String> {
+            let bytes = unsafe {
+                read_sized(|out, cap| {
+                    obadh_autocorrect_suggest_detailed(
+                        autocorrect,
+                        roman.as_ptr(),
+                        roman.len(),
+                        8,
+                        out,
+                        cap,
+                    )
+                })
+            };
+            if bytes.is_empty() {
+                return Vec::new();
+            }
+            parse_detailed_list(&bytes)
+                .into_iter()
+                .map(|record| record.text)
+                .collect()
+        };
+
+        for (roman, typed, neighbour) in [
+            ("dIn", "দীন", "দিন"),
+            ("cha^d", "ছাঁদ", "ছাদ"),
+            ("poRa", "পড়া", "পরা"),
+        ] {
+            let offered = corrections(roman);
+            assert!(
+                !offered.iter().any(|text| text == neighbour),
+                "{roman} ({typed}) was offered {neighbour}: {offered:?}"
+            );
+        }
+        // A completion of the deliberate word is still offered.
+        assert!(corrections("dIn").iter().any(|text| text == "দীনের"));
+        // Plain lowercase input keeps its corrections.
+        assert!(corrections("din").iter().any(|text| text == "দীন"));
+        // So does a deliberate input whose output is not a word.
+        assert!(corrections("dInE").iter().any(|text| text == "দিনে"));
+
+        unsafe { obadh_autocorrect_free(autocorrect) };
         let _ = std::fs::remove_file(path);
     }
 
