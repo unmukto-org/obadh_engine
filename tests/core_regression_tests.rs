@@ -88,3 +88,93 @@ fn productive_ya_phola_keeps_the_listed_base_rendering() {
         ("kshNy", "ক্ষ্ণ্য"),
     ]);
 }
+
+/// `(krY)*` re-segments the whole preceding consonant run for every reph-ya
+/// marker: cubic. 1.9 kB takes ~3 s in release on 0.10.0.
+#[test]
+fn reph_ya_marker_scan_is_linear_in_word_length() {
+    assert_linear("krY", 80);
+    assert_linear("rY", 120);
+    assert_linear("nrZ", 80);
+}
+
+/// A hasant that is dropped at render time (nothing to sit on) must not
+/// change how the following reph-ya marker reads.
+#[test]
+fn dropped_hasant_does_not_disable_the_reph_ya_marker() {
+    let engine = ObadhEngine::new();
+    assert_eq!(engine.transliterate("ka,,k"), "কাক"); // documented drop
+    assert_eq!(engine.transliterate("a,,rY"), engine.transliterate("arY"));
+    assert_eq!(engine.transliterate("1,,rY"), engine.transliterate("1rY"));
+}
+
+struct XorShift(u64);
+
+impl XorShift {
+    fn next(&mut self) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as usize
+    }
+}
+
+/// Every rule key and signal, so the soup reaches the paths the letter-level
+/// soup in property_tests.rs cannot (uppercase aliases, `Z`, `M`, `q`, `x`).
+const SIGNALS: &[&str] = &[
+    "k", "kh", "g", "gh", "Ng", "c", "ch", "C", "j", "J", "jh", "NG", "T", "Th", "D", "Dh", "N",
+    "t", "th", "d", "dh", "n", "p", "ph", "f", "b", "bh", "v", "m", "z", "r", "l", "sh", "S",
+    "Sh", "s", "h", "R", "Rh", "y", "Y", "w", "x", "q", "Z", "M", "B", "G", "K", "L", "H", "P",
+    "a", "A", "i", "I", "u", "U", "e", "E", "o", "O", "OI", "OU", "aY", "AY", "rri", "rr", "ng",
+    ",,", "t``", "^", ":", "qq", "1", ".", " ",
+];
+
+/// The signals that drive the tokenizer's normalization passes. Half the soup
+/// is drawn from here so their interactions are actually reached.
+const HOT_SIGNALS: &[&str] = &[
+    "rr", ",,", "Z", "Y", "y", "w", "ng", "r", "k", "t", "h", "H", "x", "a", "o", "t``",
+];
+
+/// Reference-free invariants over a fixed-seed signal soup: no Roman letter in
+/// the output, the output is a fixed point, no doubled hasant, and no vowel
+/// sign without a consonant directly before it.
+#[test]
+fn signal_soup_never_leaks_roman_or_emits_a_malformed_sign() {
+    let engine = ObadhEngine::new();
+    let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
+    let mut violations = Vec::new();
+
+    for round in 0..300_000 {
+        let pool = if round % 2 == 0 { SIGNALS } else { HOT_SIGNALS };
+        let length = 1 + rng.next() % 8;
+        let input: String = (0..length)
+            .map(|_| pool[rng.next() % pool.len()])
+            .collect();
+        let output = engine.transliterate(&input);
+
+        if output.chars().any(|c| c.is_ascii_alphabetic()) {
+            violations.push(format!("{input:?} -> {output:?}: roman leak"));
+        }
+        if engine.transliterate(&output) != output {
+            violations.push(format!("{input:?} -> {output:?}: not a fixed point"));
+        }
+        let chars: Vec<char> = output.chars().collect();
+        for pair in chars.windows(2) {
+            let is_kar = matches!(pair[1], '\u{09BE}'..='\u{09C4}' | '\u{09C7}' | '\u{09C8}' | '\u{09CB}' | '\u{09CC}');
+            let is_consonant = matches!(pair[0], '\u{0995}'..='\u{09B9}' | '\u{09BC}');
+            if pair == ['\u{09CD}', '\u{09CD}'] {
+                violations.push(format!("{input:?} -> {output:?}: doubled hasant"));
+            }
+            if is_kar && !is_consonant {
+                violations.push(format!("{input:?} -> {output:?}: kar without a consonant"));
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "{} violations, first 10:\n{}",
+        violations.len(),
+        violations.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
+    );
+}

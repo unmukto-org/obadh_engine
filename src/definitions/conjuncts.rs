@@ -141,6 +141,19 @@ impl ConjunctDefinitions {
         }
     }
 
+    /// Upper bound on the number of components in any listed conjunct. Each
+    /// component is at least one byte, so the longest key length bounds it.
+    pub(crate) fn max_conjunct_parts(&self) -> usize {
+        static MAX: OnceLock<usize> = OnceLock::new();
+        *MAX.get_or_init(|| {
+            CONJUNCT_RULES
+                .iter()
+                .map(|rule| rule.key().len())
+                .max()
+                .unwrap_or(2)
+        })
+    }
+
     /// Return the root trie cursor for incremental conjunct matching.
     pub(crate) fn conjunct_match_root(&self) -> usize {
         self.conjunct_trie.root()

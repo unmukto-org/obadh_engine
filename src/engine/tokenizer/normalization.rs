@@ -196,12 +196,16 @@ pub(super) fn normalize_non_conjunct_ra_ya_zwnj(
     // pass below empties source slots as it advances, so detection must happen
     // before any mutation.
     let mut marker_starts: Vec<usize> = Vec::new();
+    let mut segmenter = ConsonantRunSegmenter::new(conjuncts.max_conjunct_parts());
     let mut index = 0;
     while index < units.len() {
-        if is_leading_ra_ya_marker_at(units, index, conjuncts) {
+        if is_leading_ra_ya_marker_at(units, index, conjuncts, &mut segmenter) {
             marker_starts.push(index);
+            segmenter.observe(units, index);
+            segmenter.observe(units, index + 1);
             index += 2;
         } else {
+            segmenter.observe(units, index);
             index += 1;
         }
     }
@@ -310,6 +314,7 @@ fn is_leading_ra_ya_marker_at(
     units: &[PhoneticUnit],
     index: usize,
     conjuncts: &ConjunctDefinitions,
+    segmenter: &mut ConsonantRunSegmenter,
 ) -> bool {
     if units[index].unit_type != PhoneticUnitType::Consonant || units[index].text != "r" {
         return false;
@@ -319,7 +324,7 @@ fn is_leading_ra_ya_marker_at(
     };
     let is_marker = (next.unit_type == PhoneticUnitType::Consonant && next.text == "Y")
         || (next.unit_type == PhoneticUnitType::Unknown && next.text == "Z");
-    is_marker && ra_leads_syllable(units, index, conjuncts)
+    is_marker && ra_leads_syllable(units, index, conjuncts, segmenter)
 }
 
 /// Whether র at `index` leads its own syllable (so a ya-phola marker forms the
@@ -333,6 +338,7 @@ fn ra_leads_syllable(
     units: &[PhoneticUnit],
     index: usize,
     conjuncts: &ConjunctDefinitions,
+    segmenter: &mut ConsonantRunSegmenter,
 ) -> bool {
     if index == 0 {
         return true;
@@ -340,7 +346,20 @@ fn ra_leads_syllable(
     let prev = &units[index - 1];
     match prev.unit_type {
         // Explicit hasant binds র to the preceding consonant (T,,rY → ট্র্যাক).
-        PhoneticUnitType::ConsonantWithHasant => false,
+        // ... but only when the hasant has a consonant to sit on. A hasant after
+        // a vowel, mark or numeral is dropped at render time (`ka,,k` → কাক), so
+        // it must not change how the marker reads (`a,,rY` == `arY`).
+        PhoneticUnitType::ConsonantWithHasant => !index
+            .checked_sub(2)
+            .and_then(|before| units.get(before))
+            .is_some_and(|before| {
+                matches!(
+                    before.unit_type,
+                    PhoneticUnitType::Consonant
+                        | PhoneticUnitType::Conjunct
+                        | PhoneticUnitType::RephOverConsonant
+                ) || (before.unit_type == PhoneticUnitType::SpecialForm && before.text == "rr")
+            }),
         // Reph already sits over a consonant; র joins that consonant as an r-phola
         // when they form a conjunct (rrk·rY → র্ক্র্য).
         PhoneticUnitType::RephOverConsonant => reph_base_part(prev)
@@ -353,13 +372,7 @@ fn ra_leads_syllable(
         // conjunct (ksTr → ক্স + ট্র, so eksTrYak → এক্সট্র্যাক); otherwise the
         // segment is closed and র leads (ক্ক·র → ক্কর‍্য, ন·র → নর‍্য).
         PhoneticUnitType::Consonant => {
-            let mut run_start = index;
-            while run_start > 0
-                && units[run_start - 1].unit_type == PhoneticUnitType::Consonant
-            {
-                run_start -= 1;
-            }
-            let last_start = last_conjunct_segment_start(units, run_start, index, conjuncts);
+            let last_start = segmenter.last_segment_start(units, index, conjuncts);
             let mut parts: Vec<&str> =
                 units[last_start..index].iter().map(|u| u.text.as_str()).collect();
             parts.push("r");
@@ -370,29 +383,78 @@ fn ra_leads_syllable(
     }
 }
 
-/// Greedily segment the consonant range `[run_start, end)` into conjuncts (the
-/// same longest-match order the conjunct pass uses) and return the start index of
-/// the final segment — the consonants a following র could still attach to.
-fn last_conjunct_segment_start(
-    units: &[PhoneticUnit],
+/// Incremental greedy segmenter for the consonant run that precedes a candidate
+/// reph-ya marker. It answers "where does the last conjunct segment of
+/// `[run_start, end)` start?" in amortized constant time per unit, so a long word
+/// with many `rY` markers stays linear instead of re-segmenting the whole run for
+/// every marker.
+struct ConsonantRunSegmenter {
+    /// No listed conjunct has more components than this.
+    max_parts: usize,
+    /// Start of the Consonant-unit run containing the next observed unit.
     run_start: usize,
-    end: usize,
-    conjuncts: &ConjunctDefinitions,
-) -> usize {
-    let mut seg_start = run_start;
-    while seg_start < end {
-        let mut best_end = seg_start + 1;
-        let mut parts: Vec<&str> = vec![units[seg_start].text.as_str()];
-        for (next, unit) in units.iter().enumerate().take(end).skip(seg_start + 1) {
-            parts.push(unit.text.as_str());
-            if conjuncts.create_conjunct_from_parts(&parts).is_some() {
-                best_end = next + 1;
-            }
+    /// Start of the earliest segment whose extent could still change when more
+    /// units become visible. Segments before it are final.
+    resume: usize,
+}
+
+impl ConsonantRunSegmenter {
+    fn new(max_parts: usize) -> Self {
+        Self {
+            max_parts: max_parts.max(2),
+            run_start: 0,
+            resume: 0,
         }
-        if best_end >= end {
-            break;
-        }
-        seg_start = best_end;
     }
-    seg_start
+
+    /// Record that the unit at `index` has been scanned. Must be called for every
+    /// unit, in order.
+    fn observe(&mut self, units: &[PhoneticUnit], index: usize) {
+        if units
+            .get(index)
+            .is_some_and(|unit| unit.unit_type != PhoneticUnitType::Consonant)
+        {
+            self.run_start = index + 1;
+            self.resume = index + 1;
+        }
+    }
+
+    /// Greedily segment `[run_start, end)` into listed conjuncts (longest match
+    /// first) and return the start of the final segment.
+    fn last_segment_start(
+        &mut self,
+        units: &[PhoneticUnit],
+        end: usize,
+        conjuncts: &ConjunctDefinitions,
+    ) -> usize {
+        let mut seg_start = self.resume.max(self.run_start);
+        let mut parts: Vec<&str> = Vec::with_capacity(self.max_parts);
+        while seg_start < end {
+            let lookahead_end = end.min(seg_start + self.max_parts);
+            let mut best_end = seg_start + 1;
+            parts.clear();
+            parts.push(units[seg_start].text.as_str());
+            for (next, unit) in units
+                .iter()
+                .enumerate()
+                .take(lookahead_end)
+                .skip(seg_start + 1)
+            {
+                parts.push(unit.text.as_str());
+                if conjuncts.create_conjunct_from_parts(&parts).is_some() {
+                    best_end = next + 1;
+                }
+            }
+            if best_end >= end {
+                break;
+            }
+            // The segment saw its full lookahead window, so later units cannot
+            // change it: never revisit it.
+            if seg_start + self.max_parts <= end && self.resume == seg_start {
+                self.resume = best_end;
+            }
+            seg_start = best_end;
+        }
+        seg_start
+    }
 }
