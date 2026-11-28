@@ -341,7 +341,8 @@ pub unsafe extern "C" fn obadh_autocorrect_word_frequency(
         else {
             return 0;
         };
-        autocorrect.lexicon.exact_frequency(word).unwrap_or(0)
+        let word = crate::safety::canonical_word(word);
+        autocorrect.lexicon.exact_frequency(&word).unwrap_or(0)
     })
 }
 
@@ -488,6 +489,9 @@ impl ObadhAutocorrect {
         if word.trim().is_empty() {
             return Vec::new();
         }
+        // Host text may spell য় ড় ঢ় or ো differently from the lexicon.
+        let word = crate::safety::canonical_word(word);
+        let word = word.as_ref();
         let limit = limit.clamp(1, AUTOCORRECT_RESPONSE_LIMIT);
         let options = FstSuggestOptions {
             max_distance: FST_MAX_LEVENSHTEIN_DISTANCE,
@@ -1138,7 +1142,14 @@ mod tests {
 
     #[test]
     fn word_frequency_reports_counts_presence_and_zero_for_absent_or_invalid() {
-        let path = temp_fst("wordfreq.fst", &[("মানুস", 49), ("মানুষ", 95_278)]);
+        let path = temp_fst(
+            "wordfreq.fst",
+            &[
+                ("মানুস", 49),
+                ("মানুষ", 95_278),
+                ("হ\u{09AF}\u{09BC}", 1_252_975),
+            ],
+        );
         let path_bytes = path.to_str().unwrap().as_bytes();
         let autocorrect = unsafe {
             obadh_autocorrect_open(path_bytes.as_ptr(), path_bytes.len(), ptr::null(), 0)
@@ -1151,6 +1162,9 @@ mod tests {
         assert_eq!(freq("মানুষ"), 95_278);
         // The ratio a client gate keys on: rare real baseline vs common correction.
         assert!(freq("মানুষ") / freq("মানুস") >= 100);
+        // A host may hand over the precomposed nukta letter; it is the same word.
+        assert_eq!(freq("হ\u{09AF}\u{09BC}"), 1_252_975);
+        assert_eq!(freq("হ\u{09DF}"), 1_252_975);
         // Absent word → 0 (the presence bit the removed is_lexicon_word gave).
         assert_eq!(freq("নেই"), 0);
         // Invalid UTF-8 input is a no-op → 0, never a panic.

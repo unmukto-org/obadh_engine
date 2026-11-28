@@ -68,3 +68,60 @@ fn huge_candidate_limit_does_not_panic_in_suggest_for_text() {
         "suggest_for_text panicked on a huge max_candidates"
     );
 }
+
+fn learned_texts_after_ami(lm: &AutosuggestLm<Vec<u8>>, word: &str) -> Vec<String> {
+    let mut session = session_for(lm, 64, 1);
+    for _ in 0..3 {
+        session.clear_context();
+        session.commit_token("আমি").unwrap();
+        session.commit_token(word).unwrap();
+    }
+    session.clear_context();
+    session.commit_token("আমি").unwrap();
+    session.suggest_personal_text();
+    session
+        .personal_text_suggestions()
+        .iter()
+        .filter_map(|suggestion| session.personal_text_suggestion_text(*suggestion))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn listed_word_with_precomposed_yya_is_not_offered() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "ভাত"]);
+    // The list stores this word in NFC (য + nukta); U+09DF is the precomposed letter.
+    let listed = "কুত্তা\u{09AF}\u{09BC}";
+    assert!(crate::safety::is_suppressed(listed));
+    assert!(learned_texts_after_ami(&lm, listed).is_empty());
+    let precomposed = "কুত্তা\u{09DF}";
+    let learned = learned_texts_after_ami(&lm, precomposed);
+    assert!(learned.is_empty(), "offered: {learned:?}");
+}
+
+#[test]
+fn listed_word_with_split_o_kar_is_not_offered() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "ভাত"]);
+    assert!(crate::safety::is_suppressed("চোদনা"));
+    // U+09CB written as U+09C7 U+09BE renders identically.
+    let split = "চ\u{09C7}\u{09BE}দনা";
+    let learned = learned_texts_after_ami(&lm, split);
+    assert!(learned.is_empty(), "offered: {learned:?}");
+}
+
+#[test]
+fn precomposed_spelling_of_a_vocab_word_is_not_learned_as_a_new_word() {
+    let nfc = "হ\u{09AF}\u{09BC}";
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", nfc]);
+    let mut session = session_for(&lm, 64, 1);
+    for _ in 0..3 {
+        session.clear_context();
+        session.commit_token("আমি").unwrap();
+        session.commit_token("হ\u{09DF}").unwrap();
+    }
+    assert_eq!(
+        session.personal().text_len(),
+        0,
+        "the vocab word typed with U+09DF was learned as out-of-vocabulary text"
+    );
+}

@@ -103,7 +103,8 @@ pub(crate) fn repetition_observation_for_raw_token<D: AsRef<[u8]>>(
     lm: &AutosuggestLm<D>,
     raw_token: &str,
 ) -> Result<(Option<u32>, bool, bool), AutosuggestArtifactError> {
-    let token = analyze_context_token(raw_token);
+    let raw_token = crate::safety::canonical_word(raw_token);
+    let token = analyze_context_token(&raw_token);
     let token_id = match token.text {
         Some(text) => lm.token_id(text)?,
         None => None,
@@ -1197,7 +1198,8 @@ impl PersonalAutosuggest {
         personal_context: &mut PersonalAutosuggestContext,
         raw_token: &str,
     ) -> Result<bool, AutosuggestArtifactError> {
-        let token = analyze_context_token(raw_token);
+        let raw_token = crate::safety::canonical_word(raw_token);
+        let token = analyze_context_token(&raw_token);
         let token_id = match token.text {
             Some(text) => lm.token_id(text)?,
             None => None,

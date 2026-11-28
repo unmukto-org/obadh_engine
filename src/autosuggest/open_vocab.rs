@@ -754,3 +754,7 @@ mod tests {
         assert!(candidate.final_score > base);
     }
 }
+
+#[cfg(test)]
+#[path = "open_vocab_regression_tests.rs"]
+mod regression_tests;

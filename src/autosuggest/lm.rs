@@ -659,7 +659,8 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         context: &mut AutosuggestContext,
         raw_token: &str,
     ) -> Result<(), AutosuggestArtifactError> {
-        let token = analyze_context_token(raw_token);
+        let raw_token = crate::safety::canonical_word(raw_token);
+        let token = analyze_context_token(&raw_token);
         if let Some(token) = token.text {
             context.push_token_id(self.token_id(token)?);
         }
