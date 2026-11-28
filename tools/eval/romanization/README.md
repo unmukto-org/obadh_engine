@@ -46,9 +46,10 @@ tools/eval/romanization/run.sh dev       # tune against this split only
 `run.sh` prepares the TSVs, builds the harness, runs every set and writes
 `report.md`, `report.json` and `failures.tsv` to
 `$OBADH_EVAL_DATA/runs/<commit>-<split>/`. It reads `bn.fst`,
-`en_bn_loanwords.fst` and `autosuggest-ngram-c64.bin` from this checkout's
-`data/`. Set `OBADH_DATA` to use another checkout's resolved data. A full test
-run takes about three minutes on an M-series Mac.
+`en_bn_loanwords.fst`, `translit.bin` and `autosuggest-ngram-c64.bin` from this
+checkout's `data/`. Set `OBADH_DATA` to use another checkout's resolved data,
+and `OBADH_TRANSLIT=` (empty) to measure without the transliteration channel.
+A full test run takes about five minutes on an M-series Mac.
 
 ## What is measured
 
@@ -78,17 +79,20 @@ stores.
 
 ## Baseline
 
-Engine 0.9.5 (`bn.fst` fingerprint `e38a2b18aab9c595`, n-gram `b311c36a29c4579b`),
-test split:
+Engine 0.10.0 (`bn.fst` fingerprint `e38a2b18aab9c595`, `translit.bin`
+`5a2ee5ad2b64f3a6`, n-gram `952995078c1319ca`), test split:
 
-| set | n | det-exact | top-1 | top-3 | top-5 | gold in bn.fst |
-|---|---:|---:|---:|---:|---:|---:|
-| dakshina-sent | 56,957 | 40.1 | 42.6 | 67.6 | 72.4 | 98.5 |
-| banglatlit | 21,507 | 38.5 | 47.8 | 59.4 | 62.0 | 96.4 |
-| dakshina-lex | 9,228 | 11.7 | 12.4 | 43.7 | 49.6 | 100.0 |
-| aksharantar-freq | 1,136 | 2.7 | 2.6 | 29.4 | 33.9 | 62.3 |
+| set | n | det-exact | top-1 | top-3 | top-5 | commit (auto-insert on) | gold in bn.fst |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| dakshina-sent | 56,957 | 40.1 | 42.6 | 95.1 | 96.3 | 83.2 | 98.5 |
+| banglatlit | 21,507 | 38.5 | 47.8 | 93.0 | 94.7 | 75.5 | 96.4 |
+| dakshina-lex | 9,228 | 11.7 | 12.4 | 83.8 | 88.8 | 57.4 | 100.0 |
+| aksharantar-freq | 1,136 | 2.7 | 2.6 | 57.7 | 59.6 | 45.5 | 62.3 |
 
-Next word, top-1/top-3: dakshina-sent 11.6/19.2, banglatlit 3.6/6.7.
+Next word, top-1/top-3: dakshina-sent 10.9/18.5, banglatlit 9.0/16.2.
+
+Without the transliteration channel (`OBADH_TRANSLIT=`), top-3 is 67.6, 59.4,
+43.7 and 29.4.
 
 ## Caveats
 

@@ -8,6 +8,8 @@
 #   OBADH_DATA       engine data root holding autocorrect/ and autosuggest/
 #                    (default: this checkout's data/, which needs ./init.sh)
 #   OBADH_EVAL_OUT   output directory (default $OBADH_EVAL_DATA/runs/<commit>-<split>)
+#   OBADH_TRANSLIT   transliteration artifact (default: translit.bin under
+#                    OBADH_DATA; set it empty to measure without the channel)
 #
 # Raw and prepared datasets stay outside the repository; see README.md.
 set -euo pipefail
@@ -23,7 +25,8 @@ out="${OBADH_EVAL_OUT:-$data_root/runs/$commit-$split}"
 fst="$engine_data/autocorrect/models/bn.fst"
 loanwords="$engine_data/autocorrect/models/en_bn_loanwords.fst"
 ngram="$engine_data/autosuggest/models/ngram/autosuggest-ngram-c64.bin"
-for f in "$fst" "$loanwords" "$ngram"; do
+translit="${OBADH_TRANSLIT-$engine_data/autocorrect/models/translit.bin}"
+for f in "$fst" "$loanwords" "$ngram" ${translit:+"$translit"}; do
     if [ ! -s "$f" ] || head -c 100 "$f" | grep -q 'git-lfs'; then
         echo "missing or unresolved LFS artifact: $f (run ./init.sh or set OBADH_DATA)" >&2
         exit 1
@@ -39,7 +42,7 @@ mkdir -p "$out"
 prepared="$data_root/prepared"
 for set in dakshina-lex dakshina-sent banglatlit aksharantar-freq; do
     echo "active: $set.$split" >&2
-    "$bin" active --fst "$fst" --loanwords "$loanwords" --translit "${OBADH_TRANSLIT:-}" \
+    "$bin" active --fst "$fst" --loanwords "$loanwords" --translit "$translit" \
         <"$prepared/$set.$split.tsv" >"$out/$set.active.jsonl" 2>"$out/$set.active.log"
 done
 for set in dakshina-sent banglatlit; do
