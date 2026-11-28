@@ -1,0 +1,21 @@
+[package]
+name = "obadh_romanization_eval"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Offline measurement harness: runs the engine's C-ABI active-word and next-word paths over labeled romanization data."
+
+# Standalone crate so the engine's own manifest and published surface stay
+# untouched. It links the engine with the same `cabi` feature the iOS bridge uses.
+[workspace]
+
+[dependencies]
+obadh_engine = { path = "../../../..", features = ["cabi"] }
+fst = "0.4.7"
+memmap2 = "0.9"
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

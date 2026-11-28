@@ -175,6 +175,9 @@ enum Command {
         lexicon: PathBuf,
         #[arg(long)]
         loanwords: Option<PathBuf>,
+        /// Learned transliteration channel artifact (translit.bin).
+        #[arg(long)]
+        translit: Option<PathBuf>,
         #[arg(long)]
         input: String,
         #[arg(long, default_value_t = fst_cli::default_max_distance())]
@@ -696,6 +699,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::SuggestFst {
             lexicon,
             loanwords,
+            translit,
             input,
             max_distance,
             max_edit_cost,
@@ -709,10 +713,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .as_ref()
                 .map(loanword_cli::read_loanword_lexicon)
                 .transpose()?;
+            let translit_model = translit
+                .as_ref()
+                .map(|path| -> Result<_, Box<dyn std::error::Error>> {
+                    Ok(obadh_engine::TranslitModel::from_data(std::fs::read(
+                        path,
+                    )?)?)
+                })
+                .transpose()?;
             let report = fst_cli::suggest_fst(
                 &input,
                 &lexicon_model,
                 loanword_model.as_ref(),
+                translit_model.as_ref(),
                 max_distance,
                 max_edit_cost,
                 max_candidates,

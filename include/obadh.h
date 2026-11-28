@@ -37,12 +37,13 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define OBADH_ABI_VERSION 2
+#define OBADH_ABI_VERSION 3
 
 /* Opaque handles. */
 typedef struct ObadhEngine ObadhEngine;
@@ -77,6 +78,15 @@ void              obadh_autocorrect_free(ObadhAutocorrect *autocorrect);
 /* Content fingerprint of the loaded lexicon FST (crate <-> artifact check). */
 uint64_t obadh_autocorrect_fingerprint(const ObadhAutocorrect *autocorrect);
 
+/* Load the learned transliteration channel (translit.bin). Afterwards the
+ * active-word calls rank its words first, with source 12 and a confidence.
+ * Returns false and leaves the handle unchanged on failure; loading again
+ * replaces the model. */
+bool     obadh_autocorrect_load_transliteration(ObadhAutocorrect *autocorrect,
+                                                const uint8_t *path, size_t path_len);
+/* Fingerprint of the loaded transliteration artifact, 0 when none is loaded. */
+uint64_t obadh_autocorrect_transliteration_fingerprint(const ObadhAutocorrect *autocorrect);
+
 /* Lexicon frequency of `word`: the stored count, on the same scale as
  * suggest_detailed's per-candidate `frequency` (one table). 0 if `word` is not an
  * exact entry (or on invalid input), so presence is `> 0`. This is the baseline
@@ -96,10 +106,12 @@ uint64_t obadh_autocorrect_word_frequency(const ObadhAutocorrect *autocorrect,
  *                                    //  7 consonant_confusion  8 roman_repair_exact
  *                                    //  9 english_loanword_exact  10 english_loanword_fuzzy
  *                                    // 11 emoticon_exact (opt-in conversion only)
+ *                                    // 12 transliteration (learned channel)
  *                                    // treat an UNKNOWN code as not-auto-replaceable.
  *       [uint16 edit_cost]           // Bangla-side edit distance
  *       [uint16 roman_repair_cost]   // 0xFFFF = none (native-side edit)
  *       [uint64 frequency]           // lexicon frequency of the candidate word
+ *       [uint16 confidence]          // posterior in thousandths (0..1000), 0xFFFF = none
  * The field a client builds its own auto-insert gate on. snprintf-style. */
 size_t obadh_autocorrect_suggest_detailed(const ObadhAutocorrect *autocorrect,
                                           const uint8_t *roman, size_t roman_len,

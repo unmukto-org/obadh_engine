@@ -8,6 +8,31 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+### Added
+
+- A learned transliteration channel for casual Roman spelling (`valo` → ভালো,
+  `ato` → এত, `plz` → প্লিজ, `fb` → এফবি). A graphone trigram trained on
+  Aksharantar and BanglaTLit is searched against the lexicon FST; its words lead
+  the active-word list with a calibrated confidence. Optional artifact
+  `data/autocorrect/models/translit.bin`, loaded with
+  `obadh_autocorrect_load_transliteration` (C ABI) or `loadTransliteration`
+  (WASM). On the romanization benchmark's Dakshina sentences, top-3 rises from
+  67.6% to 95.1%.
+- `tools/eval/romanization`: an open benchmark of human romanizations (Dakshina,
+  BanglaTLit, Aksharantar) driven through the C ABI.
+- `tools/autocorrect/translit`: the deterministic trainer and its data
+  preparation, with a provenance manifest.
+
+### Changed
+
+- **C ABI version 3.** Each `obadh_autocorrect_suggest_detailed` record ends
+  with `[u16 confidence]` (`0xFFFF` when absent). Candidate source code `12`
+  is `transliteration`.
+- With the transliteration channel loaded, the weighted edit search uses a
+  radius of one, and exact English loanwords lead the list. `suggest_detailed`
+  p99 on the benchmark test split drops from 4.7 to 8.0 ms to 3.5 to 4.8 ms on
+  an M-series Mac.
+
 ### Fixed
 
 - য়্য can now be typed directly: `yY` and `YY` put a ya-phola on য়, so `royYal`

@@ -91,6 +91,12 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         crate::fingerprint::artifact_fingerprint(self.map.as_fst().as_bytes())
     }
 
+    /// The underlying word-to-frequency map, for searches that walk it directly
+    /// (the transliteration channel).
+    pub fn map(&self) -> &fst::Map<D> {
+        &self.map
+    }
+
     /// Lexicon words sharing `baseline`'s consonant skeleton, highest-frequency first, up to
     /// `limit`. This reads skeleton-mates directly out of the lexicon fst via
     /// [`SkeletonAutomaton`] — no separate index — so it always sees the full vocabulary with
@@ -466,6 +472,10 @@ pub struct FstCandidate {
     pub roman_repair_kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roman_repair_cost: Option<u16>,
+    /// Posterior probability in thousandths that this is the intended word,
+    /// set only by channels that are calibrated (the transliteration channel).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<u16>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -484,6 +494,9 @@ pub enum FstCandidateSource {
     EnglishLoanwordFuzzy,
     /// Exact emoticon alternative; never scored as a spelling correction.
     EmoticonExact,
+    /// A word the learned transliteration channel decoded from the Roman input.
+    /// Carries a calibrated `confidence`.
+    Transliteration,
 }
 
 impl FstCandidateSource {
@@ -501,6 +514,7 @@ impl FstCandidateSource {
             Self::EnglishLoanwordExact => "fst_english_loanword_exact",
             Self::EnglishLoanwordFuzzy => "fst_english_loanword_fuzzy",
             Self::EmoticonExact => "emoticon_exact",
+            Self::Transliteration => "translit_channel",
         }
     }
 
@@ -525,6 +539,7 @@ impl FstCandidateSource {
             Self::EnglishLoanwordExact => 9,
             Self::EnglishLoanwordFuzzy => 10,
             Self::EmoticonExact => 11,
+            Self::Transliteration => 12,
         }
     }
 
@@ -569,7 +584,7 @@ impl FstCandidateSource {
             Self::RomanRepairExact => 0,
             Self::EnglishLoanwordExact => ENGLISH_LOANWORD_EXACT_PRIOR,
             Self::EnglishLoanwordFuzzy => ENGLISH_LOANWORD_FUZZY_PRIOR,
-            Self::EmoticonExact => 0,
+            Self::EmoticonExact | Self::Transliteration => 0,
         }
     }
 }
@@ -619,6 +634,7 @@ fn insert_fst_candidate(
     };
     let score = fst_candidate_score(source, edit_cost, frequency);
     let candidate = FstCandidate {
+        confidence: None,
         text: text.to_string(),
         source,
         edit_cost,
@@ -660,6 +676,7 @@ fn insert_repaired_baseline_text_candidate(
     let edit_cost = weighted_edit_distance(baseline, bangla_output).0;
     let score = roman_repair_candidate_score(edit_cost, repair_cost, repair_kind, frequency);
     let candidate = FstCandidate {
+        confidence: None,
         text: bangla_output.to_string(),
         source: FstCandidateSource::RomanRepairExact,
         edit_cost,
@@ -681,6 +698,7 @@ fn insert_stem_suffix_candidate(
     let edit_cost = weighted_edit_distance(baseline, &completion.text).0;
     let score = stem_suffix_candidate_score(edit_cost, completion.cost, frequency);
     let candidate = FstCandidate {
+        confidence: None,
         text: completion.text.clone(),
         source: FstCandidateSource::StemSuffixCompletion,
         edit_cost,
@@ -733,6 +751,7 @@ fn insert_english_loanword_candidate(
         }
     }
     let candidate = FstCandidate {
+        confidence: None,
         text: loanword.bangla_output.to_string(),
         source,
         edit_cost,
@@ -754,6 +773,7 @@ fn insert_diacritic_candidate(
     let edit_cost = weighted_edit_distance(baseline, text).0;
     let score = fst_candidate_score(FstCandidateSource::DiacriticEdit, edit_cost, frequency);
     let candidate = FstCandidate {
+        confidence: None,
         text: text.to_string(),
         source: FstCandidateSource::DiacriticEdit,
         edit_cost,
@@ -786,6 +806,7 @@ fn insert_skeleton_candidate(
         score = score.min(ceiling - 1);
     }
     let candidate = FstCandidate {
+        confidence: None,
         text: text.to_string(),
         source: FstCandidateSource::SkeletonVowelDrop,
         edit_cost,
@@ -822,6 +843,7 @@ fn insert_confusion_candidate(
         score = score.min(ceiling - 1);
     }
     let candidate = FstCandidate {
+        confidence: None,
         text,
         source: FstCandidateSource::ConsonantConfusion,
         edit_cost,

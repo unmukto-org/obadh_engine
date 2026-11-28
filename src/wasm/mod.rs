@@ -8,15 +8,16 @@ use crate::autosuggest::{
     AutosuggestRepetitionHistory,
 };
 use crate::{
-    key_slip_repaired_outputs, roman_repaired_outputs, AutocorrectConfig, AutocorrectDecision,
-    AutocorrectEngine, AutosuggestArtifactError, AutosuggestCandidateId, AutosuggestCandidatePrior,
-    AutosuggestContext, AutosuggestContextPriorOptions, AutosuggestLm, AutosuggestMetadata,
-    AutosuggestOptions, AutosuggestSource, CandidateFeatures, CorrectionCandidate,
-    CorrectionSource, FstCandidate, FstLexicon, FstLoanwordMatch, FstRepairedBaseline,
-    FstSuggestOptions, Lexicon, LexiconEntry, LexiconStats, LoanwordLexicon, LoanwordSearchOptions,
-    ObadhEngine, PersonalAutosuggest, PersonalAutosuggestConfig, PersonalAutosuggestContext,
-    PersonalAutosuggestSuggestion, PersonalAutosuggestTextSuggestion, RomanRepairOptions,
-    RomanRepairedOutput, DEFAULT_AUTOSUGGEST_CANDIDATES, DEFAULT_ROMAN_REPAIR_BEAM_SIZE,
+    key_slip_repaired_outputs, merge_transliteration, roman_repaired_outputs, AutocorrectConfig,
+    AutocorrectDecision, AutocorrectEngine, AutosuggestArtifactError, AutosuggestCandidateId,
+    AutosuggestCandidatePrior, AutosuggestContext, AutosuggestContextPriorOptions, AutosuggestLm,
+    AutosuggestMetadata, AutosuggestOptions, AutosuggestSource, CandidateFeatures,
+    CorrectionCandidate, CorrectionSource, FstCandidate, FstLexicon, FstLoanwordMatch,
+    FstRepairedBaseline, FstSuggestOptions, Lexicon, LexiconEntry, LexiconStats, LoanwordLexicon,
+    LoanwordSearchOptions, ObadhEngine, PersonalAutosuggest, PersonalAutosuggestConfig,
+    PersonalAutosuggestContext, PersonalAutosuggestSuggestion, PersonalAutosuggestTextSuggestion,
+    RomanRepairOptions, RomanRepairedOutput, TranslitModel, DEFAULT_AUTOSUGGEST_CANDIDATES,
+    DEFAULT_ROMAN_REPAIR_BEAM_SIZE,
 };
 
 const AUTOCORRECT_RERANK_POOL_SIZE: usize = 512;
@@ -162,6 +163,8 @@ pub struct AutocorrectCandidateInfo {
     pub roman_repair_kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roman_repair_cost: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<u16>,
     pub features: [i16; crate::AUTOCORRECT_FEATURE_DIM],
 }
 
@@ -813,6 +816,7 @@ enum AutocorrectBackend {
     Fst {
         lexicon: FstLexicon<Vec<u8>>,
         loanwords: Option<LoanwordLexicon<Vec<u8>>>,
+        translit: Option<TranslitModel<Vec<u8>>>,
     },
 }
 
@@ -860,6 +864,23 @@ impl ObadhAutocorrectWasm {
         to_value(&self.stats).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    /// Load the learned transliteration channel (`translit.bin`) into an FST
+    /// backend. Mirrors `obadh_autocorrect_load_transliteration`.
+    #[wasm_bindgen(js_name = loadTransliteration)]
+    pub fn load_transliteration(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        let model = TranslitModel::from_data(bytes.to_vec())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        match &mut self.backend {
+            AutocorrectBackend::Fst { translit, .. } => {
+                *translit = Some(model);
+                Ok(())
+            }
+            AutocorrectBackend::Compact(_) => Err(JsValue::from_str(
+                "the transliteration channel needs an FST lexicon",
+            )),
+        }
+    }
+
     #[wasm_bindgen]
     pub fn suggest(&self, roman_input: &str) -> Result<JsValue, JsValue> {
         let start = now();
@@ -873,6 +894,7 @@ impl ObadhAutocorrectWasm {
                 roman_repair: None,
                 roman_repair_kind: None,
                 roman_repair_cost: None,
+                confidence: None,
                 features: [0; crate::AUTOCORRECT_FEATURE_DIM],
             };
             let mut candidates = vec![literal];
@@ -916,11 +938,16 @@ impl ObadhAutocorrectWasm {
                     self.stats,
                 )
             }
-            AutocorrectBackend::Fst { lexicon, loanwords } => fst_autocorrect_result(
+            AutocorrectBackend::Fst {
+                lexicon,
+                loanwords,
+                translit,
+            } => fst_autocorrect_result(
                 roman_input,
                 &self.obadh,
                 lexicon,
                 loanwords.as_ref(),
+                translit.as_ref(),
                 now() - start,
             )?,
         };
@@ -954,7 +981,11 @@ impl ObadhAutocorrectWasm {
         );
         Self {
             obadh: ObadhEngine::new(),
-            backend: AutocorrectBackend::Fst { lexicon, loanwords },
+            backend: AutocorrectBackend::Fst {
+                lexicon,
+                loanwords,
+                translit: None,
+            },
             stats,
         }
     }
@@ -1004,9 +1035,14 @@ fn autocorrect_lab_config() -> AutocorrectConfig {
     }
 }
 
-fn fst_autocorrect_lab_options() -> FstSuggestOptions {
+fn fst_autocorrect_lab_options(with_translit: bool) -> FstSuggestOptions {
     FstSuggestOptions {
-        max_distance: crate::FST_MAX_LEVENSHTEIN_DISTANCE,
+        // Same rule as the C ABI: the channel owns long-range rewrites.
+        max_distance: if with_translit {
+            1
+        } else {
+            crate::FST_MAX_LEVENSHTEIN_DISTANCE
+        },
         max_candidates: AUTOCORRECT_RERANK_POOL_SIZE,
         response_candidates: AUTOCORRECT_RESPONSE_CANDIDATES,
         max_prefix_candidates: AUTOCORRECT_RESPONSE_CANDIDATES,
@@ -1039,6 +1075,7 @@ fn fst_autocorrect_result(
     obadh: &ObadhEngine,
     lexicon: &FstLexicon<Vec<u8>>,
     loanwords: Option<&LoanwordLexicon<Vec<u8>>>,
+    translit: Option<&TranslitModel<Vec<u8>>>,
     elapsed_ms: f64,
 ) -> Result<AutocorrectLabResult, JsValue> {
     let obadh_output = obadh.transliterate(roman_input);
@@ -1084,17 +1121,29 @@ fn fst_autocorrect_result(
             &obadh_output,
             &repaired_baselines,
             &fst_loanword_matches,
-            fst_autocorrect_lab_options(),
+            fst_autocorrect_lab_options(translit.is_some()),
         )
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let candidates = match translit {
+        Some(model) => merge_transliteration(
+            model.candidates(
+                lexicon.map(),
+                roman_input,
+                &obadh_output,
+                AUTOCORRECT_RESPONSE_CANDIDATES,
+            ),
+            decision.candidates,
+            AUTOCORRECT_RESPONSE_CANDIDATES,
+        ),
+        None => decision.candidates,
+    };
     Ok(AutocorrectLabResult {
         roman_input: roman_input.to_string(),
         obadh_output: obadh_output.clone(),
         input: obadh_output,
         elapsed_ms,
         replacement: None,
-        candidates: decision
-            .candidates
+        candidates: candidates
             .into_iter()
             .take(AUTOCORRECT_RESPONSE_CANDIDATES)
             .map(fst_autocorrect_candidate_info)
@@ -1126,6 +1175,7 @@ fn autocorrect_candidate_info(candidate: &CorrectionCandidate) -> AutocorrectCan
         roman_repair: None,
         roman_repair_kind: None,
         roman_repair_cost: None,
+        confidence: None,
         features: candidate_features_array(candidate.features),
     }
 }
@@ -1140,6 +1190,7 @@ fn fst_autocorrect_candidate_info(candidate: FstCandidate) -> AutocorrectCandida
         roman_repair: candidate.roman_repair,
         roman_repair_kind: candidate.roman_repair_kind,
         roman_repair_cost: candidate.roman_repair_cost,
+        confidence: candidate.confidence,
         features: [0; crate::AUTOCORRECT_FEATURE_DIM],
     }
 }

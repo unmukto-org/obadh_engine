@@ -19,6 +19,7 @@ mod qwerty;
 mod ranker;
 mod roman_repair;
 mod skeleton;
+mod translit;
 
 pub use artifact::LexiconArtifactError;
 pub use edit::{weighted_edit_distance, EditCost};
@@ -46,3 +47,8 @@ pub use roman_repair::{
 // internal to the FST suggest path — they expose no public surface, only new
 // `FstCandidateSource` variants on the results.
 pub use qwerty::key_slip_repaired_outputs;
+pub use translit::{
+    merge_transliteration, translit_channel_input, TranslitArtifactError, TranslitCandidate,
+    TranslitModel, TRANSLIT_BASELINE_BONUS, TRANSLIT_BEAM, TRANSLIT_FREQUENCY_WEIGHT,
+    TRANSLIT_MAX_INPUT,
+};
