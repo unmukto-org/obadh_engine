@@ -193,7 +193,11 @@ pub struct ObadhAutocorrect {
 unsafe fn mmap_fst_lexicon(path: &str) -> Option<FstLexicon<memmap2::Mmap>> {
     let file = File::open(Path::new(path)).ok()?;
     let mmap = memmap2::MmapOptions::new().map(&file).ok()?;
-    Some(FstLexicon::from_map(fst::Map::new(mmap).ok()?))
+    let lexicon = FstLexicon::from_map(fst::Map::new(mmap).ok()?);
+    // Refuse a truncated or damaged file here: past this point a bad FST body
+    // panics on lookup, and a panic must not cross the C boundary.
+    lexicon.verify().ok()?;
+    Some(lexicon)
 }
 
 /// Open an autocorrect handle from a `bn.fst` path and an optional loanword FST
@@ -1009,6 +1013,37 @@ mod tests {
             obadh_autocorrect_free(autocorrect);
         }
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn open_refuses_a_damaged_or_truncated_lexicon() {
+        let mut builder = fst::MapBuilder::memory();
+        for (index, word) in ["কর", "করা", "করি", "করে", "খান", "গান", "মানুষ"]
+            .iter()
+            .enumerate()
+        {
+            builder.insert(word.as_bytes(), 100 + index as u64).unwrap();
+        }
+        let bytes = builder.into_inner().unwrap();
+        let open = |name: &str, bytes: &[u8]| {
+            let path = write_temp(name, bytes);
+            let path_bytes = path.to_str().unwrap().as_bytes();
+            let handle = unsafe {
+                obadh_autocorrect_open(path_bytes.as_ptr(), path_bytes.len(), ptr::null(), 0)
+            };
+            let _ = std::fs::remove_file(&path);
+            handle
+        };
+
+        let intact = open("intact.fst", &bytes);
+        assert!(!intact.is_null());
+        unsafe { obadh_autocorrect_free(intact) };
+
+        let mut damaged = bytes.clone();
+        damaged[bytes.len() / 2] ^= 0x55;
+        assert!(open("damaged.fst", &damaged).is_null());
+        assert!(open("truncated.fst", &bytes[..bytes.len() - 7]).is_null());
+        assert!(open("empty.fst", &[]).is_null());
     }
 
     #[test]

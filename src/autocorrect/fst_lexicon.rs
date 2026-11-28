@@ -91,6 +91,17 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         crate::fingerprint::artifact_fingerprint(self.map.as_fst().as_bytes())
     }
 
+    /// Check the artifact against the checksum stored in it.
+    ///
+    /// `fst::Map::new` only reads the header and footer. A lexicon whose body
+    /// is truncated or damaged still opens, and the first lookup that reaches
+    /// the damage panics inside `fst`. Loaders call this once so a bad file is
+    /// refused instead. It reads every byte: about 3 ms for the 8.8 MB `bn.fst`
+    /// on an M-series Mac.
+    pub fn verify(&self) -> Result<(), fst::Error> {
+        self.map.as_fst().verify()
+    }
+
     /// The underlying word-to-frequency map, for searches that walk it directly
     /// (the transliteration channel).
     pub fn map(&self) -> &fst::Map<D> {
@@ -427,7 +438,9 @@ pub struct FstLoanwordMatch<'a> {
 
 impl FstLexicon<Vec<u8>> {
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, fst::Error> {
-        Ok(Self::from_map(fst::Map::new(bytes)?))
+        let lexicon = Self::from_map(fst::Map::new(bytes)?);
+        lexicon.verify()?;
+        Ok(lexicon)
     }
 }
 
@@ -1914,6 +1927,33 @@ mod tests {
                 .expect("fixture key should insert");
         }
         FstLexicon::from_map(builder.into_map())
+    }
+
+    #[test]
+    fn damaged_lexicon_bytes_are_rejected_at_load() {
+        let mut builder = fst::MapBuilder::memory();
+        for (index, word) in ["কর", "করা", "করি", "করে", "খান", "গান", "মানুষ"]
+            .iter()
+            .enumerate()
+        {
+            builder.insert(word.as_bytes(), 100 + index as u64).unwrap();
+        }
+        let bytes = builder.into_inner().unwrap();
+        assert!(FstLexicon::from_bytes(bytes.clone()).is_ok());
+
+        // A damaged body still has a plausible header and footer, so only the
+        // checksum can tell. Without it the first lookup panics inside `fst`.
+        for index in 16..bytes.len() - 36 {
+            let mut damaged = bytes.clone();
+            damaged[index] ^= 0x55;
+            assert!(
+                FstLexicon::from_bytes(damaged).is_err(),
+                "byte {index} damaged but the lexicon loaded"
+            );
+        }
+        let mut truncated = bytes.clone();
+        truncated.truncate(bytes.len() - 1);
+        assert!(FstLexicon::from_bytes(truncated).is_err());
     }
 
     #[test]

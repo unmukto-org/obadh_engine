@@ -258,7 +258,9 @@ pub fn read_fst_lexicon(
     let mmap = unsafe { memmap2::MmapOptions::new().map(&file)? };
     // The dropped-vowel channel reads skeleton-mates from this same fst at query time (via
     // the skeleton automaton), so there is no separate index to load or attach.
-    Ok(FstLexicon::from_map(fst::Map::new(mmap)?))
+    let lexicon = FstLexicon::from_map(fst::Map::new(mmap)?);
+    lexicon.verify()?;
+    Ok(lexicon)
 }
 
 #[cfg(target_arch = "wasm32")]

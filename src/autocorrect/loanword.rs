@@ -168,6 +168,9 @@ impl LoanwordLexicon<Vec<u8>> {
 
         let bangla = bytes[cursor..cursor + bangla_len].to_vec();
         let map = fst::Map::new(map_bytes)?;
+        // The header and footer alone do not vouch for the body; a damaged map
+        // panics inside `fst` on lookup.
+        map.as_fst().verify()?;
         validate_ranges(&ranges, values.len())?;
         validate_values(&values, bangla.len())?;
 
@@ -691,6 +694,30 @@ mod tests {
         build_loanword_bytes, AsciiOsa, LoanwordEntry, LoanwordLexicon, LoanwordSearchOptions,
         LoanwordSuggestionKind,
     };
+
+    #[test]
+    fn damaged_loanword_map_is_rejected_at_load() {
+        let bytes = build_loanword_bytes([
+            LoanwordEntry::new("keyboard", "কীবোর্ড", 16),
+            LoanwordEntry::new("school", "স্কুল", 90),
+            LoanwordEntry::new("computer", "কম্পিউটার", 70),
+            LoanwordEntry::new("mobile", "মোবাইল", 60),
+            LoanwordEntry::new("internet", "ইন্টারনেট", 50),
+            LoanwordEntry::new("laptop", "ল্যাপটপ", 40),
+        ])
+        .unwrap();
+        assert!(LoanwordLexicon::from_bytes(bytes.clone()).is_ok());
+        let map_len = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+        assert!(map_len > 80, "fixture map is too small to damage");
+        for index in 24 + 16..24 + map_len - 36 {
+            let mut damaged = bytes.clone();
+            damaged[index] ^= 0x55;
+            assert!(
+                LoanwordLexicon::from_bytes(damaged).is_err(),
+                "map byte {index} damaged but the loanword lexicon loaded"
+            );
+        }
+    }
 
     #[test]
     fn fuzzy_lookup_retrieves_combined_transposition_edits() {
