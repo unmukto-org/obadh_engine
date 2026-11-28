@@ -3,10 +3,10 @@ use std::io::BufWriter;
 use std::path::PathBuf;
 
 use obadh_engine::{
-    key_slip_repaired_outputs, roman_repaired_outputs, FstCandidate, FstLexicon, FstLoanwordMatch,
-    FstRepairedBaseline, FstSuggestOptions, LoanwordLexicon, LoanwordSearchOptions, ObadhEngine,
-    RomanRepairOptions, RomanRepairedOutput, DEFAULT_FST_MAX_DISTANCE,
-    DEFAULT_FST_PREFIX_CANDIDATES, DEFAULT_ROMAN_REPAIR_BEAM_SIZE,
+    key_slip_repaired_outputs, merge_transliteration, roman_repaired_outputs, FstCandidate,
+    FstLexicon, FstLoanwordMatch, FstRepairedBaseline, FstSuggestOptions, LoanwordLexicon,
+    LoanwordSearchOptions, ObadhEngine, RomanRepairOptions, RomanRepairedOutput, TranslitModel,
+    DEFAULT_FST_MAX_DISTANCE, DEFAULT_FST_PREFIX_CANDIDATES, DEFAULT_ROMAN_REPAIR_BEAM_SIZE,
 };
 use serde::Serialize;
 
@@ -68,6 +68,8 @@ struct FstSuggestCandidate {
     roman_repair_kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     roman_repair_cost: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    confidence: Option<u16>,
 }
 
 #[derive(Debug, Serialize)]
@@ -133,6 +135,7 @@ pub fn suggest_fst(
     input: &str,
     lexicon_model: &FstLexicon<FstMapData>,
     loanword_model: Option<&LoanwordLexicon<Vec<u8>>>,
+    translit_model: Option<&TranslitModel<Vec<u8>>>,
     max_distance: u32,
     max_edit_cost: Option<u16>,
     max_candidates: usize,
@@ -205,8 +208,20 @@ pub fn suggest_fst(
             response_candidates,
         },
     )?;
-    let candidates = result
-        .candidates
+    let ranked = match translit_model {
+        Some(model) => merge_transliteration(
+            model.candidates(
+                lexicon_model.map(),
+                input,
+                &obadh_output,
+                response_candidates,
+            ),
+            result.candidates,
+            response_candidates,
+        ),
+        None => result.candidates,
+    };
+    let candidates = ranked
         .into_iter()
         .map(fst_suggest_candidate)
         .collect::<Vec<_>>();
@@ -263,6 +278,7 @@ fn fst_suggest_candidate(candidate: FstCandidate) -> FstSuggestCandidate {
         roman_repair: candidate.roman_repair,
         roman_repair_kind: candidate.roman_repair_kind,
         roman_repair_cost: candidate.roman_repair_cost,
+        confidence: candidate.confidence,
     }
 }
 
