@@ -240,9 +240,9 @@ column commits the channel's word at confidence 900 or more:
 
 | set | top-1 | top-3 | commit with auto-insert |
 | --- | ---: | ---: | ---: |
-| Dakshina sentences | 42.6 (42.6) | 95.1 (67.6) | 83.2 (47.8) |
+| Dakshina sentences | 42.9 (42.6) | 95.2 (67.6) | 83.2 (47.8) |
 | BanglaTLit comments | 47.8 (47.8) | 93.0 (59.4) | 75.5 (51.4) |
-| Dakshina word list | 12.4 (12.4) | 83.8 (43.7) | 57.4 (13.8) |
+| Dakshina word list | 12.5 (12.4) | 83.8 (43.7) | 57.5 (13.8) |
 | Aksharantar frequent words | 2.6 (2.6) | 57.7 (29.4) | 45.5 (2.7) |
 
 Dakshina is evaluation-only (CC BY-SA 4.0) and never used for training.

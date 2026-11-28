@@ -79,20 +79,20 @@ stores.
 
 ## Baseline
 
-Engine 0.10.0 (`bn.fst` fingerprint `e38a2b18aab9c595`, `translit.bin`
+Engine 0.10.1 (`bn.fst` fingerprint `e38a2b18aab9c595`, `translit.bin`
 `5a2ee5ad2b64f3a6`, n-gram `952995078c1319ca`), test split:
 
 | set | n | det-exact | top-1 | top-3 | top-5 | commit (auto-insert on) | gold in bn.fst |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| dakshina-sent | 56,957 | 40.1 | 42.6 | 95.1 | 96.3 | 83.2 | 98.5 |
+| dakshina-sent | 56,957 | 40.4 | 42.9 | 95.2 | 96.4 | 83.2 | 98.5 |
 | banglatlit | 21,507 | 38.5 | 47.8 | 93.0 | 94.7 | 75.5 | 96.4 |
-| dakshina-lex | 9,228 | 11.7 | 12.4 | 83.8 | 88.8 | 57.4 | 100.0 |
+| dakshina-lex | 9,228 | 11.8 | 12.5 | 83.8 | 88.8 | 57.5 | 100.0 |
 | aksharantar-freq | 1,136 | 2.7 | 2.6 | 57.7 | 59.6 | 45.5 | 62.3 |
 
 Next word, top-1/top-3: dakshina-sent 10.9/18.5, banglatlit 9.0/16.2.
 
-Without the transliteration channel (`OBADH_TRANSLIT=`), top-3 is 67.6, 59.4,
-43.7 and 29.4.
+Engine 0.10.0 without the transliteration channel (`OBADH_TRANSLIT=`) had
+top-3 of 67.6, 59.4, 43.7 and 29.4.
 
 ## Caveats
 
