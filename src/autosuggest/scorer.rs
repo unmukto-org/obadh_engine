@@ -34,6 +34,10 @@ pub const AUTOSUGGEST_SCORER_ONNX_INPUT_DTYPE: &str = "int64";
 pub const AUTOSUGGEST_SCORER_COREML_INPUT_DTYPE: &str = "int32";
 pub const AUTOSUGGEST_SCORER_SCORE_DTYPE: &str = "float32";
 
+/// Largest candidate pool a scorer package may declare. The session allocates
+/// its buffers from this field, so it cannot be taken from the file unchecked.
+pub const MAX_AUTOSUGGEST_SCORER_CANDIDATE_POOL: usize = 64;
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AutosuggestScorerManifest {
     pub artifact: String,
@@ -184,6 +188,14 @@ impl AutosuggestScorerManifest {
                 reason: format!(
                     "exceeds runtime context buffer {}",
                     MAX_AUTOSUGGEST_RERANK_CONTEXT_TOKENS
+                ),
+            });
+        }
+        if self.scorer.pool_k > MAX_AUTOSUGGEST_SCORER_CANDIDATE_POOL {
+            return Err(AutosuggestScorerManifestError::Invalid {
+                field: "scorer.pool_k",
+                reason: format!(
+                    "exceeds runtime candidate pool {MAX_AUTOSUGGEST_SCORER_CANDIDATE_POOL}"
                 ),
             });
         }
@@ -1691,6 +1703,27 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn scorer_manifest_rejects_unbounded_candidate_pool() {
+        let lm = fixture_lm();
+        let mut manifest = fixture_manifest();
+        let pool = usize::MAX / 2;
+        manifest.scorer.pool_k = pool;
+        manifest.runtime_contract.candidate_ids_shape = [1, pool];
+        manifest.runtime_contract.scores_shape = [1, pool];
+        manifest.ngram.max_candidates_per_prefix = pool;
+
+        let outcome = std::panic::catch_unwind(|| {
+            AutosuggestScorerSession::from_manifest_for_lm(&manifest, &lm).is_err()
+        });
+
+        assert_eq!(
+            outcome.ok(),
+            Some(true),
+            "a manifest declaring a {pool}-candidate pool must be rejected, not allocated"
+        );
     }
 
     #[test]
