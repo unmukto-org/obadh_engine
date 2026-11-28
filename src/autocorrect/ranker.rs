@@ -251,6 +251,11 @@ impl AutocorrectEngine {
         candidates.extend(self.prefix_candidates(&request, &analysis));
         candidates.extend(self.skeleton_candidates(&request, &analysis));
         candidates = deduplicated_candidates(candidates);
+        // A listed word stays only as the keep candidate: what was typed.
+        candidates.retain(|candidate| {
+            candidate.source == CorrectionSource::NoChange
+                || !crate::safety::is_suppressed(&candidate.text)
+        });
         candidates.truncate(self.config.max_candidates.max(1));
 
         let replacement = candidates
@@ -571,6 +576,35 @@ mod tests {
         AUTOCORRECT_FEATURE_DIM,
     };
     use crate::autocorrect::{Lexicon, LexiconEntry};
+
+    #[test]
+    fn listed_words_are_kept_when_typed_but_never_offered() {
+        let engine = AutocorrectEngine::with_config(
+            Lexicon::new([
+                LexiconEntry::new("খানকি", 50_000),
+                LexiconEntry::new("খানকা", 40),
+                LexiconEntry::new("খান", 900),
+            ]),
+            AutocorrectConfig {
+                search_known_input: true,
+                ..AutocorrectConfig::default()
+            },
+        );
+        for input in ["খানকা", "খানক", "খান", "খানকী"] {
+            let decision = engine.decide(CorrectionRequest::new(input));
+            assert!(
+                !decision.candidates.iter().any(|c| c.text == "খানকি"),
+                "{input} was offered a listed word"
+            );
+            assert!(decision
+                .replacement
+                .as_ref()
+                .is_none_or(|c| c.text != "খানকি"));
+        }
+        let typed = engine.decide(CorrectionRequest::new("খানকি"));
+        assert_eq!(typed.candidates[0].text, "খানকি");
+        assert_eq!(typed.candidates[0].source, CorrectionSource::NoChange);
+    }
 
     #[test]
     fn exact_known_word_prefers_no_change() {
