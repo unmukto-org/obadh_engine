@@ -2524,7 +2524,8 @@ fn personal_snapshot_header_len(version: u32) -> Result<usize, PersonalAutosugge
 
 fn reserve_to<T>(values: &mut Vec<T>, capacity: usize) {
     if values.capacity() < capacity {
-        values.reserve_exact(capacity - values.capacity());
+        // Vec reservations are additional to len, not to existing capacity.
+        values.reserve_exact(capacity - values.len());
     }
 }
 
@@ -4697,3 +4698,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "adaptive_regression_tests.rs"]
+mod regression_tests;
