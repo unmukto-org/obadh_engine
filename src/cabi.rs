@@ -22,11 +22,13 @@
 //! **Detailed candidate lists (`obadh_autocorrect_suggest_detailed`).** Same
 //! `[u32 count]` framing, but each record carries the provenance a client gate
 //! needs, all little-endian:
-//! `[u32 text_len][text utf8][u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency]`.
+//! `[u32 text_len][text utf8][u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency][u16 confidence]`.
 //! `source` is [`FstCandidateSource::stable_code`](crate::FstCandidateSource::stable_code)
 //! (frozen, append-only); `roman_repair_cost` is `0xFFFF` when the candidate is a
 //! native-side edit (no roman repair); `frequency` is the lexicon frequency of
-//! the candidate word.
+//! the candidate word; `confidence` is the calibrated posterior in thousandths
+//! (0 to 1000) from channels that provide one (the transliteration channel), and
+//! `0xFFFF` otherwise.
 //!
 //! **Handles.** Opaque pointers created by `*_open` / `*_new` and released by the
 //! matching `*_free`. A handle must not be used after it is freed, and a single
@@ -43,9 +45,10 @@ use std::path::Path;
 use std::slice;
 
 use crate::autocorrect::{
-    key_slip_repaired_outputs, roman_repaired_outputs, FstCandidate, FstLexicon, FstLoanwordMatch,
-    FstRepairedBaseline, FstSuggestOptions, FstSuggestResult, LoanwordLexicon,
-    LoanwordSearchOptions, RomanRepairOptions, FST_MAX_LEVENSHTEIN_DISTANCE,
+    key_slip_repaired_outputs, merge_transliteration, roman_repaired_outputs, FstCandidate,
+    FstLexicon, FstLoanwordMatch, FstRepairedBaseline, FstSuggestOptions, FstSuggestResult,
+    LoanwordLexicon, LoanwordSearchOptions, RomanRepairOptions, TranslitModel,
+    FST_MAX_LEVENSHTEIN_DISTANCE,
 };
 use crate::autosuggest::{
     AutosuggestLm, AutosuggestOptions, AutosuggestSession, PersonalAutosuggestConfig,
@@ -56,7 +59,7 @@ use crate::ObadhEngine;
 /// Version of this C ABI contract. Bumped when the ABI changes in a way a
 /// compiled downstream must notice; independent of the crate's semver so
 /// additive symbols do not force downstreams to rebuild.
-pub const OBADH_ABI_VERSION: u32 = 2;
+pub const OBADH_ABI_VERSION: u32 = 3;
 
 const AUTOCORRECT_POOL_LIMIT: usize = 24;
 const AUTOCORRECT_RESPONSE_LIMIT: usize = 8;
@@ -99,7 +102,7 @@ unsafe fn write_str_list(items: &[String], out: *mut u8, cap: usize) -> usize {
 /// Pack detailed candidate records (see the module docs) and write them with
 /// [`write_bytes`]. `0xFFFF` marks a candidate with no roman repair cost.
 unsafe fn write_detailed_list(candidates: &[FstCandidate], out: *mut u8, cap: usize) -> usize {
-    let mut packed = Vec::with_capacity(4 + candidates.len() * 21);
+    let mut packed = Vec::with_capacity(4 + candidates.len() * 23);
     packed.extend_from_slice(&(candidates.len() as u32).to_le_bytes());
     for candidate in candidates {
         packed.extend_from_slice(&(candidate.text.len() as u32).to_le_bytes());
@@ -108,6 +111,7 @@ unsafe fn write_detailed_list(candidates: &[FstCandidate], out: *mut u8, cap: us
         packed.extend_from_slice(&candidate.edit_cost.to_le_bytes());
         packed.extend_from_slice(&candidate.roman_repair_cost.unwrap_or(0xFFFF).to_le_bytes());
         packed.extend_from_slice(&candidate.frequency.to_le_bytes());
+        packed.extend_from_slice(&candidate.confidence.unwrap_or(0xFFFF).to_le_bytes());
     }
     write_bytes(&packed, out, cap)
 }
@@ -183,6 +187,7 @@ pub struct ObadhAutocorrect {
     engine: ObadhEngine,
     lexicon: FstLexicon<memmap2::Mmap>,
     loanwords: Option<LoanwordLexicon<Vec<u8>>>,
+    translit: Option<TranslitModel<memmap2::Mmap>>,
 }
 
 unsafe fn mmap_fst_lexicon(path: &str) -> Option<FstLexicon<memmap2::Mmap>> {
@@ -222,7 +227,49 @@ pub unsafe extern "C" fn obadh_autocorrect_open(
         engine: ObadhEngine::new(),
         lexicon,
         loanwords,
+        translit: None,
     }))
+}
+
+/// Load the learned transliteration channel (`translit.bin`) into an
+/// autocorrect handle. Once loaded, the active-word calls rank its words first
+/// and mark them with source `12` and a calibrated confidence. Returns false,
+/// leaving the handle unchanged, when the file cannot be mapped or is not a
+/// valid artifact. Loading again replaces the previous model.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_autocorrect_load_transliteration(
+    autocorrect: *mut ObadhAutocorrect,
+    path: *const u8,
+    path_len: usize,
+) -> bool {
+    let (Some(autocorrect), Some(path)) = (autocorrect.as_mut(), input_str(path, path_len)) else {
+        return false;
+    };
+    let Ok(file) = File::open(Path::new(path)) else {
+        return false;
+    };
+    let Ok(mmap) = memmap2::MmapOptions::new().map(&file) else {
+        return false;
+    };
+    match TranslitModel::from_data(mmap) {
+        Ok(model) => {
+            autocorrect.translit = Some(model);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// Content fingerprint of the loaded transliteration artifact, or 0 when none
+/// is loaded. See [`crate::fingerprint`].
+#[no_mangle]
+pub unsafe extern "C" fn obadh_autocorrect_transliteration_fingerprint(
+    autocorrect: *const ObadhAutocorrect,
+) -> u64 {
+    match autocorrect.as_ref().and_then(|a| a.translit.as_ref()) {
+        Some(model) => model.artifact_fingerprint(),
+        None => 0,
+    }
 }
 
 /// Release an autocorrect handle.
@@ -322,20 +369,42 @@ impl ObadhAutocorrect {
             .collect::<Vec<_>>();
 
         let options = FstSuggestOptions {
-            max_distance: FST_MAX_LEVENSHTEIN_DISTANCE,
+            // With the transliteration channel loaded, the long-range rewrites
+            // are its job; the edit search keeps only one-edit slips.
+            max_distance: if self.translit.is_some() {
+                1
+            } else {
+                FST_MAX_LEVENSHTEIN_DISTANCE
+            },
             max_candidates: AUTOCORRECT_POOL_LIMIT,
             response_candidates: AUTOCORRECT_RESPONSE_LIMIT,
             max_prefix_candidates: AUTOCORRECT_RESPONSE_LIMIT,
             ..FstSuggestOptions::default()
         };
-        self.lexicon
+        let mut result = self
+            .lexicon
             .suggest_with_repaired_baselines_and_loanwords(
                 &baseline,
                 &repaired_baselines,
                 &loanword_matches,
                 options,
             )
-            .ok()
+            .ok()?;
+        if let Some(model) = &self.translit {
+            let channel = model.candidates(
+                self.lexicon.map(),
+                roman,
+                &baseline,
+                AUTOCORRECT_RESPONSE_LIMIT,
+            );
+            if !channel.is_empty() {
+                let others = std::mem::take(&mut result.candidates);
+                result.candidates =
+                    merge_transliteration(channel, others, AUTOCORRECT_RESPONSE_LIMIT);
+                result.returned_candidates = result.candidates.len();
+            }
+        }
+        Some(result)
     }
 
     /// Ranked correction candidates for a Roman input, best first.
@@ -414,7 +483,7 @@ impl ObadhAutocorrect {
 }
 
 /// Ranked correction candidates for `roman` with full per-candidate provenance —
-/// `{text, source, edit_cost, roman_repair_cost, frequency}` — as a packed
+/// `{text, source, edit_cost, roman_repair_cost, frequency, confidence}` — as a packed
 /// detailed record list (see the module docs). Corrections only; the baseline is
 /// not included (use [`obadh_compose_suggestions`] for a baseline-first bar).
 /// This is the surface a client builds its own auto-insert gate on. snprintf-style.
@@ -748,6 +817,7 @@ mod tests {
         edit_cost: u16,
         roman_repair_cost: u16,
         frequency: u64,
+        confidence: u16,
     }
 
     fn parse_detailed_list(bytes: &[u8]) -> Vec<DetailedRecord> {
@@ -769,12 +839,15 @@ mod tests {
             offset += 2;
             let frequency = u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap());
             offset += 8;
+            let confidence = u16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap());
+            offset += 2;
             out.push(DetailedRecord {
                 text,
                 source,
                 edit_cost,
                 roman_repair_cost,
                 frequency,
+                confidence,
             });
         }
         out
@@ -985,11 +1058,14 @@ mod tests {
             (EnglishLoanwordExact, 9),
             (EnglishLoanwordFuzzy, 10),
             (EmoticonExact, 11),
+            (Transliteration, 12),
         ];
         let candidates: Vec<FstCandidate> = sources
             .iter()
             .enumerate()
             .map(|(i, (source, _))| FstCandidate {
+                // the last record carries a confidence; the rest do not (-> 0xFFFF)
+                confidence: (i + 1 == sources.len()).then_some(873),
                 text: if i == 0 {
                     String::new()
                 } else {
@@ -1018,6 +1094,11 @@ mod tests {
             assert_eq!(
                 record.roman_repair_cost, expected_rrc,
                 "roman_repair_cost {i}"
+            );
+            assert_eq!(
+                record.confidence,
+                candidate.confidence.unwrap_or(0xFFFF),
+                "confidence {i}"
             );
         }
 
@@ -1163,6 +1244,112 @@ mod tests {
                 "the real roman-side cost is 2, not 1"
             );
             assert!(top.frequency > 100_000, "বাংলা is a very common word");
+            obadh_autocorrect_free(autocorrect);
+        }
+    }
+
+    /// The transliteration channel on the shipped artifacts: casual spellings
+    /// reach their words with confidence, deliberate Obadh input and non-letters
+    /// are left alone, and a common word is never confidently overridden.
+    /// Skips when the submodule artifacts are not resolved (e.g. in CI).
+    #[test]
+    fn transliteration_channel_on_real_artifacts() {
+        let fst_path = "data/autocorrect/models/bn.fst";
+        let loan_path = "data/autocorrect/models/en_bn_loanwords.fst";
+        let model_path = "data/autocorrect/models/translit.bin";
+        if !std::path::Path::new(model_path).exists() {
+            eprintln!("skip: {model_path} not resolved");
+            return;
+        }
+        unsafe {
+            let autocorrect = obadh_autocorrect_open(
+                fst_path.as_ptr(),
+                fst_path.len(),
+                loan_path.as_ptr(),
+                loan_path.len(),
+            );
+            assert!(!autocorrect.is_null());
+            assert_eq!(
+                obadh_autocorrect_transliteration_fingerprint(autocorrect),
+                0
+            );
+            assert!(obadh_autocorrect_load_transliteration(
+                autocorrect,
+                model_path.as_ptr(),
+                model_path.len()
+            ));
+            assert_ne!(
+                obadh_autocorrect_transliteration_fingerprint(autocorrect),
+                0
+            );
+            let detailed = |roman: &str| {
+                parse_detailed_list(&read_sized(|out, cap| {
+                    obadh_autocorrect_suggest_detailed(
+                        autocorrect,
+                        roman.as_ptr(),
+                        roman.len(),
+                        8,
+                        out,
+                        cap,
+                    )
+                }))
+            };
+            for (roman, word) in [
+                ("valo", "ভালো"),
+                ("ato", "এত"),
+                ("korchi", "করছি"),
+                ("plz", "প্লিজ"),
+                ("manus", "মানুষ"),
+                ("bondu", "বন্ধু"),
+            ] {
+                let records = detailed(roman);
+                let baseline = String::from_utf8(read_sized(|out, cap| {
+                    obadh_transliterate(
+                        &(*autocorrect).engine,
+                        roman.as_ptr(),
+                        roman.len(),
+                        out,
+                        cap,
+                    )
+                }))
+                .unwrap();
+                if baseline == word {
+                    // Already right: the channel may offer alternatives but must not
+                    // be confident in any of them.
+                    assert!(
+                        records.iter().all(|r| r.source != 12 || r.confidence < 500),
+                        "{roman}"
+                    );
+                } else {
+                    let top = &records[0];
+                    assert_eq!(top.text, word, "{roman}");
+                    assert_eq!(top.source, 12, "{roman}");
+                    assert!(
+                        top.confidence > 500 && top.confidence <= 1000,
+                        "{roman}: {}",
+                        top.confidence
+                    );
+                }
+            }
+            // Deliberate signals and non-letters never reach the channel.
+            for roman in ["TrYak", "kSh", "t``", ",", "12"] {
+                assert!(
+                    detailed(roman).iter().all(|r| r.source != 12),
+                    "{roman} reached the channel"
+                );
+            }
+            // A common word the user typed is not confidently replaced.
+            for roman in ["amar", "tumi", "kemon", "bangla"] {
+                let records = detailed(roman);
+                assert!(
+                    records.iter().all(|r| r.source != 12 || r.confidence < 900),
+                    "{roman}: {:?}",
+                    records
+                        .iter()
+                        .map(|r| (&r.text, r.confidence))
+                        .collect::<Vec<_>>()
+                );
+            }
             obadh_autocorrect_free(autocorrect);
         }
     }

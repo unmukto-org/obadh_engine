@@ -35,16 +35,18 @@ pub mod wasm;
 // Re-export commonly used types for convenience
 pub use autocorrect::{
     build_loanword_bytes, emoticon_emoji, emoticon_suggestions, is_loanword_key,
-    key_slip_repaired_outputs, roman_repair_beam, roman_repaired_outputs, weighted_edit_distance,
-    AutocorrectConfig, AutocorrectDecision, AutocorrectEngine, CandidateFeatures,
-    CorrectionCandidate, CorrectionRequest, CorrectionSource, EditCost, FstCandidate,
-    FstCandidateSource, FstLexicon, FstLoanwordMatch, FstRepairedBaseline, FstSuggestError,
-    FstSuggestOptions, FstSuggestResult, Lexicon, LexiconArtifactError, LexiconEntry, LexiconStats,
-    LoanwordArtifactError, LoanwordEntry, LoanwordLexicon, LoanwordMatch, LoanwordSearchOptions,
-    LoanwordSuggestion, LoanwordSuggestionKind, RomanRepair, RomanRepairKind, RomanRepairOptions,
-    RomanRepairedOutput, AUTOCORRECT_FEATURE_DIM, DEFAULT_FST_MAX_DISTANCE,
+    key_slip_repaired_outputs, merge_transliteration, roman_repair_beam, roman_repaired_outputs,
+    translit_channel_input, weighted_edit_distance, AutocorrectConfig, AutocorrectDecision,
+    AutocorrectEngine, CandidateFeatures, CorrectionCandidate, CorrectionRequest, CorrectionSource,
+    EditCost, FstCandidate, FstCandidateSource, FstLexicon, FstLoanwordMatch, FstRepairedBaseline,
+    FstSuggestError, FstSuggestOptions, FstSuggestResult, Lexicon, LexiconArtifactError,
+    LexiconEntry, LexiconStats, LoanwordArtifactError, LoanwordEntry, LoanwordLexicon,
+    LoanwordMatch, LoanwordSearchOptions, LoanwordSuggestion, LoanwordSuggestionKind, RomanRepair,
+    RomanRepairKind, RomanRepairOptions, RomanRepairedOutput, TranslitArtifactError,
+    TranslitCandidate, TranslitModel, AUTOCORRECT_FEATURE_DIM, DEFAULT_FST_MAX_DISTANCE,
     DEFAULT_FST_PREFIX_CANDIDATES, DEFAULT_LOANWORD_FUZZY_CANDIDATES,
     DEFAULT_ROMAN_REPAIR_BEAM_SIZE, FST_MAX_LEVENSHTEIN_DISTANCE, LOANWORD_FUZZY_MAX_DISTANCE,
+    TRANSLIT_MAX_INPUT,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use autosuggest::AutosuggestLoadError;

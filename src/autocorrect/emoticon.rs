@@ -32,6 +32,7 @@ pub fn emoticon_suggestions(input: &str, limit: usize) -> Option<FstSuggestResul
         Vec::new()
     } else {
         vec![FstCandidate {
+            confidence: None,
             text: emoji.to_owned(),
             source: FstCandidateSource::EmoticonExact,
             edit_cost: 0,
