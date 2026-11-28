@@ -1,0 +1,17 @@
+[package]
+name = "obadh_translit_trainer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Offline trainer for the transliteration channel: EM graphone alignment and a smoothed graphone trigram, written as the engine's binary artifact."
+
+# Standalone crate: the engine's manifest and published surface stay untouched.
+[workspace]
+
+[dependencies]
+rayon = "1.10"
+rustc-hash = "2"
+
+[profile.release]
+opt-level = 3
+debug = false
