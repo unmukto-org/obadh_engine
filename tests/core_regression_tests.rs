@@ -248,3 +248,22 @@ fn lowercase_o_after_a_phola_is_the_inherent_vowel() {
         ("bishwobidyaloy", "বিশ্ববিদ্যালয়"),
     ]);
 }
+
+/// `nc` is ঞ্চ, as `nj` is ঞ্জ and as in Avro: ন and চ do not otherwise meet
+/// (0 of 335 `nc` spellings in the romanization benchmark mean ন + চ). `nch`
+/// stays ন + ছ, because verb forms such as শুনছে and জানছে are typed that way,
+/// and `nk` stays ন + ক for forms such as জীবনকে.
+#[test]
+fn nc_is_the_palatal_nasal_conjunct() {
+    check(&[
+        ("oncol", "অঞ্চল"),
+        ("poncash", "পঞ্চাশ"),
+        ("soncoy", "সঞ্চয়"),
+        ("monc", "মঞ্চ"),
+        ("NGc", "ঞ্চ"),
+        ("nocol", "নচল"),
+        ("shunche", "শুনছে"),
+        ("jibonke", "জিবনকে"),
+        ("singho", "সিংহ"),
+    ]);
+}

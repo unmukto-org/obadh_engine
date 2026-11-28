@@ -552,6 +552,7 @@ fn declared_alias_keys_for_source_row(row: &SourceConjunctRow<'_>) -> BTreeSet<S
     keys.extend(ksha_alias_keys(&row.roman_components));
     keys.extend(jna_alias_keys(&row.roman_components));
     keys.extend(palatal_nasal_ja_alias_keys(&row.roman_components));
+    keys.extend(palatal_nasal_ca_alias_keys(&row.roman_components));
     keys.extend(nasal_ba_alias_keys(&row.roman_components));
     keys.extend(base_ba_phola_alias_keys(&row.roman_components));
     keys.extend(base_ya_phola_alias_keys(&row.roman_components));
@@ -628,6 +629,15 @@ fn jna_alias_keys(components: &[&str]) -> BTreeSet<String> {
         }
     }
 
+    keys
+}
+
+/// `nc` is the ergonomic alias of the source ঞ + চ signal `NGc`, as in Avro.
+fn palatal_nasal_ca_alias_keys(components: &[&str]) -> BTreeSet<String> {
+    let mut keys = BTreeSet::new();
+    if components == ["NG", "c"] {
+        keys.insert("nc".to_string());
+    }
     keys
 }
 

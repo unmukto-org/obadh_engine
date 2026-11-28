@@ -159,6 +159,12 @@ Nasal input is deterministic and must preserve the user's intended spelling:
   - Signal: `noj` → `নজ` when the intended spelling is ন + জ with an inherent vowel
   - Signal: `nz` remains `নয`; correction-layer `nz` repairs do not change the
     deterministic core rule
+- `nc` is the same kind of alias for ঞ + চ (`NGc`), as in Avro. `nch` stays ন + ছ,
+  because verb forms are typed that way, and `nk` stays ন + ক:
+  - Signal: `oncol` → `অঞ্চল`
+  - Signal: `poncash` → `পঞ্চাশ`
+  - Signal: `shunche` → `শুনছে`
+  - Signal: `jibonke` → `জিবনকে`
 
 ### 'o' as a Blocker
 
