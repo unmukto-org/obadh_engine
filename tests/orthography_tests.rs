@@ -645,7 +645,7 @@ fn test_ya_phola_stacks_on_r_phola_conjuncts() {
     // Ordinary consonant / conjunct ya-phola bases are unchanged.
     assert_eq!(
         engine.transliterate("kya protyek modhYo bhagyo"),
-        "ক্যা প্রত্যেক মধ্যো ভাগ্যো"
+        "ক্যা প্রত্যেক মধ্য ভাগ্য"
     );
 }
 

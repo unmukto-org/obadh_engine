@@ -32,7 +32,8 @@ fn test_specific_jo_phola_cases() {
     // Test various jo-phola (য-ফলা) cases
     let examples = [
         ("sohy", "সহ্য"),    // consonant + terminator + jo-phola
-        ("sohyo", "সহ্যো"),  // consonant + terminator + jo-phola + vowel
+        ("sohyo", "সহ্য"),   // a final lowercase o is the inherent vowel
+        ("sohyO", "সহ্যো"),  // capital O writes the o-kar
         ("kohya", "কহ্যা"),   // with different consonant
         ("bhujy", "ভুজ্য"),   // consonant + vowel + jo-phola
         ("kriy", "ক্রিয়"),   // conjunct + vowel + jo-phola

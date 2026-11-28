@@ -224,3 +224,27 @@ fn conjunct_lookup_respects_component_boundaries() {
         ("N,,g,,k", "ণ্গ্ক"),
     ]);
 }
+
+/// Lowercase `o` after a cluster is the inherent vowel, also when the cluster
+/// ends in a ya-phola or ba-phola and the word ends there. Avro has the same
+/// rule (`o` after a consonant writes nothing), and the old result, ো, spelled
+/// no Bangla word: সত্য, বিশ্ব, মধ্য and ভাগ্য end in the bare phola.
+#[test]
+fn lowercase_o_after_a_phola_is_the_inherent_vowel() {
+    check(&[
+        ("bishwo", "বিশ্ব"),
+        ("sotyo", "সত্য"),
+        ("shotyo", "শত্য"),
+        ("modhyo", "মধ্য"),
+        ("bhagyo", "ভাগ্য"),
+        ("sohyo", "সহ্য"),
+        ("kabYo", "কাব্য"),
+        // A capital O is still the way to write ো.
+        ("bishwO", "বিশ্বো"),
+        ("sohyO", "সহ্যো"),
+        // Unchanged: no vowel typed, and a medial o.
+        ("biSw", "বিশ্ব"),
+        ("sohy", "সহ্য"),
+        ("bishwobidyaloy", "বিশ্ববিদ্যালয়"),
+    ]);
+}

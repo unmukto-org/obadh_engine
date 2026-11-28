@@ -168,6 +168,10 @@ The 'o' character serves special functions:
 - Acts as the deliberate inherent-vowel signal before a following cluster
   - Signal: `bhokt` → `ভক্ত`, `shokti` → `শক্তি`
 - Acts as vowel-modifier blocker
+- Stays the inherent vowel after a ya-phola or ba-phola, at the end of a word too,
+  as in Avro. Uppercase `O` writes the ো-কার:
+  - Signal: `bishwo` → `বিশ্ব`, `sotyo` → `সত্য`, `modhyo` → `মধ্য`
+  - Signal: `bishwO` → `বিশ্বো`
 
 ### য-ফলা and ব-ফলা Handling
 

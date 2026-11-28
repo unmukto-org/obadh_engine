@@ -27,10 +27,7 @@ impl Transliterator {
         // looks at what this word has rendered so far.
         let word_start = result.len();
 
-        let unit_count = phonetic_units.len();
-        for (unit_index, unit) in phonetic_units.iter().enumerate() {
-            let is_last_unit = unit_index + 1 == unit_count;
-
+        for unit in phonetic_units.iter() {
             match unit.unit_type {
                 PhoneticUnitType::Consonant => {
                     if let Some(bengali_consonant) = consonant_value(unit.text.as_str()) {
@@ -150,11 +147,12 @@ impl Transliterator {
                             parts.replace_last(last_consonant);
 
                             if self.append_conjunct_parts(result, parts.as_slice()) {
-                                if terminator_part == "o" {
-                                    if is_last_unit && matches!(last_consonant, "y" | "Y" | "w") {
-                                        self.append_dependent_vowel(result, "O");
-                                    }
-                                } else if !self.append_dependent_vowel(result, terminator_part) {
+                                // Lowercase `o` is the inherent vowel after any
+                                // cluster, a phola included: `bishwo` is বিশ্ব and
+                                // `sotyo` is সত্য, as in Avro. `O` writes ো.
+                                if terminator_part != "o"
+                                    && !self.append_dependent_vowel(result, terminator_part)
+                                {
                                     result.push_str(terminator_part);
                                 }
                             } else {
