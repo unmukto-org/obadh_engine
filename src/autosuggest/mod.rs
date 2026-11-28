@@ -21,6 +21,7 @@ mod scorer;
 
 #[cfg(feature = "wasm")]
 pub(crate) use adaptive::{
+    drop_ids_suppressed_after, drop_text_suppressed_after, note_committed_word,
     repetition_observation_for_raw_token, session_repetition_guard_pool_limit,
     AutosuggestRepetitionHistory,
 };

@@ -4,6 +4,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::Performance;
 
 use crate::autosuggest::{
+    drop_ids_suppressed_after, drop_text_suppressed_after, note_committed_word,
     repetition_observation_for_raw_token, session_repetition_guard_pool_limit,
     AutosuggestRepetitionHistory,
 };
@@ -36,7 +37,13 @@ fn get_performance() -> Option<Performance> {
 
 // Helper function to measure time
 fn now() -> f64 {
-    get_performance().map_or(0.0, |performance| performance.now())
+    // The browser clock exists only in the browser; native unit tests of this
+    // module get a constant.
+    if cfg!(target_arch = "wasm32") {
+        get_performance().map_or(0.0, |performance| performance.now())
+    } else {
+        0.0
+    }
 }
 
 /// Most slots a scratch buffer reserves ahead of time; `limit` comes from
@@ -435,6 +442,9 @@ pub struct ObadhAutosuggestWasm {
     context: AutosuggestContext,
     personal_context: PersonalAutosuggestContext,
     repetition_history: AutosuggestRepetitionHistory,
+    /// The last committed word when the vocab does not hold it; see
+    /// `AutosuggestSession`.
+    previous_unknown_word: String,
     personal_scratch: Vec<PersonalAutosuggestSuggestion>,
     personal_text_scratch: Vec<PersonalAutosuggestTextSuggestion>,
     model_id_scratch: Vec<AutosuggestCandidateId>,
@@ -475,6 +485,7 @@ impl ObadhAutosuggestWasm {
             context: AutosuggestContext::new(),
             personal_context: PersonalAutosuggestContext::new(),
             repetition_history: AutosuggestRepetitionHistory::new(),
+            previous_unknown_word: String::new(),
             personal_scratch: Vec::with_capacity(DEFAULT_AUTOSUGGEST_CANDIDATES),
             personal_text_scratch: Vec::with_capacity(DEFAULT_AUTOSUGGEST_CANDIDATES),
             model_id_scratch: Vec::with_capacity(DEFAULT_AUTOSUGGEST_CANDIDATES),
@@ -498,52 +509,12 @@ impl ObadhAutosuggestWasm {
         let start = now();
         let context_tokens: Vec<String> = from_value(context_tokens_js)
             .map_err(|error| JsValue::from_str(&format!("invalid context tokens: {error}")))?;
-        let mut context = AutosuggestContext::new();
-        let mut personal_context = PersonalAutosuggestContext::new();
-        let mut repetition_history = AutosuggestRepetitionHistory::new();
-        for token in &context_tokens {
-            match self
-                .lm
-                .token_id(token)
-                .map_err(|error| JsValue::from_str(&error.to_string()))?
-            {
-                Some(token_id) => {
-                    context.push_token_id(Some(token_id));
-                    personal_context.push_word_token_id(token_id);
-                    repetition_history.observe_resolved_token(Some(token_id), true, false);
-                }
-                None => {
-                    context.push_unknown();
-                    personal_context.push_text(token);
-                    repetition_history.observe_resolved_token(None, true, false);
-                }
-            }
-        }
+        let metadata = self
+            .suggest_for_tokens(&context_tokens, limit)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
         let options = AutosuggestOptions {
             max_candidates: limit.max(1),
         };
-        let pool_limit = session_repetition_guard_pool_limit(options.max_candidates);
-        reserve_vec_to(&mut self.personal_scratch, pool_limit);
-        reserve_vec_to(&mut self.model_id_scratch, pool_limit);
-        reserve_vec_to(&mut self.candidate_id_scratch, options.max_candidates);
-        let metadata = self
-            .personal
-            .suggest_ids_with_lm_for_personal_context_into(
-                &self.lm,
-                context,
-                personal_context,
-                repetition_history.recent_token_ids(),
-                options,
-                &mut self.personal_scratch,
-                &mut self.model_id_scratch,
-                &mut self.candidate_id_scratch,
-            )
-            .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        self.personal.suggest_text_for_personal_context_into(
-            personal_context,
-            options.max_candidates,
-            &mut self.personal_text_scratch,
-        );
         let elapsed_ms = now() - start;
         let mut stats = self.stats;
         stats.last_elapsed_ms = Some(elapsed_ms);
@@ -627,6 +598,7 @@ impl ObadhAutosuggestWasm {
         self.context.clear();
         self.personal_context.clear();
         self.repetition_history.clear();
+        self.previous_unknown_word.clear();
     }
 
     #[wasm_bindgen(js_name = clearPersonal)]
@@ -686,6 +658,12 @@ impl ObadhAutosuggestWasm {
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         self.repetition_history
             .observe_resolved_token(token_id, had_text, boundary_after);
+        note_committed_word(
+            &mut self.previous_unknown_word,
+            raw_token,
+            token_id,
+            boundary_after,
+        );
         Ok(learned)
     }
 
@@ -719,6 +697,7 @@ impl ObadhAutosuggestWasm {
             resolved.is_some(),
             boundary_after,
         );
+        self.previous_unknown_word.clear();
         Ok(learned)
     }
 
@@ -733,28 +712,15 @@ impl ObadhAutosuggestWasm {
             );
         self.repetition_history
             .observe_resolved_token(None, true, boundary_after);
+        self.previous_unknown_word.clear();
     }
 
     #[wasm_bindgen(js_name = suggestSession)]
     pub fn suggest_session(&mut self, limit: usize) -> Result<JsValue, JsValue> {
         let start = now();
-        let metadata = autosuggest_session_candidate_ids_into(
-            &self.lm,
-            &self.personal,
-            self.context,
-            self.personal_context,
-            self.repetition_history.recent_token_ids(),
-            &mut self.personal_scratch,
-            limit,
-            &mut self.model_id_scratch,
-            &mut self.candidate_id_scratch,
-        )
-        .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        self.personal.suggest_text_for_personal_context_into(
-            self.personal_context,
-            limit.max(1),
-            &mut self.personal_text_scratch,
-        );
+        let metadata = self
+            .suggest_for_session(limit)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
         let elapsed_ms = now() - start;
         let mut stats = self.stats;
         stats.last_elapsed_ms = Some(elapsed_ms);
@@ -779,23 +745,8 @@ impl ObadhAutosuggestWasm {
 
     #[wasm_bindgen(js_name = suggestSessionCandidates)]
     pub fn suggest_session_candidates(&mut self, limit: usize) -> Result<JsValue, JsValue> {
-        autosuggest_session_candidate_ids_into(
-            &self.lm,
-            &self.personal,
-            self.context,
-            self.personal_context,
-            self.repetition_history.recent_token_ids(),
-            &mut self.personal_scratch,
-            limit,
-            &mut self.model_id_scratch,
-            &mut self.candidate_id_scratch,
-        )
-        .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        self.personal.suggest_text_for_personal_context_into(
-            self.personal_context,
-            limit.max(1),
-            &mut self.personal_text_scratch,
-        );
+        self.suggest_for_session(limit)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
         let candidate_infos = autosuggest_candidate_infos_with_text(
             &self.lm,
             &self.personal,
@@ -805,6 +756,128 @@ impl ObadhAutosuggestWasm {
         )
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
         to_value(&candidate_infos).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+}
+
+impl ObadhAutosuggestWasm {
+    /// Fill the id and learned-text scratch for an explicit context. Kept free
+    /// of JS types so native tests can run it.
+    fn suggest_for_tokens(
+        &mut self,
+        context_tokens: &[String],
+        limit: usize,
+    ) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
+        let mut context = AutosuggestContext::new();
+        let mut personal_context = PersonalAutosuggestContext::new();
+        let mut repetition_history = AutosuggestRepetitionHistory::new();
+        let mut previous_unknown_word = String::new();
+        for token in context_tokens {
+            let token = crate::safety::canonical_word(token);
+            let token = token.as_ref();
+            let token_id = self.lm.token_id(token)?;
+            match token_id {
+                Some(token_id) => {
+                    context.push_token_id(Some(token_id));
+                    personal_context.push_word_token_id(token_id);
+                    repetition_history.observe_resolved_token(Some(token_id), true, false);
+                }
+                None => {
+                    context.push_unknown();
+                    personal_context.push_text(token);
+                    repetition_history.observe_resolved_token(None, true, false);
+                }
+            }
+            note_committed_word(&mut previous_unknown_word, token, token_id, false);
+        }
+        let options = AutosuggestOptions {
+            max_candidates: limit.max(1),
+        };
+        let pool_limit = session_repetition_guard_pool_limit(options.max_candidates);
+        reserve_vec_to(&mut self.personal_scratch, pool_limit);
+        reserve_vec_to(&mut self.model_id_scratch, pool_limit);
+        reserve_vec_to(&mut self.candidate_id_scratch, options.max_candidates);
+        let metadata = self
+            .personal
+            .suggest_ids_with_lm_for_personal_context_into(
+                &self.lm,
+                context,
+                personal_context,
+                repetition_history.recent_token_ids(),
+                options,
+                &mut self.personal_scratch,
+                &mut self.model_id_scratch,
+                &mut self.candidate_id_scratch,
+            )?;
+        self.personal.suggest_text_for_personal_context_into(
+            personal_context,
+            options.max_candidates,
+            &mut self.personal_text_scratch,
+        );
+        drop_ids_suppressed_after(
+            &self.lm,
+            &previous_unknown_word,
+            &mut self.candidate_id_scratch,
+        );
+        drop_text_suppressed_after(
+            &self.lm,
+            &self.personal,
+            context,
+            &previous_unknown_word,
+            &mut self.personal_text_scratch,
+        );
+        Ok(metadata)
+    }
+
+    /// Fill the id and learned-text scratch for the session context.
+    fn suggest_for_session(
+        &mut self,
+        limit: usize,
+    ) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
+        let metadata = autosuggest_session_candidate_ids_into(
+            &self.lm,
+            &self.personal,
+            self.context,
+            self.personal_context,
+            self.repetition_history.recent_token_ids(),
+            &mut self.personal_scratch,
+            limit,
+            &mut self.model_id_scratch,
+            &mut self.candidate_id_scratch,
+        )?;
+        self.personal.suggest_text_for_personal_context_into(
+            self.personal_context,
+            limit.max(1),
+            &mut self.personal_text_scratch,
+        );
+        drop_ids_suppressed_after(
+            &self.lm,
+            &self.previous_unknown_word,
+            &mut self.candidate_id_scratch,
+        );
+        drop_text_suppressed_after(
+            &self.lm,
+            &self.personal,
+            self.context,
+            &self.previous_unknown_word,
+            &mut self.personal_text_scratch,
+        );
+        Ok(metadata)
+    }
+
+    /// The candidate texts the last `suggest_for_*` call would show.
+    #[cfg(test)]
+    fn shown_texts(&self, limit: usize) -> Vec<String> {
+        autosuggest_candidate_infos_with_text(
+            &self.lm,
+            &self.personal,
+            &self.personal_text_scratch,
+            &self.candidate_id_scratch,
+            limit.max(1),
+        )
+        .unwrap()
+        .into_iter()
+        .map(|info| info.text)
+        .collect()
     }
 }
 
@@ -1409,4 +1482,67 @@ fn parse_lexicon_tsv(lexicon_tsv: &str) -> Result<Vec<LexiconEntry>, String> {
     }
 
     Ok(entries)
+}
+
+#[cfg(test)]
+mod autosuggest_session_tests {
+    use super::ObadhAutosuggestWasm;
+    use crate::autosuggest::artifact::test_support::build_fixture;
+
+    fn session(tokens: &[&str]) -> ObadhAutosuggestWasm {
+        match ObadhAutosuggestWasm::from_ngram_artifact(&build_fixture(
+            tokens,
+            &[(3, 100, 100)],
+            &[],
+        )) {
+            Ok(session) => session,
+            Err(_) => panic!("fixture artifact should load"),
+        }
+    }
+
+    fn teach(session: &mut ObadhAutosuggestWasm, context: &str, next: &str) {
+        for _ in 0..3 {
+            session.clear_session();
+            assert!(session.commit_token(context).is_ok());
+            assert!(session.commit_token(next).is_ok());
+        }
+        session.clear_session();
+        assert!(session.commit_token(context).is_ok());
+    }
+
+    #[test]
+    fn learned_text_respects_context_only_pairs() {
+        let (context, next) = ("তোর", "মা\u{09AF}\u{09BC}েরে");
+        assert!(crate::safety::is_suppressed_after(context, next));
+        let mut session = session(&["<pad>", "<bos>", "<unk>", "আমি", context]);
+        teach(&mut session, context, next);
+
+        session.suggest_for_session(5).unwrap();
+        let shown = session.shown_texts(5);
+        assert!(!shown.iter().any(|text| text == next), "session: {shown:?}");
+
+        session
+            .suggest_for_tokens(&[context.to_string()], 5)
+            .unwrap();
+        let shown = session.shown_texts(5);
+        assert!(!shown.iter().any(|text| text == next), "tokens: {shown:?}");
+    }
+
+    #[test]
+    fn pairs_apply_after_a_context_word_outside_the_vocab() {
+        let (context, next) = ("কুত্তার", "বাচ্চা");
+        assert!(crate::safety::is_suppressed_after(context, next));
+        let mut session = session(&["<pad>", "<bos>", "<unk>", "আমি", next, "ভাত"]);
+        teach(&mut session, context, next);
+
+        session.suggest_for_session(5).unwrap();
+        let shown = session.shown_texts(5);
+        assert!(!shown.iter().any(|text| text == next), "session: {shown:?}");
+
+        session
+            .suggest_for_tokens(&[context.to_string()], 5)
+            .unwrap();
+        let shown = session.shown_texts(5);
+        assert!(!shown.iter().any(|text| text == next), "tokens: {shown:?}");
+    }
 }

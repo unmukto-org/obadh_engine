@@ -310,13 +310,12 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             )?;
         self.repetition_history
             .observe_resolved_token(token_id, had_text, boundary_after);
-        self.previous_unknown_word.clear();
-        if token_id.is_none() && !boundary_after {
-            let canonical = crate::safety::canonical_word(raw_token);
-            if let Some(text) = analyze_context_token(&canonical).text {
-                self.previous_unknown_word.push_str(text);
-            }
-        }
+        note_committed_word(
+            &mut self.previous_unknown_word,
+            raw_token,
+            token_id,
+            boundary_after,
+        );
         self.clear_cached_suggestions();
         Ok(learned)
     }
@@ -400,22 +399,13 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
         );
         // Listed words are dropped while collecting; context-only pairs need the
         // previous word's text, which the personal overlay does not keep.
-        let previous = if self.previous_unknown_word.is_empty() {
-            self.context
-                .recent_token_ids()
-                .last()
-                .and_then(|id| self.lm.token_text(*id).ok())
-        } else {
-            Some(self.previous_unknown_word.as_str())
-        };
-        if let Some(previous) = previous {
-            let personal = &self.personal;
-            self.personal_text_scratch.retain(|suggestion| {
-                personal
-                    .text_suggestion_text(*suggestion)
-                    .is_some_and(|text| !crate::safety::is_suppressed_after(previous, text))
-            });
-        }
+        drop_text_suppressed_after(
+            self.lm,
+            &self.personal,
+            self.context,
+            &self.previous_unknown_word,
+            &mut self.personal_text_scratch,
+        );
         AutosuggestMetadata {
             context_token_count: self.context.token_count(),
             matched_context_token_count: self.context.matched_token_count(),
@@ -2580,9 +2570,51 @@ fn personal_snapshot_header_len(version: u32) -> Result<usize, PersonalAutosugge
     }
 }
 
+/// Remember `raw_token` as the previous word when the vocab does not hold it
+/// (`token_id` is `None`) and no sentence boundary follows; forget it otherwise.
+pub(crate) fn note_committed_word(
+    previous_unknown_word: &mut String,
+    raw_token: &str,
+    token_id: Option<u32>,
+    boundary_after: bool,
+) {
+    previous_unknown_word.clear();
+    if token_id.is_none() && !boundary_after {
+        let canonical = crate::safety::canonical_word(raw_token);
+        if let Some(text) = analyze_context_token(&canonical).text {
+            previous_unknown_word.push_str(text);
+        }
+    }
+}
+
+/// Drop learned-text suggestions that a context-only safety pair forbids after
+/// the previous word: `previous_unknown_word` when set, else the last word of
+/// the model context. Listed words themselves are dropped while collecting.
+pub(crate) fn drop_text_suppressed_after<D: AsRef<[u8]>>(
+    lm: &AutosuggestLm<D>,
+    personal: &PersonalAutosuggest,
+    context: AutosuggestContext,
+    previous_unknown_word: &str,
+    suggestions: &mut Vec<PersonalAutosuggestTextSuggestion>,
+) {
+    let recent = context.recent_token_ids();
+    let previous = if previous_unknown_word.is_empty() {
+        recent.last().and_then(|id| lm.token_text(*id).ok())
+    } else {
+        Some(previous_unknown_word)
+    };
+    if let Some(previous) = previous {
+        suggestions.retain(|suggestion| {
+            personal
+                .text_suggestion_text(*suggestion)
+                .is_some_and(|text| !crate::safety::is_suppressed_after(previous, text))
+        });
+    }
+}
+
 /// Drop ID candidates that a context-only safety pair forbids after
 /// `previous`, a word the vocab does not hold. No-op when `previous` is empty.
-fn drop_ids_suppressed_after<D: AsRef<[u8]>>(
+pub(crate) fn drop_ids_suppressed_after<D: AsRef<[u8]>>(
     lm: &AutosuggestLm<D>,
     previous: &str,
     candidates: &mut Vec<AutosuggestCandidateId>,
