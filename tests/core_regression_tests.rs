@@ -123,10 +123,10 @@ impl XorShift {
 /// soup in property_tests.rs cannot (uppercase aliases, `Z`, `M`, `q`, `x`).
 const SIGNALS: &[&str] = &[
     "k", "kh", "g", "gh", "Ng", "c", "ch", "C", "j", "J", "jh", "NG", "T", "Th", "D", "Dh", "N",
-    "t", "th", "d", "dh", "n", "p", "ph", "f", "b", "bh", "v", "m", "z", "r", "l", "sh", "S",
-    "Sh", "s", "h", "R", "Rh", "y", "Y", "w", "x", "q", "Z", "M", "B", "G", "K", "L", "H", "P",
-    "a", "A", "i", "I", "u", "U", "e", "E", "o", "O", "OI", "OU", "aY", "AY", "rri", "rr", "ng",
-    ",,", "t``", "^", ":", "qq", "1", ".", " ",
+    "t", "th", "d", "dh", "n", "p", "ph", "f", "b", "bh", "v", "m", "z", "r", "l", "sh", "S", "Sh",
+    "s", "h", "R", "Rh", "y", "Y", "w", "x", "q", "Z", "M", "B", "G", "K", "L", "H", "P", "a", "A",
+    "i", "I", "u", "U", "e", "E", "o", "O", "OI", "OU", "aY", "AY", "rri", "rr", "ng", ",,", "t``",
+    "^", ":", "qq", "1", ".", " ",
 ];
 
 /// The signals that drive the tokenizer's normalization passes. Half the soup
@@ -147,9 +147,7 @@ fn signal_soup_never_leaks_roman_or_emits_a_malformed_sign() {
     for round in 0..300_000 {
         let pool = if round % 2 == 0 { SIGNALS } else { HOT_SIGNALS };
         let length = 1 + rng.next() % 8;
-        let input: String = (0..length)
-            .map(|_| pool[rng.next() % pool.len()])
-            .collect();
+        let input: String = (0..length).map(|_| pool[rng.next() % pool.len()]).collect();
         let output = engine.transliterate(&input);
 
         if output.chars().any(|c| c.is_ascii_alphabetic()) {
@@ -160,7 +158,10 @@ fn signal_soup_never_leaks_roman_or_emits_a_malformed_sign() {
         }
         let chars: Vec<char> = output.chars().collect();
         for pair in chars.windows(2) {
-            let is_kar = matches!(pair[1], '\u{09BE}'..='\u{09C4}' | '\u{09C7}' | '\u{09C8}' | '\u{09CB}' | '\u{09CC}');
+            let is_kar = matches!(
+                pair[1],
+                '\u{09BE}'..='\u{09C4}' | '\u{09C7}' | '\u{09C8}' | '\u{09CB}' | '\u{09CC}'
+            );
             let is_consonant = matches!(pair[0], '\u{0995}'..='\u{09B9}' | '\u{09BC}');
             if pair == ['\u{09CD}', '\u{09CD}'] {
                 violations.push(format!("{input:?} -> {output:?}: doubled hasant"));
@@ -175,6 +176,11 @@ fn signal_soup_never_leaks_roman_or_emits_a_malformed_sign() {
         violations.is_empty(),
         "{} violations, first 10:\n{}",
         violations.len(),
-        violations.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
+        violations
+            .iter()
+            .take(10)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
     );
 }
