@@ -50,7 +50,10 @@ SemVer with the `0.x` caveat: a `0.x` minor may carry breaking changes; a patch
    `cargo test --features cli`, `cargo test --features cabi`, the wasm32 check,
    `cargo bench --bench hot_path --no-run`, `cargo publish --dry-run`.
 3. Bump the version together in `Cargo.toml`, `Cargo.lock` (run `cargo build` to
-   refresh it), and `www/package.json`.
+   refresh it), `www/package.json`, the install snippets in `README.md` (a test
+   in `tests/rule_source_tests.rs` checks them), and
+   `tools/eval/romanization/harness/Cargo.lock` (run `cargo build
+   --manifest-path tools/eval/romanization/harness/Cargo.toml`).
 4. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z]` and add a fresh
    empty `## [Unreleased]` above it.
 5. Regenerate the browser bundle with `./build.sh dist` (updates `docs/`), so the

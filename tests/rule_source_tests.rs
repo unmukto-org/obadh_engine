@@ -227,6 +227,23 @@ fn deliberate_input_contract_documents_non_conjunct_ra_ya_zwnj_source_note() {
 }
 
 #[test]
+fn readme_install_snippets_name_the_crate_version() {
+    let version = env!("CARGO_PKG_VERSION");
+    let mut snippets = 0;
+    for line in README_DOC.lines() {
+        let Some(rest) = line.trim().strip_prefix("obadh_engine = ") else {
+            continue;
+        };
+        snippets += 1;
+        assert!(
+            rest.contains(&format!("\"{version}\"")),
+            "README install snippet names another version than {version}: {line}"
+        );
+    }
+    assert!(snippets >= 4, "README install snippets were not found");
+}
+
+#[test]
 fn cargo_package_excludes_non_runtime_audit_and_playground_assets() {
     for excluded_path in [
         "/data/autocorrect/**",
