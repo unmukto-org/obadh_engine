@@ -332,7 +332,7 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         // straight out of the lexicon fst (via the skeleton automaton — no separate index)
         // and rank them by corpus frequency.
         let baseline_is_weak =
-            exact_frequency.map_or(true, |freq| freq < SKELETON_BASELINE_FREQUENCY_FLOOR);
+            exact_frequency.is_none_or(|freq| freq < SKELETON_BASELINE_FREQUENCY_FLOOR);
         if baseline_is_weak {
             for candidate in self.skeleton_matches(baseline, SKELETON_MATCH_LIMIT) {
                 if candidate.word == baseline {
@@ -355,7 +355,7 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         // candidates the prior + phoneme distance still let only a far-more-frequent
         // same-sound sibling win.
         let baseline_is_weak =
-            exact_frequency.map_or(true, |freq| freq < CONFUSION_BASELINE_FREQUENCY_FLOOR);
+            exact_frequency.is_none_or(|freq| freq < CONFUSION_BASELINE_FREQUENCY_FLOOR);
         if baseline_is_weak {
             let chars: Vec<(usize, char)> = baseline.char_indices().collect();
             for (position, &(byte_index, ch)) in chars.iter().enumerate() {

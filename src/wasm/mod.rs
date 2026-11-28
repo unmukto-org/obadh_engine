@@ -1194,6 +1194,7 @@ fn fst_autocorrect_candidate_info(candidate: FstCandidate) -> AutocorrectCandida
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn autosuggest_session_candidate_ids_into(
     lm: &AutosuggestLm<Vec<u8>>,
     personal: &PersonalAutosuggest,

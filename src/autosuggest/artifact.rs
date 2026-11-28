@@ -313,12 +313,12 @@ pub(crate) fn read_i32(bytes: &[u8], offset: usize) -> Result<i32, AutosuggestAr
     Ok(i32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
-pub(crate) fn token_slice<'a>(
-    bytes: &'a [u8],
+pub(crate) fn token_slice(
+    bytes: &[u8],
     layout: Layout,
     offset: u32,
     len: u32,
-) -> Result<&'a str, AutosuggestArtifactError> {
+) -> Result<&str, AutosuggestArtifactError> {
     let start = (layout.sections.token_bytes)
         .checked_add(offset as usize)
         .ok_or(AutosuggestArtifactError::InvalidSectionLayout)?;

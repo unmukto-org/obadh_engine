@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{ArgAction, Parser, Subcommand, ValueEnum};
 use obadh_engine::{
@@ -929,7 +929,8 @@ fn prepare_lexicon(
 
     let extract = extract_lexicon(inputs, words_output, min_frequency, max_entries)?;
     let audit = audit_lexicon_tsv(words_output, false)?;
-    let lexicon = build_lexicon_artifact(&[words_output.clone()], lexicon_output, false)?;
+    let lexicon =
+        build_lexicon_artifact(std::slice::from_ref(words_output), lexicon_output, false)?;
 
     Ok(PrepareLexiconReport {
         extract,
@@ -1001,7 +1002,7 @@ fn export_lexicon_tsv(
     })
 }
 
-fn ensure_parent_dir(path: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+fn ensure_parent_dir(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -1143,7 +1144,7 @@ fn merge_lexicon_tsvs(
 
 fn handle_merge_drop(
     report: &mut MergeReport,
-    input: &PathBuf,
+    input: &Path,
     line_index: usize,
     reason: &str,
     drop_invalid: bool,
@@ -1375,7 +1376,7 @@ fn suggest(
 
 fn evaluate(
     input: &PathBuf,
-    lexicon: &PathBuf,
+    lexicon: &Path,
     input_kind: EvalInputKind,
     lexicon_model: Lexicon,
     config: AutocorrectConfig,
@@ -1464,7 +1465,7 @@ fn evaluate(
 fn export_candidates(
     input: &PathBuf,
     output: &PathBuf,
-    lexicon: &PathBuf,
+    lexicon: &Path,
     input_kind: EvalInputKind,
     lexicon_model: Lexicon,
     config: AutocorrectConfig,
@@ -1677,7 +1678,7 @@ fn audit_pairs(
 }
 
 fn parse_pair<'a>(
-    input: &PathBuf,
+    input: &Path,
     line_index: usize,
     line: &'a str,
 ) -> Result<(&'a str, &'a str), Box<dyn std::error::Error>> {

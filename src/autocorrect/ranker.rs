@@ -618,8 +618,8 @@ mod tests {
         assert_eq!(decision.replacement, None);
         assert_eq!(decision.candidates[0].source, CorrectionSource::NoChange);
         assert_eq!(decision.candidates.len(), 1);
-        assert_eq!(decision.candidates[0].features.input_known, true);
-        assert_eq!(decision.candidates[0].features.candidate_known, true);
+        assert!(decision.candidates[0].features.input_known);
+        assert!(decision.candidates[0].features.candidate_known);
     }
 
     #[test]

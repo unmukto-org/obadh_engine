@@ -344,7 +344,7 @@ fn ra_leads_syllable(
         // Reph already sits over a consonant; র joins that consonant as an r-phola
         // when they form a conjunct (rrk·rY → র্ক্র্য).
         PhoneticUnitType::RephOverConsonant => reph_base_part(prev)
-            .map_or(true, |base| {
+            .is_none_or(|base| {
                 conjuncts.create_conjunct_from_parts(&[base, "r"]).is_none()
             }),
         // A preceding consonant run: segment it greedily (the same longest-match
@@ -383,8 +383,8 @@ fn last_conjunct_segment_start(
     while seg_start < end {
         let mut best_end = seg_start + 1;
         let mut parts: Vec<&str> = vec![units[seg_start].text.as_str()];
-        for next in (seg_start + 1)..end {
-            parts.push(units[next].text.as_str());
+        for (next, unit) in units.iter().enumerate().take(end).skip(seg_start + 1) {
+            parts.push(unit.text.as_str());
             if conjuncts.create_conjunct_from_parts(&parts).is_some() {
                 best_end = next + 1;
             }

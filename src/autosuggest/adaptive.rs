@@ -1426,6 +1426,7 @@ impl PersonalAutosuggest {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn suggest_with_lm_for_personal_context_into<'a, D: AsRef<[u8]>>(
         &self,
         lm: &'a AutosuggestLm<D>,
@@ -1528,6 +1529,7 @@ impl PersonalAutosuggest {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn suggest_ids_with_lm_for_personal_context_into<D: AsRef<[u8]>>(
         &self,
         lm: &AutosuggestLm<D>,
@@ -2402,10 +2404,10 @@ fn text_suggestion_precedes(
                 < personal_text_for_suggestion(right, entries))
 }
 
-fn personal_text_for_suggestion<'a>(
+fn personal_text_for_suggestion(
     suggestion: PersonalAutosuggestTextSuggestion,
-    entries: &'a [PersonalTextEntry],
-) -> &'a str {
+    entries: &[PersonalTextEntry],
+) -> &str {
     entries
         .get(suggestion.entry_index)
         .map_or("", |entry| entry.text.as_str())

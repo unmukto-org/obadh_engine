@@ -131,6 +131,7 @@ pub fn inspect_fst_lexicon(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn suggest_fst(
     input: &str,
     lexicon_model: &FstLexicon<FstMapData>,

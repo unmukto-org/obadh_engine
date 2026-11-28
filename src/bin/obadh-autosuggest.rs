@@ -1117,6 +1117,7 @@ fn print_rerank_input<D: AsRef<[u8]>>(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn print_rerank_apply<D: AsRef<[u8]>>(
     lm: &AutosuggestLm<D>,
     context: &str,

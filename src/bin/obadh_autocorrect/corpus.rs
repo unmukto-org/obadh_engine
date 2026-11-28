@@ -661,7 +661,7 @@ where
     I: Iterator<Item = char>,
 {
     let mut entity = String::new();
-    while let Some(ch) = chars.next() {
+    for ch in chars.by_ref() {
         if ch == ';' {
             return decode_html_entity_name(&entity);
         }

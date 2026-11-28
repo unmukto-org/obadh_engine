@@ -386,7 +386,7 @@ impl Lexicon {
                 let entry = &self.entries[entry_index];
                 let analysis = &self.entry_analysis[entry_index];
                 let entry_key = self.entry_skeleton(entry_index);
-                (skeleton_edit_distance(&key, &entry_key, max_skeleton_cost)? <= max_skeleton_cost)
+                (skeleton_edit_distance(&key, entry_key, max_skeleton_cost)? <= max_skeleton_cost)
                     .then(|| LexiconMatch {
                         entry,
                         edit_cost: weighted_edit_distance(input, &entry.word),
@@ -451,6 +451,7 @@ impl Lexicon {
         Some(node_index)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn find_within_edit_cost_at<'a>(
         &'a self,
         node_index: usize,
@@ -681,7 +682,7 @@ fn build_skeleton_index(
         .filter_map(|(entry_index, _)| {
             let key = entry_skeleton(entry_analysis, skeletons, entry_index);
             (!key.is_empty()).then_some(SkeletonIndexEntry {
-                key_hash: stable_hash(&key),
+                key_hash: stable_hash(key),
                 entry_index,
             })
         })
@@ -713,7 +714,7 @@ fn build_skeleton_delete_index(
 
     for entry_index in 0..entries.len() {
         let key = entry_skeleton(entry_analysis, skeletons, entry_index);
-        for deletion in skeleton_deletions(&key) {
+        for deletion in skeleton_deletions(key) {
             index.push(SkeletonIndexEntry {
                 key_hash: stable_hash(&deletion),
                 entry_index,

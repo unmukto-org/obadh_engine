@@ -27,6 +27,7 @@ struct PhoneticPattern {
 ///   - `qq` → `^` chandrabindu (a downstream input convention, e.g. iOS) — matched
 ///     ahead of `q` by longest-prefix so `baqq` → বাঁ while `iraq` → ইরাক;
 ///   - `x`/`X` → the ক্স conjunct (box → বক্স, ফিক্স).
+///
 /// `w` is intentionally absent here: it is context-dependent (ব-ফলা inside a
 /// cluster vs. the ওয় glide standalone) and handled in the tokenizer instead.
 const FOREIGN_LETTER_ALIASES: &[PhoneticPattern] = &[
@@ -271,7 +272,7 @@ fn case_fallback_rules_for(exact_patterns: &[PhoneticPattern]) -> Vec<CaseFallba
         if pattern.input != pattern.canonical {
             continue;
         }
-        let Some(input) = opposite_case_input_for(pattern.input.as_ref()) else {
+        let Some(input) = opposite_case_input_for(pattern.input) else {
             continue;
         };
         if is_reserved_case_fallback_input(input)
