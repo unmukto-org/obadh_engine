@@ -1048,8 +1048,108 @@ impl PersonalAutosuggest {
     ) -> Result<Self, PersonalAutosuggestSnapshotError> {
         let mut personal = Self::from_compact_bytes(config, bytes)?;
         personal.validate_for_lm(lm)?;
+        personal.adopt_vocab_words(lm)?;
         personal.stamp_model_fingerprint(lm.vocab_fingerprint());
         Ok(personal)
+    }
+
+    /// Re-key what was learned about words that were outside the vocab when
+    /// the snapshot was written and are in `lm`'s vocab now.
+    ///
+    /// Such a word is stored as text, and other entries name it in their
+    /// context by a hash of that text. Once the word has an id it is committed
+    /// by id, so those entries could never match again and the text entry
+    /// would hold its slot for nothing. Each one becomes an ordinary id entry
+    /// and the hashed contexts are rewritten to the id. Does nothing when no
+    /// stored word is in the vocab, which is every import against the model
+    /// that wrote the snapshot.
+    fn adopt_vocab_words<D: AsRef<[u8]>>(
+        &mut self,
+        lm: &AutosuggestLm<D>,
+    ) -> Result<(), AutosuggestArtifactError> {
+        let mut adopted: Vec<(u32, u32)> = Vec::new();
+        for entry in &self.text_entries {
+            let Some(hash) = personal_text_context_id(&entry.text) else {
+                continue;
+            };
+            if adopted.iter().any(|(known, _)| *known == hash) {
+                continue;
+            }
+            if let Some(id) = lm.token_id(&entry.text)? {
+                adopted.push((hash, id));
+            }
+        }
+        if adopted.is_empty() {
+            return Ok(());
+        }
+        let adopt_context = |context: &mut PersonalContext| {
+            let len = context.len as usize;
+            for id in &mut context.ids[..len] {
+                if let Some((_, word_id)) = adopted.iter().find(|(hash, _)| hash == id) {
+                    *id = *word_id;
+                }
+            }
+        };
+
+        for entry in &mut self.entries {
+            adopt_context(&mut entry.context);
+        }
+        let mut kept_text = Vec::with_capacity(self.text_entries.len());
+        for mut entry in std::mem::take(&mut self.text_entries) {
+            adopt_context(&mut entry.context);
+            let target = personal_text_context_id(&entry.text)
+                .and_then(|hash| adopted.iter().find(|(known, _)| *known == hash));
+            match target {
+                Some((_, target_id)) => self.entries.push(PersonalEntry {
+                    context: entry.context,
+                    target_id: *target_id,
+                    count: entry.count,
+                    last_seen: entry.last_seen,
+                }),
+                None => kept_text.push(entry),
+            }
+        }
+
+        // Rewriting can make two keys equal; keep one entry with both counts.
+        self.entries
+            .sort_by_key(|entry| (entry.context, entry.target_id));
+        self.entries.dedup_by(|later, earlier| {
+            let same = (later.context, later.target_id) == (earlier.context, earlier.target_id);
+            if same {
+                earlier.count = earlier.count.saturating_add(later.count);
+                earlier.last_seen = earlier.last_seen.max(later.last_seen);
+            }
+            same
+        });
+        kept_text.sort_by(|left, right| {
+            left.context
+                .cmp(&right.context)
+                .then_with(|| left.text.cmp(&right.text))
+        });
+        kept_text.dedup_by(|later, earlier| {
+            let same = later.context == earlier.context && later.text == earlier.text;
+            if same {
+                earlier.count = earlier.count.saturating_add(later.count);
+                earlier.last_seen = earlier.last_seen.max(later.last_seen);
+            }
+            same
+        });
+        self.text_entries = kept_text;
+
+        // Adopted entries may push the id table past its cap; drop the weakest.
+        if self.entries.len() > self.config.max_entries {
+            self.entries
+                .sort_by_key(|entry| std::cmp::Reverse(entry_strength_key(entry)));
+            self.entries.truncate(self.config.max_entries);
+            self.entries
+                .sort_by_key(|entry| (entry.context, entry.target_id));
+        }
+
+        self.rebuild_unigram_cache();
+        self.rebuild_text_unigram_cache();
+        self.weakest_index = None;
+        self.weakest_text_index = None;
+        Ok(())
     }
 
     pub fn from_compact_bytes_for_model(

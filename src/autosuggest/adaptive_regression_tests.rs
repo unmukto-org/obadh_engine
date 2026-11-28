@@ -570,3 +570,55 @@ fn real_artifact_never_offers_listed_words() {
     }
     assert!(offered.is_empty(), "{offered:?}");
 }
+
+const LEGACY: [&str; 6] = ["<pad>", "<bos>", "<unk>", "আমি", "ভাত", "খাই"];
+
+#[test]
+fn legacy_prefix_import_keeps_habits_keyed_on_words_that_joined_the_vocab() {
+    let legacy = AutosuggestLm::from_bytes(build_fixture(&LEGACY, &[(4, 100, 100)], &[])).unwrap();
+    let mut tokens = LEGACY.to_vec();
+    tokens.push("ব্রো");
+    let extended = AutosuggestLm::from_bytes(build_cost_fixture_with_legacy_prefixes(
+        &tokens,
+        &[(4, 100, 2000)],
+        &[],
+        &[(LEGACY.len() as u32, legacy.vocab_fingerprint())],
+    ))
+    .unwrap();
+
+    let mut old = session_for(&legacy, 64, 1);
+    for _ in 0..3 {
+        old.clear_context();
+        old.commit_token("ব্রো").unwrap();
+        old.commit_token("খাই").unwrap();
+    }
+    // A stronger habit elsewhere, so only the ব্রো context can put খাই first.
+    for _ in 0..6 {
+        old.clear_context();
+        old.commit_token("আমি").unwrap();
+        old.commit_token("ভাত").unwrap();
+    }
+    old.clear_context();
+    old.commit_token("ব্রো").unwrap();
+    old.suggest().unwrap();
+    assert_eq!(old.candidates()[0].text, "খাই");
+    let mut snapshot = Vec::new();
+    old.write_personal_snapshot_into(&mut snapshot);
+
+    let mut new = session_for(&extended, 64, 1);
+    new.import_personal_snapshot(&snapshot).unwrap();
+    new.clear_context();
+    new.commit_token("ব্রো").unwrap();
+    new.suggest().unwrap();
+    let texts = new
+        .candidates()
+        .iter()
+        .filter(|candidate| candidate.source == AutosuggestSource::Personal)
+        .map(|candidate| candidate.text)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        texts.first(),
+        Some(&"খাই"),
+        "habit lost after migration: {texts:?}"
+    );
+}
