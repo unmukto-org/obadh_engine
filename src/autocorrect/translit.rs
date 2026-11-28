@@ -741,6 +741,55 @@ mod tests {
     }
 
     #[test]
+    fn mutated_artifacts_load_or_fail_but_never_panic() {
+        let base = artifact(&[
+            ("a", "আ", -1.0),
+            ("a", "া", -1.5),
+            ("", "্", -4.0),
+            ("m", "ম", -1.0),
+            ("i", "ি", -1.0),
+            ("r", "র", -1.0),
+            ("ar", "ার", -2.0),
+        ]);
+        let words = lexicon(&[("আমি", 900), ("আমার", 500), ("আম", 40), ("মা", 70)]);
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move |bound: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % bound as u64) as usize
+        };
+        for _ in 0..4000 {
+            let mut bytes = base.clone();
+            match next(4) {
+                0 => bytes.truncate(next(bytes.len())),
+                1 => {
+                    let at = next(HEADER);
+                    bytes[at] = next(256) as u8;
+                }
+                2 => {
+                    for _ in 0..1 + next(6) {
+                        let at = next(bytes.len());
+                        bytes[at] ^= 1 << next(8);
+                    }
+                }
+                _ => {
+                    let at = HEADER + next(bytes.len() - HEADER);
+                    bytes[at] = [0x00, 0x7f, 0x80, 0xff][next(4)];
+                }
+            }
+            let Ok(model) = TranslitModel::from_data(bytes) else {
+                continue;
+            };
+            for roman in ["ami", "amar", "ma", "a", "rrr"] {
+                for candidate in model.candidates(&words, roman, "আমি", 8) {
+                    assert!(candidate.confidence.is_some_and(|c| c <= 1000));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rejects_foreign_bytes() {
         assert_eq!(
             TranslitModel::from_data(vec![0u8; 8]).err(),

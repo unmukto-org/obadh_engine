@@ -2,7 +2,9 @@
 //! overlay.
 
 use super::*;
-use crate::autosuggest::artifact::test_support::build_fixture;
+use crate::autosuggest::artifact::test_support::{
+    build_cost_fixture_with_legacy_prefixes, build_count_fixture, build_fixture, CostRow, Row,
+};
 
 fn session_for(
     lm: &AutosuggestLm<Vec<u8>>,
@@ -241,4 +243,330 @@ fn full_text_overlay_still_learns_new_words() {
         learned.contains(&"ঝিলমিল"),
         "a word typed 50 times was never learned: {learned:?}"
     );
+}
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+}
+
+fn mutate(rng: &mut Rng, bytes: &mut Vec<u8>, header_bias: usize) {
+    let edits = 1 + rng.below(3);
+    for _ in 0..edits {
+        if bytes.is_empty() {
+            return;
+        }
+        let at = if rng.below(2) == 0 {
+            rng.below(bytes.len().min(header_bias))
+        } else {
+            rng.below(bytes.len())
+        };
+        match rng.below(6) {
+            0 => bytes[at] ^= 1 << rng.below(8),
+            1 => bytes[at] = rng.next() as u8,
+            2 => {
+                let at = at & !3;
+                let value: u32 = [
+                    0,
+                    1,
+                    2,
+                    3,
+                    0xffff,
+                    0x10000,
+                    0x7fff_ffff,
+                    0x8000_0000,
+                    u32::MAX,
+                ][rng.below(9)];
+                if at + 4 <= bytes.len() {
+                    bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+                }
+            }
+            3 => bytes.truncate(at),
+            4 => {
+                let extra = rng.below(40);
+                for _ in 0..extra {
+                    bytes.push(rng.next() as u8);
+                }
+            }
+            _ => {
+                let at = at & !3;
+                if at + 4 <= bytes.len() {
+                    let mut value = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+                    value = value.wrapping_add((rng.below(9) as u32).wrapping_sub(4));
+                    bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+                }
+            }
+        }
+    }
+}
+
+fn artifacts() -> Vec<Vec<u8>> {
+    let tokens = [
+        "<pad>",
+        "<bos>",
+        "<unk>",
+        "আমি",
+        "আজ",
+        "ভাত",
+        "খাই",
+        "যাই",
+        "বাল",
+    ];
+    let rows = [
+        Row {
+            context: vec![3],
+            candidates: vec![(7, 20, 20), (5, 10, 10)],
+        },
+        Row {
+            context: vec![3, 4],
+            candidates: vec![(7, 8, 8), (5, 6, 6)],
+        },
+        Row {
+            context: vec![3, 4, 5],
+            candidates: vec![(6, 8, 8), (8, 6, 6)],
+        },
+    ];
+    let unigrams = [(5, 100, 100), (6, 90, 90), (7, 80, 80), (8, 70, 70)];
+    let legacy = AutosuggestLm::from_bytes(build_fixture(&tokens[..6], &[(5, 1, 1)], &[]))
+        .unwrap()
+        .vocab_fingerprint();
+    vec![
+        build_fixture(&tokens, &unigrams, &rows[..2]),
+        build_fixture(&tokens, &unigrams, &rows),
+        build_count_fixture(&tokens, &unigrams, &rows),
+        build_cost_fixture_with_legacy_prefixes(
+            &tokens,
+            &[(5, 100, 2000), (6, 90, 2100), (8, 80, 2200)],
+            &[
+                CostRow {
+                    context: vec![3],
+                    backoff_cost: 500,
+                    candidates: vec![(7, 20, 700), (5, 15, 900)],
+                },
+                CostRow {
+                    context: vec![1, 3],
+                    backoff_cost: 300,
+                    candidates: vec![(4, 20, 100)],
+                },
+                CostRow {
+                    context: vec![3, 4, 5],
+                    backoff_cost: 300,
+                    candidates: vec![(6, 20, 100), (8, 1, 200)],
+                },
+            ],
+            &[(6, legacy)],
+        ),
+    ]
+}
+
+fn exercise_lm(bytes: Vec<u8>, snapshot: Option<&[u8]>) {
+    let Ok(lm) = AutosuggestLm::from_bytes(bytes) else {
+        return;
+    };
+    let _ = lm.model_info();
+    let _ = lm.legacy_vocab_prefixes();
+    for id in 0..(lm.vocab_size().min(64) as u32) {
+        let _ = lm.token_text(id);
+    }
+    for text in ["", "আমি", "আমি আজ", "আমি আজ ভাত", "অজানা আমি।", "আজ ভাত খাই যাই"]
+    {
+        for limit in [1, 3, 64] {
+            let _ = lm.suggest_for_text(
+                text,
+                AutosuggestOptions {
+                    max_candidates: limit,
+                },
+            );
+        }
+    }
+    let mut session = session_for(&lm, 16, 1);
+    if let Some(snapshot) = snapshot {
+        let _ = session.import_personal_snapshot(snapshot);
+    }
+    for token in ["আমি", "আজ", "নতুন", "ভাত।", "খাই", "আমি", "আজ", "নতুন"]
+    {
+        let _ = session.commit_token(token);
+        let _ = session.suggest();
+        let _ = session.suggest_ids();
+        session.suggest_personal_text();
+    }
+    let mut out = Vec::new();
+    session.write_personal_snapshot_into(&mut out);
+}
+
+#[test]
+fn fuzz_mutated_artifacts_never_panic() {
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut failures = Vec::new();
+    for (index, base) in artifacts().into_iter().enumerate() {
+        for round in 0..1000 {
+            let mut bytes = base.clone();
+            mutate(&mut rng, &mut bytes, 64);
+            let probe = bytes.clone();
+            if std::panic::catch_unwind(move || exercise_lm(bytes, None)).is_err() {
+                failures.push((index, round, probe));
+                if failures.len() > 3 {
+                    break;
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} panics, first: artifact {} round {} bytes {:?}",
+        failures.len(),
+        failures[0].0,
+        failures[0].1,
+        failures[0].2
+    );
+}
+
+fn snapshots() -> Vec<Vec<u8>> {
+    let lm = AutosuggestLm::from_bytes(artifacts().remove(1)).unwrap();
+    let mut session = session_for(&lm, 64, 1);
+    for token in [
+        "আমি",
+        "আজ",
+        "নতুন",
+        "ভাত।",
+        "খাই",
+        "আমি",
+        "আজ",
+        "নতুন",
+        "শব্দ",
+        "আমি",
+        "আজ",
+        "ভাত",
+    ] {
+        session.commit_token(token).unwrap();
+    }
+    let mut v3 = Vec::new();
+    session.write_personal_snapshot_into(&mut v3);
+    let mut v1 = Vec::new();
+    v1.extend_from_slice(PERSONAL_MAGIC);
+    for value in [1_u32, 5, 2, 0, 1, 3, 0, 4, 2, 3, 0, 0, 0, 5, 1, 5] {
+        v1.extend_from_slice(&value.to_le_bytes());
+    }
+    let mut v2 = Vec::new();
+    v2.extend_from_slice(PERSONAL_MAGIC);
+    for value in [2_u32, 5, 2, 0, 2, 3, 4, 0, 5, 2, 3, 0, 0, 0, 0, 5, 1, 5] {
+        v2.extend_from_slice(&value.to_le_bytes());
+    }
+    assert!(PersonalAutosuggest::from_compact_bytes(Default::default(), &v1).is_ok());
+    assert!(PersonalAutosuggest::from_compact_bytes(Default::default(), &v2).is_ok());
+    vec![v3, v1, v2]
+}
+
+#[test]
+fn fuzz_mutated_snapshots_never_panic() {
+    let mut rng = Rng(0x1234_5678_9abc_def1);
+    let artifact = artifacts().remove(1);
+    let mut failures = Vec::new();
+    for (index, base) in snapshots().into_iter().enumerate() {
+        for round in 0..1500 {
+            let mut bytes = base.clone();
+            mutate(&mut rng, &mut bytes, 44);
+            let probe = bytes.clone();
+            let artifact = artifact.clone();
+            if std::panic::catch_unwind(move || {
+                for max_entries in [0, 1, 3, 64] {
+                    if let Ok(mut personal) = PersonalAutosuggest::from_compact_bytes(
+                        PersonalAutosuggestConfig {
+                            max_entries,
+                            min_count: 1,
+                        },
+                        &bytes,
+                    ) {
+                        let mut context = AutosuggestContext::new();
+                        let mut out = Vec::new();
+                        for id in [3, 4, 5, 3, 4, 6, 7] {
+                            personal.observe_resolved_token_id(&mut context, Some(id), false);
+                            personal.suggest_token_ids_into(context, 4, &mut out);
+                        }
+                        let mut text = Vec::new();
+                        personal.observe_context_text_target(context, "নতুন");
+                        personal.suggest_text_into(context, 4, &mut text);
+                        personal.decay_counts();
+                        let wrapped = personal
+                            .entries
+                            .iter()
+                            .map(|entry| entry.last_seen)
+                            .chain(personal.text_entries.iter().map(|entry| entry.last_seen))
+                            .any(|last_seen| last_seen > personal.tick);
+                        if wrapped {
+                            continue;
+                        }
+                        let exported = personal.to_compact_bytes();
+                        let again = PersonalAutosuggest::from_compact_bytes(
+                            PersonalAutosuggestConfig {
+                                max_entries: usize::MAX,
+                                min_count: 1,
+                            },
+                            &exported,
+                        )
+                        .expect("own export must import");
+                        assert_eq!(again.to_compact_bytes(), exported, "round trip");
+                    }
+                }
+                exercise_lm(artifact, Some(&bytes));
+            })
+            .is_err()
+            {
+                failures.push((index, round, probe));
+                if failures.len() > 3 {
+                    break;
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} panics, first: snapshot {} round {} bytes {:?}",
+        failures.len(),
+        failures[0].0,
+        failures[0].1,
+        failures[0].2
+    );
+}
+
+#[test]
+fn real_artifact_never_offers_listed_words() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/autosuggest/models/ngram/autosuggest-ngram-c64.bin"
+    );
+    let Ok(bytes) = std::fs::read(path) else {
+        eprintln!("skipped: {path} missing");
+        return;
+    };
+    let lm = AutosuggestLm::from_bytes(bytes).unwrap();
+    let mut offered = Vec::new();
+    for id in 1..lm.vocab_size() as u32 {
+        let mut context = AutosuggestContext::new();
+        if id > 2 {
+            context.push_token_id(Some(id));
+        }
+        let result = lm
+            .suggest_for_context(context, AutosuggestOptions { max_candidates: 64 })
+            .unwrap();
+        let previous = if id > 2 {
+            lm.token_text(id).unwrap()
+        } else {
+            ""
+        };
+        for candidate in result.candidates {
+            if crate::safety::is_suppressed_after(previous, candidate.text) {
+                offered.push((previous.to_string(), candidate.text.to_string()));
+            }
+        }
+    }
+    assert!(offered.is_empty(), "{offered:?}");
 }
