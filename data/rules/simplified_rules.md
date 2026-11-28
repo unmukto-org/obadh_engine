@@ -41,7 +41,7 @@ Consonants are handled in different modes:
   - Signal: `kk` → `ক্ক`, `kt` → `ক্ত`
   - Created by adding hasant (্) between consonants
   - Aspirated aliases compose through canonical conjunct rules: `KHy` → `খ্য`, `acCHHa` → `আচ্ছা`
-  - জ্ঞ can be typed by component signal `jNG`, shorthand `jn`, or pronounced shorthand `gg`: `jnan`/`ggan` → `জ্ঞান`
+  - জ্ঞ can be typed by component signal `jNG` or the pronounced shorthand `gg`, as in Avro: `ggan` → `জ্ঞান`. `jn` is জ + ন, so `rajniti` → `রাজনিতি`
 
 ### 3. Special Reph Form
 
@@ -92,7 +92,7 @@ Bengali has its own numerals that are mapped directly from Latin numerals:
   - Signal: `kr,,y` → `ক্র্য`
   - Signal: `kk,,k` → `ক্ক্ক`
   - Signal: `cch,,w` → `চ্ছ্ব`
-  - Signal: `jn,,l` → `জ্ঞ্ল`
+  - Signal: `gg,,l` → `জ্ঞ্ল`
 - As a standalone marker, `,,` renders the hasant directly:
   - Signal: `,,` → `্`
 - A vowel typed after an explicit dead consonant is independent, not a dependent kar on that dead consonant:

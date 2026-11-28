@@ -160,7 +160,7 @@ Representative deliberate signals:
 | `aY` / `AY` | অ্যা / ্যা, e.g. `aYp` -> `অ্যাপ` |
 | `ng`, `M`, `Ng` | anusvar / explicit anusvar escape / velar nasal |
 | `ngg`, `nggh` | ঙ্গ / ঙ্ঘ shorthand |
-| `jNG`, `jn`, `gg` | জ্ঞ paths |
+| `jNG`, `gg` | জ্ঞ paths |
 | `NGj`, `nj`, `nJ` | ঞ্জ paths |
 | `rr` + cluster | reph over a valid cluster |
 | `rY` / `rZ` (also `rZy`) | reph-ya র‍্য marker after a leading র; RAB = `rYab`/`rZab`; a trailing `y` adds the য় glide (`rZy` → র‍্যয়) |

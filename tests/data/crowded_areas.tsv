@@ -94,8 +94,8 @@ n	panca	পাঞ্চা	পাঞ্চা	same
 n	ponchash	পনছাশ	পঞ্ছাশ	obadh-rule: n + k and n + ch stay apart so jibonke is জীবনকে-shaped and shunche is শুনছে; Ngk and NGch write the conjuncts
 n	nch	নছ	ঞ্ছ	obadh-rule: n + k and n + ch stay apart so jibonke is জীবনকে-shaped and shunche is শুনছে; Ngk and NGch write the conjuncts
 n	Nj	ণজ	ণজ	same
-n	jn	জ্ঞ	জন	obadh-rule: jn is the documented জ্ঞ shorthand; Avro has only gg and jNG
-n	jnan	জ্ঞান	জনান	obadh-rule: jn is the documented জ্ঞ shorthand; Avro has only gg and jNG
+n	jn	জন	জন	same
+n	jnan	জনান	জনান	same
 n	bigGan	বিজ্ঞান	বিজ্ঞান	same
 n	biggan	বিজ্ঞান	বিজ্ঞান	same
 n	gg	জ্ঞ	জ্ঞ	same
@@ -415,7 +415,7 @@ kx	ksha	ক্ষা	কশা	obadh-rule: ksh and kS are ক্ষ aliases
 kx	kkh	ক্ষ	ক্ষ	same
 kx	kkha	ক্ষা	ক্ষা	same
 kx	khh	খহ	খহ	same
-kx	jn	জ্ঞ	জন	obadh-rule: jn is the documented জ্ঞ shorthand; Avro has only gg and jNG
+kx	jn	জন	জন	same
 kx	gg	জ্ঞ	জ্ঞ	same
 kx	rokkha	রক্ষা	রক্ষা	same
 kx	rokSha	রক্ষা	রক্ষা	same

@@ -78,9 +78,9 @@ fn productive_ya_phola_keeps_the_listed_base_rendering() {
         ("tsy", "ৎস্য"),
         ("matsy", "মাৎস্য"),
         ("rrtsy", "র্ৎস্য"),
-        ("jn", "জ্ঞ"),
-        ("jny", "জ্ঞ্য"),
+        ("gg", "জ্ঞ"),
         ("ggy", "জ্ঞ্য"),
+        ("jNGy", "জ্ঞ্য"),
         ("nj", "ঞ্জ"),
         ("njy", "ঞ্জ্য"),
         ("kkhN", "ক্ষ্ণ"),
@@ -265,5 +265,27 @@ fn nc_is_the_palatal_nasal_conjunct() {
         ("shunche", "শুনছে"),
         ("jibonke", "জিবনকে"),
         ("singho", "সিংহ"),
+    ]);
+}
+
+/// জ্ঞ is typed `gg`, as in Avro, or by its components `jNG`. `jn` is জ + ন:
+/// in the romanization benchmark 117 of 120 `jn` spellings mean that and none
+/// means জ্ঞ, and reading it as জ্ঞ turned রাজনীতি (`rajniti`) into রাজ্ঞিতি.
+#[test]
+fn jn_is_ja_and_na_while_gg_is_the_jna_conjunct() {
+    check(&[
+        ("rajniti", "রাজনিতি"),
+        ("rajnoitik", "রাজনইতিক"),
+        ("sojni", "সজনি"),
+        ("jn", "জন"),
+        ("Jn", "জন"),
+        ("jnan", "জনান"),
+        ("gg", "জ্ঞ"),
+        ("ggan", "জ্ঞান"),
+        ("biggan", "বিজ্ঞান"),
+        ("jNG", "জ্ঞ"),
+        ("jNGan", "জ্ঞান"),
+        ("rrgga", "র্জ্ঞা"),
+        ("gog", "গগ"),
     ]);
 }

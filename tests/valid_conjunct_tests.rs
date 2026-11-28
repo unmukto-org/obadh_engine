@@ -623,8 +623,6 @@ fn jna_alias_keys(components: &[&str]) -> BTreeSet<String> {
 
     for index in 0..components.len().saturating_sub(1) {
         if matches!(components[index], "j" | "J") && components[index + 1] == "NG" {
-            keys.extend(replace_component_pair(components, index, "jn"));
-            keys.extend(replace_component_pair(components, index, "Jn"));
             keys.extend(replace_component_pair(components, index, "gg"));
         }
     }

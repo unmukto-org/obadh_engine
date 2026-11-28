@@ -171,9 +171,7 @@ fn test_pronounced_kkh_alias_for_orthographic_ksh() {
 fn test_aliases_for_orthographic_jna_conjunct() {
     let tokenizer = Tokenizer::new();
 
-    for input in [
-        "jn", "Jn", "gg", "jnan", "Jnan", "ggan", "rrjn", "rrJna", "rrgga",
-    ] {
+    for input in ["jNG", "JNG", "gg", "jNGan", "ggan", "rrjNG", "rrgga"] {
         let units = tokenizer.tokenize_word(input);
         assert!(
             units.iter().any(|unit| {
@@ -192,8 +190,8 @@ fn test_aliases_for_orthographic_jna_conjunct() {
 
     let engine = ObadhEngine::new();
     assert_eq!(
-        engine.transliterate("jNG JNG jn Jn gg jnan Jnan ggan bijnan biggan rrjna rrgga gog"),
-        "জ্ঞ জ্ঞ জ্ঞ জ্ঞ জ্ঞ জ্ঞান জ্ঞান জ্ঞান বিজ্ঞান বিজ্ঞান র্জ্ঞা র্জ্ঞা গগ"
+        engine.transliterate("jNG JNG gg ggan biggan rrgga gog jn Jn jnan bijnan"),
+        "জ্ঞ জ্ঞ জ্ঞ জ্ঞান বিজ্ঞান র্জ্ঞা গগ জন জন জনান বিজনান"
     );
 }
 
@@ -257,8 +255,8 @@ fn test_reserved_z_folds_to_z_outside_the_ra_ya_marker() {
     // Latin glyph. `q`/`Q`/`x`/`X` map for their own foreign-letter reasons; see
     // `test_foreign_letter_aliases_map_to_bengali_convention`.
     assert_eq!(
-        engine.transliterate("Z Zya namaZ braZil gog jNG jn gg"),
-        "য য্যা নামায ব্রাযিল গগ জ্ঞ জ্ঞ জ্ঞ"
+        engine.transliterate("Z Zya namaZ braZil gog jNG gg"),
+        "য য্যা নামায ব্রাযিল গগ জ্ঞ জ্ঞ"
     );
     // The reph-ya marker consumes র + Z; a trailing lowercase y is the য় glide
     // (rZy → র‍্যয়), while a stray Z that no marker claims still folds to য.
