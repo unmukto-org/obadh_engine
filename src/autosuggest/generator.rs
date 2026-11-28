@@ -1225,6 +1225,8 @@ impl AutosuggestGeneratorSession {
             model_scores,
             &mut self.generated,
         )?;
+        let previous = self.context_ids_u32.last().copied();
+        drop_suppressed_after(lm, previous, &mut self.generated);
         Ok(&self.generated)
     }
 
@@ -1240,6 +1242,11 @@ impl AutosuggestGeneratorSession {
             model_scores,
             &mut self.generated,
         )?;
+        let previous = self
+            .context_ids_i32
+            .last()
+            .and_then(|id| u32::try_from(*id).ok());
+        drop_suppressed_after(lm, previous, &mut self.generated);
         Ok(&self.generated)
     }
 
@@ -1573,6 +1580,18 @@ pub fn materialize_scored_union_candidates_into<'lm, D: AsRef<[u8]>>(
     Ok(())
 }
 
+/// Listed words are dropped while the generated pool is built; context-only
+/// pairs need the previous word from the prepared context buffer.
+fn drop_suppressed_after<D: AsRef<[u8]>>(
+    lm: &AutosuggestLm<D>,
+    previous: Option<u32>,
+    generated: &mut Vec<AutosuggestGeneratedCandidateId>,
+) {
+    if previous.is_some_and(|id| lm.is_word_token_id(id)) {
+        generated.retain(|candidate| !lm.is_suppressed_after_id(previous, candidate.token_id));
+    }
+}
+
 fn push_generated_candidate<D: AsRef<[u8]>>(
     lm: &AutosuggestLm<D>,
     token_id: u32,
@@ -1587,6 +1606,7 @@ fn push_generated_candidate<D: AsRef<[u8]>>(
         });
     }
     if !lm.is_word_token_id(token_id)
+        || lm.is_suppressed_after_id(None, token_id)
         || output
             .iter()
             .any(|candidate| candidate.token_id == token_id)

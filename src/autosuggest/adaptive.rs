@@ -378,6 +378,21 @@ impl<'lm, D: AsRef<[u8]>> AutosuggestSession<'lm, D> {
             self.options.max_candidates,
             &mut self.personal_text_scratch,
         );
+        // Listed words are dropped while collecting; context-only pairs need the
+        // previous word's text, which the personal overlay does not keep.
+        if let Some(previous) = self
+            .context
+            .recent_token_ids()
+            .last()
+            .and_then(|id| self.lm.token_text(*id).ok())
+        {
+            let personal = &self.personal;
+            self.personal_text_scratch.retain(|suggestion| {
+                personal
+                    .text_suggestion_text(*suggestion)
+                    .is_some_and(|text| !crate::safety::is_suppressed_after(previous, text))
+            });
+        }
         AutosuggestMetadata {
             context_token_count: self.context.token_count(),
             matched_context_token_count: self.context.matched_token_count(),
@@ -1412,6 +1427,7 @@ impl PersonalAutosuggest {
         let metadata = lm.suggest_for_context_into(context, pool_options, model_scratch)?;
         reserve_to(output, limit);
         let context_ids = repetition_context_ids;
+        let previous = context.recent_token_ids().last().copied();
         for admit_repeated in [false, true] {
             for suggestion in personal_scratch.iter() {
                 if output.len() >= limit {
@@ -1423,6 +1439,7 @@ impl PersonalAutosuggest {
                 push_personal_candidate_if_repetition_pass_matches(
                     lm,
                     context_ids,
+                    previous,
                     suggestion,
                     admit_repeated,
                     output,
@@ -1452,6 +1469,7 @@ impl PersonalAutosuggest {
                     push_personal_candidate_if_repetition_pass_matches(
                         lm,
                         context_ids,
+                        previous,
                         suggestion,
                         admit_repeated,
                         output,
@@ -1511,6 +1529,7 @@ impl PersonalAutosuggest {
         let metadata = lm.suggest_ids_for_context_into(context, pool_options, model_scratch)?;
         reserve_to(output, limit);
         let context_ids = repetition_context_ids;
+        let previous = context.recent_token_ids().last().copied();
         for admit_repeated in [false, true] {
             for suggestion in personal_scratch.iter() {
                 if output.len() >= limit {
@@ -1520,7 +1539,9 @@ impl PersonalAutosuggest {
                     continue;
                 }
                 push_personal_candidate_id_if_repetition_pass_matches(
+                    lm,
                     context_ids,
+                    previous,
                     suggestion,
                     admit_repeated,
                     output,
@@ -1548,7 +1569,9 @@ impl PersonalAutosuggest {
                         continue;
                     }
                     push_personal_candidate_id_if_repetition_pass_matches(
+                        lm,
                         context_ids,
+                        previous,
                         suggestion,
                         admit_repeated,
                         output,
@@ -1727,6 +1750,7 @@ impl PersonalAutosuggest {
             start + self.text_entries[start..].partition_point(|entry| entry.context == context);
         for (relative_index, entry) in self.text_entries[start..end].iter().enumerate() {
             if entry.count < self.config.min_count
+                || crate::safety::is_suppressed(&entry.text)
                 || output.iter().any(|suggestion| {
                     self.text_suggestion_text(*suggestion)
                         .is_some_and(|existing| existing == entry.text)
@@ -2235,6 +2259,8 @@ impl PersonalTextUnigramCache {
                 break;
             }
             if suggestion.count < min_count
+                || personal_text_for_suggestion(suggestion, entries).is_empty()
+                || crate::safety::is_suppressed(personal_text_for_suggestion(suggestion, entries))
                 || output
                     .iter()
                     .any(|existing| same_text_suggestion(*existing, suggestion, entries))
@@ -2529,11 +2555,13 @@ pub(crate) fn session_repetition_guard_pool_limit(limit: usize) -> usize {
 fn push_personal_candidate_if_repetition_pass_matches<'a, D: AsRef<[u8]>>(
     lm: &'a AutosuggestLm<D>,
     context_ids: &[u32],
+    previous: Option<u32>,
     suggestion: &PersonalAutosuggestSuggestion,
     admit_repeated: bool,
     output: &mut Vec<AutosuggestCandidate<'a>>,
 ) -> Result<(), AutosuggestArtifactError> {
-    if !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
+    if lm.is_suppressed_after_id(previous, suggestion.token_id)
+        || !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
         || output
             .iter()
             .any(|existing| existing.token_id == suggestion.token_id)
@@ -2567,13 +2595,16 @@ fn push_model_candidate_if_repetition_pass_matches<'a>(
     output.push(candidate.clone());
 }
 
-fn push_personal_candidate_id_if_repetition_pass_matches(
+fn push_personal_candidate_id_if_repetition_pass_matches<D: AsRef<[u8]>>(
+    lm: &AutosuggestLm<D>,
     context_ids: &[u32],
+    previous: Option<u32>,
     suggestion: &PersonalAutosuggestSuggestion,
     admit_repeated: bool,
     output: &mut Vec<AutosuggestCandidateId>,
 ) {
-    if !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
+    if lm.is_suppressed_after_id(previous, suggestion.token_id)
+        || !candidate_matches_repetition_pass(context_ids, suggestion.token_id, admit_repeated)
         || output
             .iter()
             .any(|existing| existing.token_id == suggestion.token_id)
@@ -2809,6 +2840,63 @@ mod tests {
                 ("আমি", AutosuggestSource::Personal)
             ]
         );
+    }
+
+    #[test]
+    fn session_never_offers_listed_words_even_when_learned() {
+        // খানকি is an in-vocabulary listed word; চোদনা is learned as personal text.
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "খানকি", "ভাত", "খাই", "যাই"];
+        let lm = AutosuggestLm::from_bytes(build_fixture(
+            &tokens,
+            &[(4, 100, 100), (5, 90, 90), (6, 80, 80), (7, 70, 70)],
+            &[Row {
+                context: vec![3],
+                candidates: vec![(4, 20, 20), (7, 10, 10)],
+            }],
+        ))
+        .unwrap();
+        let mut session = AutosuggestSession::with_personal_config(
+            &lm,
+            PersonalAutosuggestConfig {
+                max_entries: 32,
+                min_count: 1,
+            },
+            AutosuggestOptions { max_candidates: 4 },
+        );
+        for _ in 0..3 {
+            session.clear_context();
+            session.commit_token("আমি").unwrap();
+            session.commit_token("খানকি").unwrap();
+            session.clear_context();
+            session.commit_token("আমি").unwrap();
+            session.commit_token("চোদনা").unwrap();
+            session.clear_context();
+            session.commit_token("আমি").unwrap();
+            session.commit_token("ব্রো").unwrap();
+        }
+        session.clear_context();
+        session.commit_token("আমি").unwrap();
+        session.suggest().unwrap();
+        let texts = session
+            .candidates()
+            .iter()
+            .map(|candidate| candidate.text)
+            .collect::<Vec<_>>();
+        assert!(!texts.contains(&"খানকি"), "{texts:?}");
+        assert_eq!(texts.len(), 4, "filtering must not shorten the list");
+        session.suggest_ids().unwrap();
+        assert!(session
+            .candidate_ids()
+            .iter()
+            .all(|candidate| candidate.token_id != 4));
+        session.suggest_personal_text();
+        let learned = session
+            .personal_text_suggestions()
+            .iter()
+            .filter_map(|suggestion| session.personal_text_suggestion_text(*suggestion))
+            .collect::<Vec<_>>();
+        assert!(learned.contains(&"ব্রো"), "{learned:?}");
+        assert!(!learned.contains(&"চোদনা"), "{learned:?}");
     }
 
     #[test]

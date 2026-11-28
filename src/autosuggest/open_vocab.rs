@@ -81,6 +81,8 @@ pub enum AutosuggestOpenVocabRejectionKind {
     InvalidZwnj,
     MissingLetter,
     RepeatedScalarRun,
+    /// The word is on the suggestion safety list (`crate::safety`).
+    Suppressed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -284,6 +286,9 @@ pub fn validate_open_vocab_text(
     }
     if !saw_letter {
         return rejected(char_len, AutosuggestOpenVocabRejectionKind::MissingLetter);
+    }
+    if crate::safety::is_suppressed(text) {
+        return rejected(char_len, AutosuggestOpenVocabRejectionKind::Suppressed);
     }
 
     AutosuggestOpenVocabValidationReport {
@@ -626,6 +631,18 @@ fn is_bengali_punctuation(scalar: char) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn listed_words_are_rejected_as_generated_text() {
+        let policy = AutosuggestOpenVocabPolicy::default();
+        let report = validate_open_vocab_text("খানকি", 1.0, policy);
+        assert!(!report.accepted);
+        assert_eq!(
+            report.rejection,
+            Some(AutosuggestOpenVocabRejectionKind::Suppressed)
+        );
+        assert!(validate_open_vocab_text("চোদ্দ", 1.0, policy).accepted);
+    }
+
     fn candidate(token_id: u32, source: AutosuggestSource, count: u32) -> AutosuggestCandidateId {
         AutosuggestCandidateId {
             token_id,
@@ -668,8 +685,14 @@ mod tests {
             ("ক্", AutosuggestOpenVocabRejectionKind::EndsWithHasant),
             ("ক্া", AutosuggestOpenVocabRejectionKind::MarkAfterHasant),
             // A joiner between the hasant and the kar must not launder it.
-            ("ক্\u{200d}া", AutosuggestOpenVocabRejectionKind::MarkAfterHasant),
-            ("ক্\u{200c}া", AutosuggestOpenVocabRejectionKind::MarkAfterHasant),
+            (
+                "ক্\u{200d}া",
+                AutosuggestOpenVocabRejectionKind::MarkAfterHasant,
+            ),
+            (
+                "ক্\u{200c}া",
+                AutosuggestOpenVocabRejectionKind::MarkAfterHasant,
+            ),
             ("কককক", AutosuggestOpenVocabRejectionKind::RepeatedScalarRun),
         ];
         for (word, rejection) in cases {
