@@ -8,13 +8,43 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-11-28
+
+A fix release from an audit of 0.10.0. The C ABI is unchanged (version 3), as
+are the record layout and the confidence scale. Deterministic output changes
+in the cases listed under Changed.
+
+### Changed
+
+- Lowercase `o` after a ya-phola or ba-phola is the inherent vowel at the end
+  of a word too, as in Avro: `bishwo` gives বিশ্ব, `sotyo` gives সত্য, `modhyo`
+  gives মধ্য. They gave বিশ্বো, সত্যো and মধ্যো. Uppercase `O` still writes ো.
+- `nc` is ঞ্চ, as `nj` is ঞ্জ and as in Avro: `oncol` gives অঞ্চল and `poncash`
+  gives পঞ্চাশ. `nch` and `nk` stay unjoined (`shunche` → শুনছে, `jibonke` →
+  জিবনকে).
+- A hasant typed after a cluster that already formed continues that cluster:
+  `kr,,y` gives ক্র্য (was ক্র্য়), `cch,,w` gives চ্ছ্ব, `kk,,k` gives ক্ক্ক (was
+  কক্ক), `jn,,l` gives জ্ঞ্ল.
+- A conjunct is found by its typed components, not by the letters they spell
+  when run together: `xh` gives ক্সহ (was ক্ষ), `dHr` gives দহ্র (was ধ্র),
+  `k,,s,,h` gives ক্স্হ (was ক্ষ). Only inputs with `x`, `q`, `H` or `,,` change.
+- A ya-phola keeps the listed form of the conjunct under it: `matsy` gives
+  মাৎস্য (was মাত্স্য), `jny` and `ggy` give জ্ঞ্য, `kkhNy` gives ক্ষ্ণ্য. Casual
+  spellings such as `biggyan` change with it (বিজ্ঞ্যান, was বিগ্গ্যান; Avro
+  writes the same).
+- A deliberately typed real word is left alone. When the Roman input has a
+  capital after its first letter, a digit or a symbol, and its output is a
+  lexicon word, the active-word result no longer offers neighbours that differ
+  by a letter, a vowel length or a mark (`dIn` → দীন was offered দিন).
+  Completions of the word are still offered. `is_deliberate_roman_input` and
+  `keep_deliberate_word` are new.
+- `tools/eval/romanization/run.sh` loads `translit.bin` by default.
+- CI runs `cargo fmt --check` and clippy with `-D warnings`; both pass.
+
 ### Fixed
 
 - `rr,,Z` and `rr,,nga` no longer come out as Roman text; they give র্য and র্ঙা
   like `rrZ` and `rrNga`.
-- A ya-phola keeps the listed form of the conjunct under it: `matsy` gives
-  মাৎস্য (was মাত্স্য), `jny` and `ggy` give জ্ঞ্য, `kkhNy` gives ক্ষ্ণ্য. Casual
-  spellings such as `biggyan` change with it (বিজ্ঞ্যান, was বিগ্গ্যান).
 - A dropped hasant no longer disables the reph-ya marker: `a,,rY` gives আর‍্য
   like `arY`.
 - Transliteration time is linear in word length for repeated reph and reph-ya
@@ -26,26 +56,39 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
   for `bn.fst`). `FstLexicon::verify` is new.
 - No panic unwinds across the C ABI: every entry point that runs engine code
   returns its failure value (0, false or null) instead.
+- The C autosuggest handle holds its model by raw pointer and frees it in
+  `Drop`; the earlier moved `Box` was unsound under Stacked Borrows.
+- The `translit.bin` loader sizes its tables in 64 bits, so a crafted header
+  cannot wrap on a 32-bit target, and refuses an artifact without the two
+  reserved graphones.
 - Safety list lookups and vocab lookups use canonical Bengali spelling. Listed
   words written with U+09DC, U+09DD or U+09DF, with a two-part ো or ৌ, or with a
   joiner inside were learned and offered as next words. `safety::canonical_word`
   is new; `obadh_autocorrect_word_frequency` and
   `obadh_autocorrect_word_alternatives` accept either spelling.
 - Context-only safety pairs apply after a context word that is not in the
-  n-gram vocab (17 of the 23 are not).
+  n-gram vocab (17 of the 23 are not), in the WASM session, and to
+  open-vocabulary generator text.
 - `AutocorrectEngine::decide` applies the safety list.
 - A full personal overlay keeps learning: a rejected new entry wears the
   weakest entry down instead of being dropped without trace.
+- Importing a personal snapshot from the previous n-gram keeps what was learned
+  about words that have since joined the vocab. Their text entries become id
+  entries and the contexts that named them are re-keyed.
 - The transliteration channel no longer returns the typed word as its own
   correction when the Roman input has surrounding whitespace.
 - A very large `max_candidates`, WASM `limit` or scorer `pool_k` no longer
   panics with a capacity overflow.
 - README install snippets name the current version.
 
-### Changed
+### Added
 
-- `tools/eval/romanization/run.sh` loads `translit.bin` by default.
-- `cargo clippy --all-targets --all-features -- -D warnings` passes.
+- `tests/data/crowded_areas.tsv`: 499 inputs over the Roman keys that several
+  Bangla letters share, with Obadh's output, Avro Phonetic's output and the rule
+  behind each difference. `tests/crowded_area_tests.rs` asserts them and runs
+  the same inputs through the suggestion layers.
+- Fixed-seed loader fuzz tests for the n-gram artifact, the personal snapshot
+  and the transliteration artifact.
 
 ## [0.10.0] - 2026-11-28
 

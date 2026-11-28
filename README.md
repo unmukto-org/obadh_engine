@@ -295,6 +295,14 @@ client owns the policy. The reference policy keys every clause on an exposed fie
 and splits on whether the baseline the user typed is itself a lexicon word, via
 `obadh_autocorrect_word_frequency(baseline)` (`0` for a non-word).
 
+Two rules come before the others. Do not auto-insert for a Roman input shorter
+than three letters: one- and two-letter inputs are too ambiguous (`a` → আ has
+এ as a far more frequent neighbour). And treat a capital that the user typed,
+as opposed to one the keyboard's auto-capitalization produced, as deliberate.
+The engine already declines to offer a neighbour of a real word typed with a
+capital after the first letter, a digit or a symbol, but only the client knows
+who pressed shift on the first letter.
+
 **Non-word baseline** (`word_frequency(baseline) == 0`): apply the top
 correction when:
 
