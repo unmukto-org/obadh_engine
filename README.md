@@ -194,9 +194,58 @@ Runtime channels:
 - exact-stem suffix completion
 - curated English-loanword exact and bounded fuzzy lookup
 - bounded prefix completion
+- a learned transliteration channel (optional artifact, see below)
 
 Runtime code does not parse CSV, TSV, EPUB, JSON, or heap-resident tries.
 Native tools can memory-map the FST; WASM loads the same compact bytes.
+
+### Transliteration channel
+
+People spell Bangla in Roman letters casually: `valo` for ভালো, `ato` for এত,
+`korce` for করছে, `plz` for প্লিজ. The deterministic core reads only Obadh's own
+spelling, so the transliteration channel learns how people actually type and
+searches the lexicon with that knowledge.
+
+- **Model.** A graphone trigram. A graphone pairs a Roman chunk (up to 2
+  letters) with a Bangla chunk (up to 3 code points), so `kor→কর`, `ta→টা` and
+  an inherent `o→∅` are single units scored in context.
+- **Search.** A beam over (Roman position, lexicon FST node, graphone history).
+  Every Bangla chunk must continue a lexicon path, so only real words come out.
+  A word scores its channel log-probability plus 0.5 × ln(frequency), with a
+  small bonus when it equals the deterministic baseline.
+- **Confidence.** Each word carries the posterior (in thousandths) of being the
+  intended word among everything the channel decoded, the baseline included.
+- **Scope.** It reads plain letters only. A capital after the first letter
+  (`TrYak`, `kSh`) or any digit or symbol is a deliberate Obadh signal, and that
+  input is left to the deterministic core.
+- **Ranking.** Exact English loanwords come first, then the channel's words,
+  then the other channels' words. With the channel loaded, the weighted edit
+  search keeps a radius of one, because long rewrites are the channel's job.
+
+The artifact is `data/autocorrect/models/translit.bin` (3.6 MB, format
+`OBTRANS1`, documented in `src/autocorrect/translit.rs`). Rebuild it with
+`tools/autocorrect/translit/train.sh`; the build is deterministic. Training data
+and licences are listed in `translit.manifest.json` next to it:
+
+- [AI4Bharat Aksharantar](https://huggingface.co/datasets/ai4bharat/Aksharantar)
+  `ben` train (CC BY 4.0 manual data, CC0 mined data), without its rows sourced
+  from Dakshina;
+- [BanglaTLit](https://github.com/farhanishmam/BanglaTLit) train (MIT), word
+  pairs aligned within sentences, without any sentence in its val or test files.
+
+Measured with `tools/eval/romanization` (test split, engine C ABI, the iOS
+client's strip; 0.9.5 in parentheses). Top-1 is what space commits with
+auto-insert off, which stays the deterministic baseline by design; the last
+column commits the channel's word at confidence 900 or more:
+
+| set | top-1 | top-3 | commit with auto-insert |
+| --- | ---: | ---: | ---: |
+| Dakshina sentences | 42.6 (42.6) | 95.1 (67.6) | 83.2 (47.8) |
+| BanglaTLit comments | 47.8 (47.8) | 93.0 (59.4) | 75.5 (51.4) |
+| Dakshina word list | 12.4 (12.4) | 83.8 (43.7) | 57.4 (13.8) |
+| Aksharantar frequent words | 2.6 (2.6) | 57.7 (29.4) | 45.5 (2.7) |
+
+Dakshina is evaluation-only (CC BY-SA 4.0) and never used for training.
 
 ### Candidates and provenance
 
@@ -210,7 +259,9 @@ carries the provenance a caller needs to rank, filter, or gate it:
 - `roman_repair_cost`: roman-side cost when the candidate came from a roman
   repair; a one-key roman slip can be a large Bangla-side change but a small
   roman one;
-- `frequency`: the candidate word's lexicon frequency.
+- `frequency`: the candidate word's lexicon frequency;
+- `confidence`: a calibrated posterior in thousandths, from the
+  transliteration channel only.
 
 The Rust API exposes these on `FstCandidate` (`FstLexicon::suggest`); the C ABI
 exposes them through `obadh_autocorrect_suggest_detailed`.
@@ -270,6 +321,22 @@ real, so replace it only on a strong frequency signal:
 
 Both frequencies, the correction's (`suggest_detailed`) and the baseline's
 (`word_frequency`), read the one lexicon table, so the ratio is well-defined.
+
+**Transliteration channel** (`source` 12): apply the top candidate when its
+`confidence` is at least a threshold and the word is not user-protected. The
+channel already declines deliberate input, so no other clause is needed.
+Measured on the dev splits (rows fixed / rows broken, where broken means the
+baseline was already right):
+
+| threshold | Dakshina sentences | BanglaTLit comments |
+| --- | --- | --- |
+| 700 | +45.6% / -0.9% | +42.7% / -0.9% |
+| 800 | +44.5% / -0.5% | +40.4% / -0.6% |
+| 900 | +42.3% / -0.4% | +37.4% / -0.4% |
+| 950 | +40.2% / -0.4% | +33.8% / -0.3% |
+
+Most measured breaks are spelling variants or a non-standard gold spelling
+(`দেকেন` typed, `দেখেন` chosen). 900 is the reference value.
 
 Inspect artifacts:
 
@@ -386,7 +453,7 @@ the matching `*_free`:
 | Area | Functions |
 | --- | --- |
 | Deterministic | `obadh_transliterate`, `obadh_transliterate_lenient` |
-| Autocorrect | `obadh_autocorrect_open`, `obadh_autocorrect_suggest_detailed`, `obadh_compose_suggestions`, `obadh_autocorrect_word_alternatives`, `obadh_autocorrect_word_frequency`, `obadh_autocorrect_fingerprint` |
+| Autocorrect | `obadh_autocorrect_open`, `obadh_autocorrect_load_transliteration`, `obadh_autocorrect_suggest_detailed`, `obadh_compose_suggestions`, `obadh_autocorrect_word_alternatives`, `obadh_autocorrect_word_frequency`, `obadh_autocorrect_fingerprint`, `obadh_autocorrect_transliteration_fingerprint` |
 | Autosuggest | `obadh_autosuggest_open`, `obadh_autosuggest_commit`, `obadh_autosuggest_suggest`, `obadh_autosuggest_suggest_for_context`, personal-overlay `clear` / snapshot `export` / `import`, `obadh_autosuggest_fingerprint` |
 | Version | `obadh_abi_version`, `obadh_engine_version` |
 
@@ -398,13 +465,15 @@ Conventions:
 - **String lists** are one buffer of `[u32 count]` then `[u32 len][utf8 bytes]`
   records with no in-band delimiter, so any bytes and empty strings round-trip.
 - **Detailed candidate records** (`obadh_autocorrect_suggest_detailed`) extend
-  each record with `[u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency]`.
+  each record with
+  `[u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency][u16 confidence]`.
   `source` is a frozen, append-only code (treat an unrecognized value as not
-  auto-replaceable), and `roman_repair_cost` is `0xFFFF` for a native-side edit.
+  auto-replaceable), `roman_repair_cost` is `0xFFFF` for a native-side edit, and
+  `confidence` is `0xFFFF` unless the channel is calibrated (source 12).
 - **UTF-8.** Inputs are `(pointer, length)` byte spans; invalid UTF-8 makes the
   call a no-op. A handle is not shared across threads without external locking.
 
-The ABI version (`obadh_abi_version`, currently `2`) is independent of the
+The ABI version (`obadh_abi_version`, currently `3`) is independent of the
 crate's semantic version: additive symbols leave it unchanged, while a removed or
 changed symbol bumps it. Load-time artifact checks use the fingerprint accessors
 (see [Runtime Data](#runtime-data)).
@@ -436,6 +505,7 @@ Runtime artifact map:
 | deterministic core | none |
 | autocorrect | `data/autocorrect/models/bn.fst` |
 | autocorrect loanwords | `data/autocorrect/models/en_bn_loanwords.fst` |
+| transliteration channel | `data/autocorrect/models/translit.bin` |
 | browser autosuggest | `data/autosuggest/models/ngram/autosuggest-ngram.bin` |
 | native autosuggest | `data/autosuggest/models/ngram/autosuggest-ngram-c64.bin` |
 | neural next-word package | generator manifest plus Core ML or ONNX model |
