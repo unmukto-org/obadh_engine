@@ -249,7 +249,7 @@ moves to the client; the engine keeps candidate generation, truthful provenance,
 deterministic transliteration core is unchanged.
 
 Why: two shipped auto-insert gates (0.8.0 heap-path, 0.8.2 roman-cost) were both wrong on the real
-`bn.fst` — a data-dependent decision the test suite structurally cannot validate (it runs without
+`bn.fst`, a data-dependent decision the test suite structurally cannot validate (it runs without
 the artifacts). Validated against the real artifact, the discriminator turned out to be *frequency*,
 not a structural gate: the wrong corrections are low-frequency words and the missed-but-correct ones
 are high-frequency. That belongs in a client that has the data, not an engine that can't test it.
@@ -259,37 +259,37 @@ are high-frequency. That belongs in a client that has the data, not an engine th
 - **The FST auto-insert gate.** `FstSuggestResult::auto_replacement`,
   `FstCandidateSource::is_auto_replace_eligible`, `FstCandidate::auto_replace_cost`, and the C ABI
   `obadh_autocorrect_should_replace`. (The heap `AutocorrectEngine::decide` / `AutocorrectDecision`
-  path — not the mmap runtime, not the C ABI — is retained as a non-runtime convenience.)
+  path, not the mmap runtime, not the C ABI, is retained as a non-runtime convenience.)
 - **The personal membership / commit-strength apparatus.** `CommitStrength`, `committed_text_weight`,
   `committed_token_weight`, `is_text_established`, session `established_weight` / `is_word_established`,
   `observe_committed_token_with_strength`, `commit_token_with_strength`; the C ABI
   `obadh_autosuggest_is_word_established` / `_established_weight` and the `strength` parameter on
   `obadh_autosuggest_commit`. The keyboard owns learned-word protection client-side, so these had no
   consumer.
-- **`obadh_autocorrect_is_lexicon_word`** — subsumed by the new `obadh_autocorrect_word_frequency`
+- **`obadh_autocorrect_is_lexicon_word`**: subsumed by the new `obadh_autocorrect_word_frequency`
   (presence is `> 0`), which also returns the count the client gate's frequency ratio needs. Keeping
   both would leave a redundant boolean with no unique consumer.
-- **`obadh_autocorrect_suggest`** (the plain string-list corrections) — no consumer. The typing bar
+- **`obadh_autocorrect_suggest`** (the plain string-list corrections), no consumer. The typing bar
   uses `obadh_compose_suggestions` (baseline-first); the auto-insert gate uses
   `obadh_autocorrect_suggest_detailed` (the same corrections, plus provenance). The bare-strings
   variant sat between the two with no caller. The C ABI is now **23 symbols**.
 
 ### Added
 
-- **`obadh_autocorrect_suggest_detailed`** — ranked corrections with full per-candidate provenance
+- **`obadh_autocorrect_suggest_detailed`**: ranked corrections with full per-candidate provenance
   (`text`, `source`, `edit_cost`, `roman_repair_cost`, `frequency`) as a packed record list. This is
-  the surface a client builds its own auto-insert gate on — `frequency` is the field that lets it
+  the surface a client builds its own auto-insert gate on, `frequency` is the field that lets it
   reject the low-frequency false positives and override a rare-word baseline. `source` is a **frozen,
   append-only** numeric code (`FstCandidateSource::stable_code`); an unknown code must be treated as
   not auto-replaceable.
-- **`obadh_autocorrect_word_frequency`** — the lexicon frequency of any word (`0` = not an entry),
+- **`obadh_autocorrect_word_frequency`**: the lexicon frequency of any word (`0` = not an entry),
   on the same scale as `suggest_detailed`'s per-candidate `frequency` (both read one table). It
   supplies the *baseline* side of the ratio the gate needs: a rare real-word baseline (`মানুস`, 49)
-  is replaced only when the top correction (`মানুষ`, 95278) is far more frequent — the স/ষ, দ/ধ
+  is replaced only when the top correction (`মানুষ`, 95278) is far more frequent, the স/ষ, দ/ধ
   consonant-confusion class where the typo is itself a rare dictionary word. It **replaces**
   `is_lexicon_word`: presence is the `> 0` case, so no redundant boolean remains.
 - A **reference client-gate policy** in the README (prose, not a shipped symbol), so downstreams copy
-  a sound gate instead of inventing one — the anti-fragmentation cost of client-owned policy without
+  a sound gate instead of inventing one, the anti-fragmentation cost of client-owned policy without
   the engine carrying untestable code.
 - A **real-`bn.fst` test** (`suggest_detailed_banhla_on_real_bn_fst`) that pins `banhla` → বাংলা at
   `roman_repair_exact`, roman cost 2, high frequency against the shipped artifact; it skips when the
@@ -299,7 +299,7 @@ are high-frequency. That belongs in a client that has the data, not an engine th
 ### Migration
 
 - **Auto-insert gate.** Replace `obadh_autocorrect_should_replace` with
-  `obadh_autocorrect_suggest_detailed` and apply a client policy over the returned candidates — see
+  `obadh_autocorrect_suggest_detailed` and apply a client policy over the returned candidates, see
   *Auto-insert policy* in the README. The detailed records now carry `frequency`, which is what makes
   the decision correct; the removed gate had no access to it at the boundary.
 - **Membership check.** Replace `obadh_autocorrect_is_lexicon_word(w) == 1` with
@@ -310,7 +310,7 @@ are high-frequency. That belongs in a client that has the data, not an engine th
 - **Learned-word protection.** `obadh_autosuggest_is_word_established` / `_established_weight` are
   gone; track established words in the client. `obadh_autosuggest_suggest` continues to surface
   learned words in its own suggestions.
-- **Commit.** `obadh_autosuggest_commit` no longer takes a `strength` argument — call
+- **Commit.** `obadh_autosuggest_commit` no longer takes a `strength` argument, call
   `obadh_autosuggest_commit(handle, token, token_len)`.
 - **Rebuild against ABI version 2** (`obadh_abi_version()` returns `2`). Removed symbols fail to
   link by design.
@@ -318,7 +318,7 @@ are high-frequency. That belongs in a client that has the data, not an engine th
 ### Notes
 
 - Ranking quality (e.g. `sriti → ক্ষিতি`, `dinn → দিনন` ranking a wrong word first) is the engine's
-  own workstream, measured against a labeled recall@1 set — the real lever for reliable auto-insert,
+  own workstream, measured against a labeled recall@1 set, the real lever for reliable auto-insert,
   and it improves every client's gate.
 
 ## [0.8.2]
@@ -330,40 +330,40 @@ deterministic core are unaffected.
 ### Fixed
 
 - **`FstSuggestResult::auto_replacement()` now auto-applies a confident roman key-slip.** The gate
-  excluded the most common correction on a transliteration keyboard — a one-key roman slip that
+  excluded the most common correction on a transliteration keyboard, a one-key roman slip that
   resolves to an exact lexicon word (`banhla` → বাংলা). For a `RomanRepairExact` /
   `EnglishLoanwordExact` candidate, `edit_cost` carries the *Bangla-side* distance from the original
   baseline to the repaired output (বানহ্লা → বাংলা is 4 edits), while the *roman-side* cost sits in
   `roman_repair_cost`; the `edit_cost ≤ 1` bar was measuring the wrong dimension. New
   `FstCandidate::auto_replace_cost()` gates roman-repair channels on `roman_repair_cost` and
   native-script channels on `edit_cost`, so a confident single roman key-slip to an exact word
-  qualifies by default — as confident as the Bangla one-edit the gate already accepted — while
+  qualifies by default, as confident as the Bangla one-edit the gate already accepted, while
   fuzzy recovery is still never auto-applied and a real word the user typed is still never
   overridden. No new config; `obadh_autocorrect_should_replace` picks it up automatically. ABI
   version unchanged.
 
 ## [0.8.1]
 
-A patch on the `0.8.0` C ABI, from a gap analysis against the iOS keyboard's `ObadhBridge` surface —
+A patch on the `0.8.0` C ABI, from a gap analysis against the iOS keyboard's `ObadhBridge` surface,
 one bug fix and three additive functions. The ABI version stays `1` (no signature changes), and the
 deterministic core is untouched.
 
 ### Fixed
 
 - **`obadh_autosuggest_suggest` now surfaces the user's learned words.** It returned only the model's
-  candidates and never consulted the personal overlay, so learned out-of-vocabulary words — the whole
-  point of the overlay — never appeared. It now merges like the reference bridge: learned words
+  candidates and never consulted the personal overlay, so learned out-of-vocabulary words, the whole
+  point of the overlay, never appeared. It now merges like the reference bridge: learned words
   matching the current context first, then model candidates, then learned words with no context, all
   deduplicated.
 
 ### Added
 
-- **`obadh_compose_suggestions`** — the active-typing candidate bar: the deterministic baseline first,
+- **`obadh_compose_suggestions`**: the active-typing candidate bar: the deterministic baseline first,
   then corrections. The baseline is always present so the user can keep exactly what they typed even
   when it is not a lexicon word. (`obadh_autocorrect_suggest` returns corrections only.)
-- **`obadh_autocorrect_word_alternatives`** — alternative spellings for an already-composed *Bengali*
+- **`obadh_autocorrect_word_alternatives`**: alternative spellings for an already-composed *Bengali*
   word, a re-correction menu; lexicon-only, no Roman repairs.
-- **`obadh_autosuggest_suggest_for_context`** — stateless model suggestions for an explicit context
+- **`obadh_autosuggest_suggest_for_context`**: stateless model suggestions for an explicit context
   string, without using or updating the session's learned state.
 
 The C ABI now exports 26 symbols. Autosuggest's internal `artifact` module became `pub(crate)` so the
@@ -373,7 +373,7 @@ public API is unchanged.
 ## [0.8.0]
 
 Downstream-integration release, driven by feedback from an iOS keyboard built on the engine. Four
-additions that expose what the layered architecture already computes, at the boundary — plus a
+additions that expose what the layered architecture already computes, at the boundary, plus a
 stable C ABI so native integrators stop hand-rolling one each. **Every change is additive; the
 existing Rust public API and every artifact format are unchanged**, and the deterministic
 transliteration core is byte-for-byte identical.
@@ -409,7 +409,7 @@ transliteration core is byte-for-byte identical.
   ([#22](https://github.com/nsssayom/obadh_engine/issues/22))
 
 - **An engine-owned auto-insert gate on the FST runtime path.** `FstSuggestResult::auto_replacement()`
-  returns the correction confident enough to apply without asking — the baseline is not itself an
+  returns the correction confident enough to apply without asking, the baseline is not itself an
   exact word, the top candidate is an auto-replace-eligible channel
   (`FstCandidateSource::is_auto_replace_eligible`: a confident edit or exact repair, never a
   completion or heuristic guess), and its edit cost is at most one. Structural, not a score threshold,
@@ -418,15 +418,15 @@ transliteration core is byte-for-byte identical.
   ([#23](https://github.com/nsssayom/obadh_engine/issues/23),
   [#20](https://github.com/nsssayom/obadh_engine/issues/20))
 
-- **Reference-free property tests, structural sweeps, and CI** — carried in from 0.7.1 and extended;
+- **Reference-free property tests, structural sweeps, and CI**: carried in from 0.7.1 and extended;
   the `--features cabi` suite now runs in CI as well.
 
 ### Documentation
 
 - **`AutocorrectEngine::decide` and the auto-insert gate are now documented**, with a doctest showing
   `replacement.is_some()` as the "should replace" signal and `suggest` as the lossy wrapper that
-  discards it. The `roman_input` / `auto_replace_roman_input` interaction — which suppresses
-  auto-replacement by default — is spelled out, since it is the usual surprise when migrating an
+  discards it. The `roman_input` / `auto_replace_roman_input` interaction, which suppresses
+  auto-replacement by default, is spelled out, since it is the usual surprise when migrating an
   app-side gate onto the engine's. ([#20](https://github.com/nsssayom/obadh_engine/issues/20))
 
 ### Notes
@@ -452,7 +452,7 @@ changes was previously a cluster Bangla does not permit.
   decides whether the next vowel is a dependent sign or an independent letter. Seven of its sixteen
   match arms never assigned it, so a stale `true` leaked across them from a preceding bare
   consonant: `pxiE` → পক্সি**ে** instead of পক্সিএ, `krrkie` → কর্কি**ে** instead of কর্কিএ, and
-  `k1i` → ক১**ি** — a vowel sign hanging off a Bengali digit. The suite already asserted this
+  `k1i` → ক১**ি**: a vowel sign hanging off a Bengali digit. The suite already asserted this
   contract for `,,`, `^`, `:`, `ng`, <code>t``</code> and `rr`; conjuncts, reph and numerals were
   exempt only because their arms forgot.
   ([#9](https://github.com/nsssayom/obadh_engine/issues/9))
@@ -460,10 +460,10 @@ changes was previously a cluster Bangla does not permit.
 - **An explicit hasant with no consonant to sit on is now dropped.** A hasant suppresses a
   consonant's *inherent* vowel; after an explicit kar there is nothing left to suppress, so `ka,,`
   emitted কা**্**. The same hole let it land on chandrabindu (`k^,,`), anusvar (`kng,,`), bisarga
-  (`k:,,`), khanda ta (<code>kt``,,</code> — already a dead consonant), a numeral (`k1,,`), and
+  (`k:,,`), khanda ta (<code>kt``,,</code>, already a dead consonant), a numeral (`k1,,`), and
   even another hasant (`rr,,` → র্**্**). The rule is now one predicate: **a hasant attaches only
   to a consonant.** As a standalone marker `,,` still renders on its own, and everything the rule
-  sources document keeps working — `k,,` → ক্, `ko,,` → ক্, `kk,,` → ক্ক্, `rr,,ka` → র্কা,
+  sources document keeps working, `k,,` → ক্, `ko,,` → ক্, `kk,,` → ক্ক্, `rr,,ka` → র্কা,
   <code>rrk,,Sh</code> → র্ক্ষ, `kR,,` → কড়্.
   ([#10](https://github.com/nsssayom/obadh_engine/issues/10))
 
@@ -475,7 +475,7 @@ changes was previously a cluster Bangla does not permit.
   `kota` → কতা.
 
   `ন্স` is a **loanword-only** cluster. Native and tatsama Bangla writes the same sequence with
-  anusvar — ধ্বংস, হংস, বংশ — and those are unaffected.
+  anusvar, ধ্বংস, হংস, বংশ, and those are unaffected.
 
 ### Changed
 
@@ -483,7 +483,7 @@ changes was previously a cluster Bangla does not permit.
   moves.** No other conjunct, cluster, or romanization is affected.
 
   Within that scope, `ns` now behaves like every other conjunct rather than like a pair the
-  engine could not spell. Adjacency joins, and the inherent vowel breaks — the same rule that
+  engine could not spell. Adjacency joins, and the inherent vowel breaks, the same rule that
   has always governed `amra` → আম্রা vs `amora` → আমরা. So words that take the cluster now come
   out right on their own (`respons` → রেস্পন্স, `TrAnsphar` → ট্রান্সফার), and words that spell
   ন and স separately type the `o` (`anosar` → আনসার, `monosur` → মনসুর, `inosTol` → ইনস্টল,
@@ -495,7 +495,7 @@ changes was previously a cluster Bangla does not permit.
 - **Bangla terminology replaces Sanskrit, Devanagari and Arabic terms** throughout the source,
   tests and rule docs: `virama` → `hasant` (হসন্ত), `visarga` → `bisarga` (বিসর্গ), `anusvara` →
   `anusvar` (অনুস্বার), `matra` → `kar` (কার), `nukta` → `phota` (ফোটা). In Bangla, মাত্রা is the
-  headstroke on a letter, not the vowel sign — that is a কার; and নুক্তা is Arabic (نقطة), while
+  headstroke on a letter, not the vowel sign, that is a কার; and নুক্তা is Arabic (نقطة), while
   the Bangla name for the subscript dot is ফোটা. `chandrabindu`, `khanda ta`, `reph`, `phola` and
   `juktoborno` were already Bangla and are untouched.
 
@@ -505,13 +505,13 @@ changes was previously a cluster Bangla does not permit.
 
 ### Added
 
-- **`tests/property_tests.rs`** — seven reference-free properties over a fixed-seed corpus of ~45k
+- **`tests/property_tests.rs`**: seven reference-free properties over a fixed-seed corpus of ~45k
   supported inputs and ~14k inputs that deliberately leave the sanitizer's allowed set. None of
   them needs to know the expected Bengali for a given Roman input, so they hold for inputs nobody
   tabulated: `transliterate` is idempotent on its own output; `transliterate(x)` equals
   `transliterate_tokens(tokenize(x))` on supported input; `transliterate_lenient(x)` equals
   `transliterate(clean(x))`; tokenizer spans reassemble the input; no render path emits a dotted
-  circle. Each property was mutation-tested — an injected bug in the token render path, in
+  circle. Each property was mutation-tested, an injected bug in the token render path, in
   `transliterate_lenient`, and in word-internal numeral rendering each failed exactly one property
   and no others.
 
@@ -525,7 +525,7 @@ changes was previously a cluster Bangla does not permit.
   `RUSTFLAGS: -D warnings`. Submodules are deliberately not checked out, so CI enforces rather than
   assumes the claim that the suite passes without the Git-LFS data.
 
-- **`tests/juktoborno_corpus_tests.rs`** — an exhaustive conjunct corpus (~20k assertions)
+- **`tests/juktoborno_corpus_tests.rs`**: an exhaustive conjunct corpus (~20k assertions)
   driven from `data/conjuncts.csv` rather than hand-transcribed. It guards both directions of
   the contract: every inventory conjunct must form word-initially, medially and finally and
   accept every dependent vowel; and every consonant pair *outside* the inventory must **not**
@@ -539,7 +539,7 @@ changes was previously a cluster Bangla does not permit.
 
 - `data/rules/conjunct.wiki` mirrors the Bengali Wikipedia যুক্তবর্ণ list, which claims its 306
   entries are exhaustive (*"এর বাইরে কোন যুক্তবর্ণ সম্ভবত বাংলায় প্রচলিত নয়"*). That claim does not
-  hold for modern loanwords — bn.wikipedia's own article title লাইসেন্স uses `ন্স`. The mirror is
+  hold for modern loanwords, bn.wikipedia's own article title লাইসেন্স uses `ন্স`. The mirror is
   left byte-identical to upstream; `data/conjuncts.csv` is the engine's inventory and now
   intentionally carries one conjunct the wiki does not. The `wiki ⊆ csv` contract test still holds.
 
@@ -560,14 +560,14 @@ actually spells. The deterministic transliteration hot path is unchanged.
 
 - **Dropped-vowel ("skeleton") channel.** Recovers words typed with vowels omitted
   (e.g. `krlm` → করলাম) by matching the consonant skeleton. It reads skeleton-mates directly
-  out of the existing lexicon FST via a custom `fst::Automaton` — **no second index, no extra
+  out of the existing lexicon FST via a custom `fst::Automaton`, **no second index, no extra
   artifact, no added memory or bundle size**, and it always stays consistent with the lexicon.
   Only identical modern-Bengali phonemes are folded (শ/ষ, জ/য, ণ/ন, ড়/ঢ়), grounded in the
   documented grapheme→IPA inventory. Verified over the full 845k-word vocabulary:
   **72% recall@1 / 95% recall@5** (frequency-weighted).
 - **Consonant-confusion channel.** Fixes same/near-sound spelling slips (e.g. মানুশ → মানুষ)
   by substituting a baseline consonant with a near phoneme, cost **graded by Bengali IPA
-  articulatory-feature distance** (`src/autocorrect/phoneme.rs`) — not a hand-listed confusion
+  articulatory-feature distance** (`src/autocorrect/phoneme.rs`), not a hand-listed confusion
   set.
 - **QWERTY key-slip ("fat-finger") channel.** Corrects a physically adjacent-key slip in the
   roman input before transliteration (e.g. `banhla` → বাংলা, `desj` → দেশ). Grounded in
@@ -576,8 +576,8 @@ actually spells. The deterministic transliteration hot path is unchanged.
   when the untouched baseline is not itself a lexicon word**, so a validly-typed word is never
   second-guessed. Measured recall when the channel acts (non-word typo): **94% @1 / 99% @5**,
   at **100% precision** on correctly-typed inputs.
-- **`key_slip_repaired_outputs(input, baseline, baseline_frequency, transliterate, is_word)`**
-  — public helper that produces lexicon-validated key-slip repaired baselines. It mirrors the
+- **`key_slip_repaired_outputs(input, baseline, baseline_frequency, transliterate, is_word)`**:
+  public helper that produces lexicon-validated key-slip repaired baselines. It mirrors the
   existing `roman_repaired_outputs`: the caller passes only plumbing closures; every numeric
   parameter (touch σ, neighbour radius, variant cap, scoring, gate) is baked into the engine
   and is **not** a client tunable. Wire it into a suggest pipeline exactly where you already
@@ -592,7 +592,7 @@ actually spells. The deterministic transliteration hot path is unchanged.
 - **Recovery channels are subordinated to confident readings.** When a word is produced by
   more than one channel it now ranks by its best score but is *labelled* by the most
   authoritative channel that found it, and the skeleton/confusion channels are capped just
-  below the best *confident* candidate (exact word, cheap roman-repair, or exact loanword) —
+  below the best *confident* candidate (exact word, cheap roman-repair, or exact loanword),
   so a heuristic guess can never relabel or outrank a word the input actually spells.
 
 ### API

@@ -1,11 +1,11 @@
 /*
- * obadh.h — stable C ABI for the Obadh transliteration engine.
+ * obadh.h: stable C ABI for the Obadh transliteration engine.
  *
  * Built when the crate is compiled with the `cabi` feature (native targets only).
  * Link the resulting cdylib/staticlib and include this header.
  *
  * This header is the authoritative *signature*; the project README is the
- * authoritative *behavior* — the linguistic rules, per-function semantics, and a
+ * authoritative *behavior*: the linguistic rules, per-function semantics, and a
  * copy-ready client-side auto-insert policy built on suggest_detailed +
  * word_frequency. See its "C ABI", "Autocorrect", and "Autosuggest" sections:
  *   https://github.com/nsssayom/obadh_engine#c-abi
@@ -19,7 +19,7 @@
  *
  * String lists (count + length-prefixed records, no delimiter): a list is packed
  *   into one buffer as little-endian [uint32 count] followed by `count` records
- *   of [uint32 byte_len][utf8 bytes]. No in-band separator — a candidate may
+ *   of [uint32 byte_len][utf8 bytes]. No in-band separator: a candidate may
  *   contain any bytes, and an empty string is faithful.
  *
  * Handles: opaque pointers from *_open / *_new, released by the matching *_free.
@@ -156,7 +156,7 @@ size_t obadh_autosuggest_suggest(ObadhAutosuggest *autosuggest, size_t limit,
                                  uint8_t *out, size_t cap);
 
 /* Stateless next-word suggestions for an explicit Bengali `context` string.
- * Model-only — does not use or update the session's learned state. */
+ * Model-only: does not use or update the session's learned state. */
 size_t obadh_autosuggest_suggest_for_context(const ObadhAutosuggest *autosuggest,
                                              const uint8_t *context, size_t context_len,
                                              size_t limit, uint8_t *out, size_t cap);

@@ -11,7 +11,7 @@
 //! pointer and capacity and *returns the number of bytes the result needs*. It
 //! copies only when the buffer is large enough. A caller passes a small stack
 //! scratch, and reallocates and calls again only if the return exceeds the
-//! capacity — a single crossing in the common case.
+//! capacity, a single crossing in the common case.
 //!
 //! **String lists (count + length-prefixed records, no delimiter).** A list is
 //! packed into one buffer as little-endian `[u32 count]` followed by `count`
@@ -318,7 +318,7 @@ pub unsafe extern "C" fn obadh_autocorrect_fingerprint(
     })
 }
 
-/// The lexicon frequency of `word` — the stored count, on the same scale as
+/// The lexicon frequency of `word`: the stored count, on the same scale as
 /// `obadh_autocorrect_suggest_detailed`'s per-candidate `frequency` (both read
 /// the one `exact_frequency` table). Returns 0 when `word` is not an exact
 /// lexicon entry, or on invalid input; presence is therefore `> 0`.
@@ -327,7 +327,7 @@ pub unsafe extern "C" fn obadh_autocorrect_fingerprint(
 /// real baseline (`> 0`) is replaced only when the top correction's `frequency`
 /// exceeds it by the client's ratio (`মানুস` 49 → `মানুষ` 95278); a non-word
 /// baseline (`0`) takes the frequency-floor path instead. Subsumes the former
-/// `is_lexicon_word` — presence is the `> 0` case, so no separate boolean is
+/// `is_lexicon_word`: presence is the `> 0` case, so no separate boolean is
 /// kept. (No lexicon entry has frequency 0; see the `fst_lexicon` invariant
 /// test, so the 0 return is unambiguous.)
 #[no_mangle]
@@ -483,7 +483,7 @@ impl ObadhAutocorrect {
     }
 
     /// Alternative spellings for an already-composed Bengali word (a re-correction
-    /// menu). The input is Bengali, and only the lexicon is consulted — no Roman
+    /// menu). The input is Bengali, and only the lexicon is consulted: no Roman
     /// repairs or loanword folding.
     fn word_alternatives_texts(&self, word: &str, limit: usize) -> Vec<String> {
         if word.trim().is_empty() {
@@ -515,8 +515,8 @@ impl ObadhAutocorrect {
     }
 }
 
-/// Ranked correction candidates for `roman` with full per-candidate provenance —
-/// `{text, source, edit_cost, roman_repair_cost, frequency, confidence}` — as a packed
+/// Ranked correction candidates for `roman` with full per-candidate provenance,
+/// `{text, source, edit_cost, roman_repair_cost, frequency, confidence}`, as a packed
 /// detailed record list (see the module docs). Corrections only; the baseline is
 /// not included (use [`obadh_compose_suggestions`] for a baseline-first bar).
 /// This is the surface a client builds its own auto-insert gate on. snprintf-style.
@@ -566,7 +566,7 @@ pub unsafe extern "C" fn obadh_compose_suggestions(
 }
 
 /// Alternative spellings for an already-composed Bengali `word`, as a packed
-/// string list — a re-correction menu for a committed word. Input is Bengali.
+/// string list: a re-correction menu for a committed word. Input is Bengali.
 /// snprintf-style.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_autocorrect_word_alternatives(
@@ -769,7 +769,7 @@ pub unsafe extern "C" fn obadh_autosuggest_suggest(
 }
 
 /// Stateless next-word suggestions for an explicit Bengali `context` string, as a
-/// packed string list. Model-only — it does not use or update the session's
+/// packed string list. Model-only: it does not use or update the session's
 /// learned state. snprintf-style.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_autosuggest_suggest_for_context(
@@ -1182,7 +1182,7 @@ mod tests {
         use crate::autocorrect::FstCandidateSource::*;
 
         // Every source variant, with a mix of present / absent roman_repair_cost,
-        // an empty text, and multi-byte text — all round-tripping the frozen
+        // an empty text, and multi-byte text, all round-tripping the frozen
         // layout exactly.
         let sources = [
             (Exact, 0u8),
@@ -1342,7 +1342,7 @@ mod tests {
     /// Skips when the submodule artifacts are not resolved (e.g. in CI), so it
     /// runs locally where the data is present. This is the exact case the 0.8.2
     /// gate fix missed: `banhla` → বাংলা is `roman_repair_exact` with roman cost
-    /// **2** (not 1) and a very high frequency — a client gate needs all three.
+    /// **2** (not 1) and a very high frequency; a client gate needs all three.
     #[test]
     fn suggest_detailed_banhla_on_real_bn_fst() {
         let fst_path = "data/autocorrect/models/bn.fst";

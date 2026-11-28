@@ -98,7 +98,7 @@ Bengali has its own numerals that are mapped directly from Latin numerals:
   - Signal: `ka,,` → `কা`
   - Signal: `kOI,,` → `কৈ`
   - Signal: `ka,,k` → `কাক`
-- The same holds after any other sign that cannot carry a hasant — chandrabindu, anusvar,
+- The same holds after any other sign that cannot carry a hasant: chandrabindu, anusvar,
   bisarga, khanda ta, a numeral, or a hasant already in place:
   - Signal: `k^,,` → `কঁ`
   - Signal: `kng,,` → `কং`
