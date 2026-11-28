@@ -174,3 +174,71 @@ fn bigram_suppression_holds_for_personal_text_after_out_of_vocab_context() {
         "offered after শুয়োরের: {learned:?}"
     );
 }
+
+#[test]
+fn full_overlay_still_learns_new_habits() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "আজ", "ভাত"]);
+    let mut session = session_for(&lm, 4, 2);
+    for word in ["আমি", "আজ"] {
+        for _ in 0..2 {
+            session.clear_context();
+            session.commit_token(word).unwrap();
+        }
+    }
+    assert_eq!(session.personal().len(), 4);
+    for _ in 0..50 {
+        session.clear_context();
+        session.commit_token("ভাত").unwrap();
+    }
+    session.clear_context();
+    session.suggest().unwrap();
+    let personal = session
+        .candidates()
+        .iter()
+        .filter(|candidate| candidate.source == AutosuggestSource::Personal)
+        .map(|candidate| candidate.text)
+        .collect::<Vec<_>>();
+    assert!(
+        personal.contains(&"ভাত"),
+        "50 commits never learned: {personal:?}"
+    );
+}
+
+#[test]
+fn full_text_overlay_still_learns_new_words() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "ভাত"]);
+    let mut session = session_for(&lm, 64, 2);
+    let letters = [
+        'ক', 'খ', 'গ', 'ঘ', 'চ', 'ছ', 'জ', 'ঝ', 'ট', 'ঠ', 'ড', 'ঢ', 'ত', 'থ', 'দ', 'ধ',
+    ];
+    // 256 out-of-vocabulary words seen twice each: 512 text entries, all count 2.
+    for first in letters {
+        for second in letters {
+            let word = format!("{first}{second}ন");
+            for _ in 0..2 {
+                session.clear_context();
+                session.commit_token(&word).unwrap();
+            }
+        }
+    }
+    assert_eq!(
+        session.personal().text_len(),
+        DEFAULT_PERSONAL_TEXT_AUTOSUGGEST_ENTRIES
+    );
+    for _ in 0..50 {
+        session.clear_context();
+        session.commit_token("ঝিলমিল").unwrap();
+    }
+    session.clear_context();
+    session.set_options(AutosuggestOptions { max_candidates: 16 });
+    session.suggest_personal_text();
+    let learned = session
+        .personal_text_suggestions()
+        .iter()
+        .filter_map(|suggestion| session.personal_text_suggestion_text(*suggestion))
+        .collect::<Vec<_>>();
+    assert!(
+        learned.contains(&"ঝিলমিল"),
+        "a word typed 50 times was never learned: {learned:?}"
+    );
+}

@@ -1694,6 +1694,19 @@ impl PersonalAutosuggest {
                         if context.is_empty() {
                             changed_unigram = Some(entry);
                         }
+                    } else {
+                        // A newcomer starts at one and cannot beat a table whose
+                        // every entry has been seen twice. Without aging, a full
+                        // overlay would never learn again. Each rejection wears
+                        // the weakest entry down by one, so a habit that keeps
+                        // recurring gets in after a few tries.
+                        let weakest = &mut self.entries[weakest_index];
+                        if weakest.count > 1 {
+                            weakest.count -= 1;
+                            if weakest.context.is_empty() {
+                                self.rebuild_unigram_cache();
+                            }
+                        }
                     }
                 }
             }
@@ -1735,6 +1748,9 @@ impl PersonalAutosuggest {
                         self.text_entries.remove(weakest_index);
                         self.insert_text_entry_sorted(entry);
                         self.weakest_text_index = None;
+                    } else if self.text_entries[weakest_index].count > 1 {
+                        // Same aging as `observe_key`.
+                        self.text_entries[weakest_index].count -= 1;
                     }
                 }
             }
@@ -4121,7 +4137,9 @@ mod tests {
             min_count: 1,
         });
 
-        for _ in 0..2 {
+        // Three sightings each: the two rejections below wear the weakest
+        // entry down to one without letting a newcomer replace it.
+        for _ in 0..3 {
             personal.observe_context_ids_target(&[], 5);
             personal.observe_context_ids_target(&[], 6);
         }
