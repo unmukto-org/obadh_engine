@@ -15,6 +15,9 @@ Normalization, applied to every gold and context string:
 Roman input is lowercased: casual typists do not use Obadh's case-sensitive
 letters (T, D, N, S, R, ...), and phone auto-capitalization adds noise.
 
+BanglaTLit sentences are aligned token by token with a monotonic alignment
+over loose consonant skeletons (romankey.py), keeping one-to-one pairs only.
+
 Splits are the datasets' own published dev/test splits where they exist
 (Dakshina, BanglaTLit). Aksharantar's manually annotated AK-Freq subset only
 appears in its test file, so it is split 50/50 by native word with a seeded
@@ -29,6 +32,9 @@ import os
 import re
 import sys
 import unicodedata
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from romankey import skeleton_similarity  # noqa: E402
 
 SEED = "obadh-romanization-eval-v1"
 
@@ -150,26 +156,88 @@ def prepare_dakshina_sentences(root, writer):
         next_rows(writer, "dakshina-sent", split, sent_id, tokens)
 
 
+def align_tokens(rom, bn):
+    """Monotonic token alignment for sentence pairs whose tokenization differs.
+
+    Moves: one-to-one (cost 1 - skeleton similarity), one-to-two and two-to-one
+    merges, and skips. Returns the one-to-one pairs to keep: those with
+    similarity >= 0.5, plus weaker ones whose path neighbours are confident
+    one-to-one pairs (so a hard spelling inside a well-aligned sentence stays).
+    """
+    n, m = len(rom), len(bn)
+    inf = float("inf")
+    cost = [[inf] * (m + 1) for _ in range(n + 1)]
+    back = [[None] * (m + 1) for _ in range(n + 1)]
+    cost[0][0] = 0.0
+    sim_cache = {}
+
+    def sim(i, j):
+        if (i, j) not in sim_cache:
+            sim_cache[(i, j)] = skeleton_similarity(rom[i], bn[j])
+        return sim_cache[(i, j)]
+
+    for i in range(n + 1):
+        for j in range(m + 1):
+            c = cost[i][j]
+            if c == inf:
+                continue
+            moves = []
+            if i < n and j < m:
+                moves.append((i + 1, j + 1, 1.0 - sim(i, j), "1:1"))
+            if i < n and j + 1 < m:
+                moves.append((i + 1, j + 2, 1.1 - skeleton_similarity(rom[i], bn[j] + bn[j + 1]), "1:2"))
+            if i + 1 < n and j < m:
+                moves.append((i + 2, j + 1, 1.1 - skeleton_similarity(rom[i] + rom[i + 1], bn[j]), "2:1"))
+            if i < n:
+                moves.append((i + 1, j, 0.8, "skip"))
+            if j < m:
+                moves.append((i, j + 1, 0.8, "skip"))
+            for ni, nj, mc, kind in moves:
+                if c + mc < cost[ni][nj]:
+                    cost[ni][nj] = c + mc
+                    back[ni][nj] = (i, j, kind)
+    path, i, j = [], n, m
+    while (i, j) != (0, 0):
+        pi, pj, kind = back[i][j]
+        path.append((kind, pi, pj))
+        i, j = pi, pj
+    path.reverse()
+
+    def confident(k):
+        if k < 0 or k >= len(path):
+            return True
+        kind, a, b = path[k]
+        return kind == "1:1" and sim(a, b) >= 0.5
+
+    keep = []
+    for k, (kind, a, b) in enumerate(path):
+        if kind != "1:1":
+            continue
+        if sim(a, b) >= 0.5 or (sim(a, b) > 0 and confident(k - 1) and confident(k + 1)):
+            keep.append((a, b))
+    return keep
+
+
 def prepare_banglatlit(root, writer, stats):
     base = os.path.join(root, "banglatlit")
     for split, name in (("dev", "BanglaTLiT_val.csv"), ("test", "BanglaTLiT_test.csv")):
-        aligned = skipped = 0
+        tokens = kept = 0
         with open(os.path.join(base, name), encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f):
                 sent_id = row["id"]
                 rom = [strip_edges(t) for t in row["text_transliterated"].split()]
                 bn = [strip_edges(norm_bn(t)) for t in row["text_bengali"].split()]
-                rom = [t for t in rom if t]
+                rom = [t.lower() for t in rom if t]
                 bn = [t for t in bn if t]
                 next_rows(writer, "banglatlit", split, sent_id, bn)
-                if len(rom) != len(bn):
-                    skipped += 1
-                    continue
-                aligned += 1
-                for pos, (r, b) in enumerate(zip(rom, bn)):
-                    active_row(writer, "banglatlit", split, f"{sent_id}:{pos}", r, b, pos=pos)
-        stats[f"banglatlit.{split}.sentences_aligned"] = aligned
-        stats[f"banglatlit.{split}.sentences_skipped_token_count_mismatch"] = skipped
+                tokens += len(rom)
+                for a, b in align_tokens(rom, bn):
+                    # Annotators replaced usernames with ইউজার ("user").
+                    if bn[b] == "\u0987\u0989\u099c\u09be\u09b0" and not rom[a].startswith(("us", "iu", "yu")):
+                        continue
+                    kept += int(active_row(writer, "banglatlit", split, f"{sent_id}:{a}", rom[a], bn[b], pos=a))
+        stats[f"banglatlit.{split}.roman_tokens"] = tokens
+        stats[f"banglatlit.{split}.aligned_word_pairs_kept"] = kept
 
 
 def prepare_aksharantar(root, writer):
