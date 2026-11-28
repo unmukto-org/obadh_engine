@@ -10,13 +10,17 @@ mod trie;
 
 use crate::definitions::consonant_value;
 use canonical::{
-    canonical_conjunct_part, is_special_form_key, is_ya_phola_marker, ya_phola_attaches_to,
+    canonical_conjunct_part, is_antastha_ya_phola, is_special_form_key, is_ya_phola_marker,
+    ya_phola_attaches_to,
 };
 use rules::CONJUNCT_RULES;
 use trie::ConjunctTrie;
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
+
+/// য় + hasant + য, rendered for the `yY` and `YY` signals.
+const ANTASTHA_YA_PHOLA: &str = "\u{09AF}\u{09BC}\u{09CD}\u{09AF}";
 
 /// Structure to store and manage Bengali conjunct definitions.
 #[derive(Debug)]
@@ -62,6 +66,9 @@ impl ConjunctDefinitions {
     pub fn create_conjunct_from_parts(&self, parts: &[&str]) -> Option<&'static str> {
         if parts.len() < 2 {
             return None;
+        }
+        if is_antastha_ya_phola(parts) {
+            return Some(ANTASTHA_YA_PHOLA);
         }
 
         let mut node = self.conjunct_trie.root();

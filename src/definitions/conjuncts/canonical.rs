@@ -18,6 +18,15 @@ pub(super) fn canonical_conjunct_part(part: &str) -> &str {
     }
 }
 
+/// Whether `parts` spell antastha য় + ya-phola (য়্য): `yY` or `YY`.
+///
+/// `yy` is the source inventory's য্য (as in ন্যায্য), and lookups fold `Y` to `y`,
+/// so this form is told apart before that fold. A capital `Y` is the deliberate
+/// ya-phola marker, as in `TrYak`, so it composes onto the য় typed before it.
+pub(super) fn is_antastha_ya_phola(parts: &[&str]) -> bool {
+    matches!(parts, ["y" | "Y", "Y"])
+}
+
 /// Roman markers that request a ya-phola (য-ফলা).
 pub(super) fn is_ya_phola_marker(part: &str) -> bool {
     matches!(part, "y" | "Y")

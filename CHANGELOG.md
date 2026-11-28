@@ -8,6 +8,12 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+### Fixed
+
+- য়্য can now be typed directly: `yY` and `YY` put a ya-phola on য়, so `royYal`
+  gives রয়্যাল and `saiyYed` gives সাইয়্যেদ. `yy` and `zY` stay য্য. This changes
+  `yY` and `YY`, which used to give য্য.
+
 ## [0.9.5] - 2026-10-09
 
 ### Added
