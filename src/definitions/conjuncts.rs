@@ -47,7 +47,20 @@ impl ConjunctDefinitions {
 
     /// Add a conjunct mapping
     fn add_conjunct(&mut self, key: &'static str, value: &'static str) {
-        self.conjunct_trie.insert(key, value);
+        let components = self.components_for_key(key);
+        let parts: Vec<&str> = components
+            .iter()
+            .map(|component| canonical_conjunct_part(component))
+            .collect();
+        self.conjunct_trie.insert_parts(key, &parts, value);
+
+        // `r,,r` + cluster is a pinned explicit spelling of the reph signal
+        // (`r,,rw` → র্ব), so reph keys are also reachable as `r|r|…`.
+        if parts.first() == Some(&"rr") {
+            let mut spelled: Vec<&str> = vec!["r", "r"];
+            spelled.extend_from_slice(&parts[1..]);
+            self.conjunct_trie.insert_parts(key, &spelled, value);
+        }
     }
 
     /// Check if a sequence can form a valid conjunct
@@ -57,7 +70,28 @@ impl ConjunctDefinitions {
 
     /// Create a conjunct from a sequence of consonants
     pub fn create_conjunct(&self, key: &str) -> Option<&'static str> {
-        let node = self.conjunct_trie.advance(self.conjunct_trie.root(), key)?;
+        // Walk the key component by component (longest consonant first, as
+        // `components_for_key` does) without allocating: this runs for every
+        // rendered conjunct.
+        if !key.is_ascii() {
+            return None;
+        }
+        let mut node = self.conjunct_trie.root();
+        let mut start = 0;
+        while start < key.len() {
+            let mut length = key.len() - start;
+            while length > 1 {
+                let candidate = &key[start..start + length];
+                if consonant_value(candidate).is_some() || is_special_form_key(candidate) {
+                    break;
+                }
+                length -= 1;
+            }
+            node = self
+                .conjunct_trie
+                .advance(node, canonical_conjunct_part(&key[start..start + length]))?;
+            start += length;
+        }
         self.conjunct_trie.value(node)
     }
 
@@ -73,9 +107,7 @@ impl ConjunctDefinitions {
 
         let mut node = self.conjunct_trie.root();
         for part in parts {
-            node = self
-                .conjunct_trie
-                .advance(node, canonical_conjunct_part(part))?;
+            node = self.advance_conjunct_match(node, part)?;
         }
 
         self.conjunct_trie.value(node)
@@ -161,6 +193,13 @@ impl ConjunctDefinitions {
 
     /// Advance an incremental conjunct match by one romanized component.
     pub(crate) fn advance_conjunct_match(&self, node: usize, part: &str) -> Option<usize> {
+        // A reph-over-consonant unit (`rrk`) carries two components in one part.
+        if let Some(base) = part.strip_prefix("rr").filter(|base| !base.is_empty()) {
+            let node = self.conjunct_trie.advance(node, "rr")?;
+            return self
+                .conjunct_trie
+                .advance(node, canonical_conjunct_part(base));
+        }
         self.conjunct_trie
             .advance(node, canonical_conjunct_part(part))
     }

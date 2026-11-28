@@ -201,3 +201,26 @@ fn explicit_hasant_extends_the_implicit_cluster_before_it() {
         ("ks,,m", "ক্স্ম"),
     ]);
 }
+
+/// Conjunct lookup concatenates component bytes, so `k`+`s`+`h` is read as
+/// the `ksh` rule and `x`+`h` (ক্স + হ) becomes ক্ষ.
+#[test]
+fn conjunct_lookup_respects_component_boundaries() {
+    check(&[
+        // x is ক্স (simplified_rules.md:198), h is হ.
+        ("xh", "ক্সহ"),
+        ("exhOsT", "এক্সহোস্ট"),
+        // q is ক (simplified_rules.md:196).
+        ("qhra", "কহ্রা"),
+        // `H` falls back to the one-letter `h` rule (simplified_rules.md:33);
+        // `sH` alone already renders সহ.
+        ("ksH", "ক্সহ"),
+        ("kkH", "ক্কহ"),
+        ("ttH", "ত্তহ"),
+        ("dHr", "দহ্র"),
+        // Explicit hasant joins exactly the consonants typed (simplified_rules.md:84).
+        ("k,,s,,h", "ক্স্হ"),
+        ("t,,t,,h", "ত্ত্হ"),
+        ("N,,g,,k", "ণ্গ্ক"),
+    ]);
+}

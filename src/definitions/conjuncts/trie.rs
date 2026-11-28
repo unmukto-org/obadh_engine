@@ -1,3 +1,6 @@
+/// Edge label that closes one component. Never appears in a roman rule key.
+const COMPONENT_END: u8 = 0x1F;
+
 #[derive(Debug)]
 pub(super) struct ConjunctTrie {
     nodes: Vec<ConjunctTrieNode>,
@@ -27,16 +30,24 @@ impl ConjunctTrie {
         0
     }
 
-    pub(super) fn insert(&mut self, key: &'static str, value: &'static str) {
+    /// Insert a conjunct as a sequence of canonical components. A separator
+    /// edge closes every component, so `k|sh` and `k|s|h` are different paths
+    /// even though their bytes concatenate to the same string.
+    pub(super) fn insert_parts(&mut self, key: &str, parts: &[&str], value: &'static str) {
         let mut node = self.root();
 
-        for byte in key.bytes() {
-            node = self.child_or_insert(node, byte);
+        for part in parts {
+            for byte in part.bytes() {
+                node = self.child_or_insert(node, byte);
+            }
+            node = self.child_or_insert(node, COMPONENT_END);
         }
 
+        // Alias keys (`ky`/`kY`, `jj`/`jJ`) canonicalize to the same component
+        // path; they must agree on the value.
         assert!(
-            self.nodes[node].value.is_none(),
-            "duplicate conjunct trie key: {key}"
+            self.nodes[node].value.is_none() || self.nodes[node].value == Some(value),
+            "conflicting conjunct trie key: {key}"
         );
         self.nodes[node].value = Some(value);
     }
@@ -54,7 +65,7 @@ impl ConjunctTrie {
             current = self.nodes.get(current)?.child(byte)?;
         }
 
-        Some(current)
+        self.nodes.get(current)?.child(COMPONENT_END)
     }
 
     pub(super) fn value(&self, node: usize) -> Option<&'static str> {
