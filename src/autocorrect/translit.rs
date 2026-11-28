@@ -443,6 +443,8 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         let Some(input) = translit_channel_input(roman) else {
             return Vec::new();
         };
+        // The channel reads the trimmed input, so compare like with like.
+        let baseline = baseline.trim();
         let words = self.decode(lexicon, &input, TRANSLIT_BEAM, TRANSLIT_DECODE_LIMIT);
         let mut scored: Vec<(f32, TranslitCandidate)> = words
             .into_iter()
@@ -557,6 +559,121 @@ mod tests {
         assert_eq!(translit_channel_input("t``"), None);
         assert_eq!(translit_channel_input("12"), None);
         assert_eq!(translit_channel_input(""), None);
+    }
+
+    /// A unigram-only artifact over `(roman, bangla, logp)` graphones.
+    fn artifact(graphones: &[(&str, &str, f32)]) -> Vec<u8> {
+        let mut sorted = graphones.to_vec();
+        sorted.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        let mut entries = vec![("", "", -1.0_f32), ("", "", -1.0)];
+        entries.extend(sorted);
+        let (mut roman, mut bangla) = (Vec::new(), Vec::new());
+        let mut table = Vec::new();
+        let mut unigrams = Vec::new();
+        for (r, b, logp) in &entries {
+            table.extend_from_slice(&(roman.len() as u32).to_le_bytes());
+            table.extend_from_slice(&(bangla.len() as u32).to_le_bytes());
+            table.extend_from_slice(&[r.len() as u8, b.len() as u8, 0, 0]);
+            roman.extend_from_slice(r.as_bytes());
+            bangla.extend_from_slice(b.as_bytes());
+            unigrams.extend_from_slice(&logp.to_le_bytes());
+            unigrams.extend_from_slice(&0.0_f32.to_le_bytes());
+        }
+        let mut bytes = MAGIC.to_vec();
+        for value in [
+            VERSION,
+            entries.len() as u32,
+            0,
+            0,
+            0,
+            roman.len() as u32,
+            bangla.len() as u32,
+            0,
+        ] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend(table);
+        bytes.extend(unigrams);
+        bytes.extend(roman);
+        bytes.extend(bangla);
+        bytes
+    }
+
+    fn lexicon(words: &[(&str, u64)]) -> fst::Map<Vec<u8>> {
+        let mut sorted = words.to_vec();
+        sorted.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        let mut builder = fst::MapBuilder::memory();
+        for (word, frequency) in sorted {
+            builder.insert(word.as_bytes(), frequency).unwrap();
+        }
+        builder.into_map()
+    }
+
+    fn ami_model() -> TranslitModel {
+        TranslitModel::from_data(artifact(&[
+            ("a", "আ", -1.0),
+            ("a", "া", -1.0),
+            ("m", "ম", -1.0),
+            ("i", "ি", -1.0),
+            ("r", "র", -1.0),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn decodes_lexicon_words_and_excludes_the_baseline() {
+        let model = ami_model();
+        let words = lexicon(&[("আমি", 900), ("আমার", 500), ("আম", 40)]);
+        let decoded = model.decode(&words, "ami", TRANSLIT_BEAM, 8);
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].text, "আমি");
+        assert_eq!(decoded[0].frequency, 900);
+
+        assert!(model.candidates(&words, "ami", "আমি", 8).is_empty());
+        let other = model.candidates(&words, "amar", "আমর", 8);
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].text, "আমার");
+        assert_eq!(other[0].source, FstCandidateSource::Transliteration);
+        assert_eq!(other[0].confidence, Some(1000));
+    }
+
+    #[test]
+    fn padded_input_still_recognises_its_baseline() {
+        // The channel trims the Roman input, so the baseline it is compared
+        // with has to be trimmed too. Otherwise the typed word comes back as
+        // its own correction at full confidence.
+        let model = ami_model();
+        let words = lexicon(&[("আমি", 900), ("আমার", 500)]);
+        for (roman, baseline) in [("ami ", "আমি "), (" ami", " আমি"), ("ami\n", "আমি\n")]
+        {
+            let candidates = model.candidates(&words, roman, baseline, 8);
+            assert!(
+                candidates.is_empty(),
+                "{roman:?} offered {:?}",
+                candidates.iter().map(|c| &c.text).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn listed_words_are_never_offered_but_keep_their_share() {
+        let model = TranslitModel::from_data(artifact(&[
+            ("kh", "খ", -1.0),
+            ("a", "া", -1.0),
+            ("n", "ন", -1.0),
+            ("k", "ক", -1.0),
+            ("i", "ি", -1.0),
+            ("i", "া", -1.0),
+        ]))
+        .unwrap();
+        let words = lexicon(&[("খানকি", 500), ("খানকা", 500)]);
+        assert!(crate::safety::is_suppressed("খানকি"));
+        assert!(!crate::safety::is_suppressed("খানকা"));
+        let candidates = model.candidates(&words, "khanki", "খাঙ্কি", 8);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].text, "খানকা");
+        // The listed twin still holds half of the posterior.
+        assert_eq!(candidates[0].confidence, Some(500));
     }
 
     #[test]
