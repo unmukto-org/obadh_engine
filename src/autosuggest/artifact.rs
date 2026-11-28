@@ -5,17 +5,31 @@ use std::str;
 pub(crate) const MAGIC: &[u8; 16] = b"OBAUTOSUGLM_V1\0\0";
 pub(crate) const MAGIC_V2: &[u8; 16] = b"OBAUTOSUGLM_V2\0\0";
 pub(crate) const MAGIC_V3: &[u8; 16] = b"OBAUTOSUGLM_V3\0\0";
+pub(crate) const MAGIC_V4: &[u8; 16] = b"OBAUTOSUGLM_V4\0\0";
 pub(crate) const VERSION: u32 = 1;
 pub(crate) const VERSION_V2: u32 = 2;
 pub(crate) const VERSION_V3: u32 = 3;
+/// Interpolated backoff artifacts: candidates carry a quantized cost
+/// (`-ln P * 2048`, saturating at `u16::MAX`) and every context row carries the cost of backing
+/// off from it, so candidates from different orders compare on one scale.
+pub(crate) const VERSION_V4: u32 = 4;
 
 pub(crate) const HEADER_LEN: usize = 52;
 pub(crate) const HEADER_LEN_V2: usize = 56;
 pub(crate) const HEADER_LEN_V3: usize = 60;
+pub(crate) const HEADER_LEN_V4: usize = 60;
 pub(crate) const ID_TOKEN_RECORD_LEN: usize = 8;
 pub(crate) const TOKEN_INDEX_RECORD_LEN: usize = 12;
 pub(crate) const CANDIDATE_RECORD_LEN: usize = 12;
 pub(crate) const COUNT_CANDIDATE_RECORD_LEN: usize = 8;
+/// V4 candidate record: `u16` token id, `u16` cost, `u32` count.
+pub(crate) const COST_CANDIDATE_RECORD_LEN: usize = 8;
+/// V4 token ids are stored as `u16`.
+pub(crate) const MAX_V4_VOCAB_SIZE: u32 = 1 << 16;
+/// V4 rows keep the row layouts of V2/V3 but split the `u32` length field:
+/// the low 16 bits are the candidate count and the high 16 bits are the
+/// row's backoff cost, on the same scale as candidate costs.
+pub(crate) const V4_ROW_LEN_MASK: u32 = 0xffff;
 pub(crate) const BIGRAM_ROW_LEN: usize = 12;
 pub(crate) const TRIGRAM_ROW_LEN: usize = 16;
 pub(crate) const FOURGRAM_ROW_LEN: usize = 20;
@@ -101,7 +115,7 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
     let magic = bytes
         .get(..MAGIC.len())
         .ok_or(AutosuggestArtifactError::UnexpectedEof)?;
-    if magic != MAGIC && magic != MAGIC_V2 && magic != MAGIC_V3 {
+    if magic != MAGIC && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4 {
         return Err(AutosuggestArtifactError::InvalidMagic);
     }
 
@@ -109,6 +123,7 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
     if (magic == MAGIC && version != VERSION)
         || (magic == MAGIC_V2 && version != VERSION_V2)
         || (magic == MAGIC_V3 && version != VERSION_V3)
+        || (magic == MAGIC_V4 && version != VERSION_V4)
     {
         return Err(AutosuggestArtifactError::UnsupportedVersion(version));
     }
@@ -125,6 +140,12 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
                 return Err(AutosuggestArtifactError::UnexpectedEof);
             }
             HEADER_LEN_V3
+        }
+        VERSION_V4 => {
+            if bytes.len() < HEADER_LEN_V4 {
+                return Err(AutosuggestArtifactError::UnexpectedEof);
+            }
+            HEADER_LEN_V4
         }
         _ => return Err(AutosuggestArtifactError::UnsupportedVersion(version)),
     };
@@ -156,7 +177,7 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
             token_bytes_len: read_u32(bytes, 48)?,
             vocab_fingerprint: read_u32(bytes, 52)?,
         },
-        VERSION_V3 => Header {
+        VERSION_V3 | VERSION_V4 => Header {
             version,
             vocab_size: read_u32(bytes, 20)?,
             token_index_count: read_u32(bytes, 24)?,
@@ -177,6 +198,12 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
     }
     if header.candidate_record_len as usize != CANDIDATE_RECORD_LEN
         && header.candidate_record_len as usize != COUNT_CANDIDATE_RECORD_LEN
+    {
+        return Err(AutosuggestArtifactError::InvalidSectionLayout);
+    }
+    if version == VERSION_V4
+        && (header.candidate_record_len as usize != COST_CANDIDATE_RECORD_LEN
+            || header.vocab_size > MAX_V4_VOCAB_SIZE)
     {
         return Err(AutosuggestArtifactError::InvalidSectionLayout);
     }
@@ -305,14 +332,121 @@ fn checked_advance(
 #[cfg(test)]
 pub(crate) mod test_support {
     use super::{
-        CANDIDATE_RECORD_LEN, COUNT_CANDIDATE_RECORD_LEN, MAGIC, MAGIC_V2, MAGIC_V3, VERSION,
-        VERSION_V2, VERSION_V3,
+        CANDIDATE_RECORD_LEN, COST_CANDIDATE_RECORD_LEN, COUNT_CANDIDATE_RECORD_LEN, MAGIC,
+        MAGIC_V2, MAGIC_V3, MAGIC_V4, VERSION, VERSION_V2, VERSION_V3, VERSION_V4,
     };
 
     #[derive(Debug, Clone)]
     pub(crate) struct Row {
         pub(crate) context: Vec<u32>,
         pub(crate) candidates: Vec<(u32, u32, i32)>,
+    }
+
+    /// A V4 context row: candidates are `(token, count, cost)` sorted by cost.
+    #[derive(Debug, Clone)]
+    pub(crate) struct CostRow {
+        pub(crate) context: Vec<u32>,
+        pub(crate) backoff_cost: u16,
+        pub(crate) candidates: Vec<(u32, u32, u16)>,
+    }
+
+    pub(crate) fn build_cost_fixture(
+        tokens: &[&str],
+        unigrams: &[(u32, u32, u16)],
+        rows: &[CostRow],
+    ) -> Vec<u8> {
+        let (id_records, token_index, token_bytes) = token_sections(tokens);
+        let mut bigram_rows = Vec::new();
+        let mut trigram_rows = Vec::new();
+        let mut fourgram_rows = Vec::new();
+        let mut candidates = Vec::new();
+        for row in rows {
+            let start = candidates.len() as u32;
+            candidates.extend_from_slice(&row.candidates);
+            let len = row.candidates.len() as u32 | (u32::from(row.backoff_cost) << 16);
+            match row.context.as_slice() {
+                [a] => bigram_rows.push((vec![*a], start, len)),
+                [a, b] => trigram_rows.push((vec![*a, *b], start, len)),
+                [a, b, c] => fourgram_rows.push((vec![*a, *b, *c], start, len)),
+                _ => panic!("fixture rows must be bigram, trigram, or fourgram contexts"),
+            }
+        }
+        bigram_rows.sort();
+        trigram_rows.sort();
+        fourgram_rows.sort();
+
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(MAGIC_V4);
+        for value in [
+            VERSION_V4,
+            tokens.len() as u32,
+            tokens.len() as u32,
+            unigrams.len() as u32,
+            bigram_rows.len() as u32,
+            trigram_rows.len() as u32,
+            fourgram_rows.len() as u32,
+            candidates.len() as u32,
+            token_bytes.len() as u32,
+            0,
+            COST_CANDIDATE_RECORD_LEN as u32,
+        ] {
+            write_u32(&mut bytes, value);
+        }
+        for (offset, len) in &id_records {
+            write_u32(&mut bytes, *offset);
+            write_u32(&mut bytes, *len);
+        }
+        for (_, offset, len, id) in &token_index {
+            write_u32(&mut bytes, *offset);
+            write_u32(&mut bytes, *len);
+            write_u32(&mut bytes, *id);
+        }
+        let write_cost_record = |bytes: &mut Vec<u8>, (token, count, cost): (u32, u32, u16)| {
+            bytes.extend_from_slice(&(token as u16).to_le_bytes());
+            bytes.extend_from_slice(&cost.to_le_bytes());
+            write_u32(bytes, count);
+        };
+        for record in unigrams {
+            write_cost_record(&mut bytes, *record);
+        }
+        for rows in [&bigram_rows, &trigram_rows, &fourgram_rows] {
+            for (context, start, len) in rows.iter() {
+                for id in context {
+                    write_u32(&mut bytes, *id);
+                }
+                write_u32(&mut bytes, *start);
+                write_u32(&mut bytes, *len);
+            }
+        }
+        for record in &candidates {
+            write_cost_record(&mut bytes, *record);
+        }
+        bytes.extend_from_slice(&token_bytes);
+        bytes
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn token_sections(
+        tokens: &[&str],
+    ) -> (Vec<(u32, u32)>, Vec<(Vec<u8>, u32, u32, u32)>, Vec<u8>) {
+        let mut token_bytes = Vec::new();
+        let mut id_records = Vec::new();
+        for token in tokens {
+            let offset = token_bytes.len() as u32;
+            token_bytes.extend_from_slice(token.as_bytes());
+            id_records.push((offset, token.len() as u32));
+        }
+        let mut token_index = id_records
+            .iter()
+            .enumerate()
+            .map(|(id, (offset, len))| {
+                let start = *offset as usize;
+                let end = start + *len as usize;
+                (token_bytes[start..end].to_vec(), *offset, *len, id as u32)
+            })
+            .collect::<Vec<_>>();
+        token_index.sort_by(|left, right| left.0.cmp(&right.0));
+        (id_records, token_index, token_bytes)
     }
 
     pub(crate) fn build_fixture(

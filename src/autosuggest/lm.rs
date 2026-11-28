@@ -9,7 +9,8 @@ use std::path::Path;
 use super::artifact::{
     parse_layout, read_i32, read_u32, token_slice, AutosuggestArtifactError, Layout,
     BIGRAM_ROW_LEN, CANDIDATE_RECORD_LEN, COUNT_CANDIDATE_RECORD_LEN, FOURGRAM_ROW_LEN,
-    ID_TOKEN_RECORD_LEN, TOKEN_INDEX_RECORD_LEN, TRIGRAM_ROW_LEN, VERSION_V2,
+    ID_TOKEN_RECORD_LEN, TOKEN_INDEX_RECORD_LEN, TRIGRAM_ROW_LEN, V4_ROW_LEN_MASK, VERSION_V2,
+    VERSION_V4,
 };
 
 pub const DEFAULT_AUTOSUGGEST_CANDIDATES: usize = 5;
@@ -149,13 +150,16 @@ pub fn scorer_candidate_i32s_for_candidates_into(
 /// outside the LM avoids rescanning committed text on every keystroke. Unknown
 /// or special token IDs clear the recent context. Sentence-start state is
 /// tracked separately so the LM can use its learned `<bos>` row without
-/// treating an unknown in-sentence token as a boundary.
+/// treating an unknown in-sentence token as a boundary. V4 artifacts also
+/// anchor the first words of a sentence on `<bos>` (`<bos> আমি` is a trigram
+/// row), which needs to know whether the recent IDs began at a sentence start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct AutosuggestContext {
     token_count: usize,
     ids: [u32; MAX_AUTOSUGGEST_RERANK_CONTEXT_TOKENS],
     id_len: usize,
     at_sentence_start: bool,
+    recent_from_sentence_start: bool,
 }
 
 impl AutosuggestContext {
@@ -165,6 +169,7 @@ impl AutosuggestContext {
             ids: [0; MAX_AUTOSUGGEST_RERANK_CONTEXT_TOKENS],
             id_len: 0,
             at_sentence_start: true,
+            recent_from_sentence_start: true,
         }
     }
 
@@ -172,16 +177,25 @@ impl AutosuggestContext {
         self.token_count = 0;
         self.id_len = 0;
         self.at_sentence_start = true;
+        self.recent_from_sentence_start = true;
     }
 
     pub fn clear_recent(&mut self) {
         self.id_len = 0;
         self.at_sentence_start = false;
+        self.recent_from_sentence_start = false;
     }
 
     pub fn push_boundary(&mut self) {
         self.id_len = 0;
         self.at_sentence_start = true;
+        self.recent_from_sentence_start = true;
+    }
+
+    /// Whether every recent ID was committed since the last sentence start, so
+    /// `<bos>` can precede them as model context.
+    pub fn recent_from_sentence_start(self) -> bool {
+        self.recent_from_sentence_start
     }
 
     pub fn token_count(self) -> usize {
@@ -205,9 +219,15 @@ impl AutosuggestContext {
         self.at_sentence_start = false;
         match token_id {
             Some(id) if id > UNK_ID => {
+                if self.id_len == MAX_AUTOSUGGEST_RERANK_CONTEXT_TOKENS {
+                    self.recent_from_sentence_start = false;
+                }
                 push_recent_context_id(&mut self.ids, &mut self.id_len, id);
             }
-            _ => self.id_len = 0,
+            _ => {
+                self.id_len = 0;
+                self.recent_from_sentence_start = false;
+            }
         }
     }
 
@@ -261,6 +281,12 @@ pub struct AutosuggestLm<D: AsRef<[u8]> = Vec<u8>> {
     layout: Layout,
     score_mode: ScoreMode,
     vocab_fingerprint: u32,
+}
+
+/// Per-row state for merging candidates: the accumulated backoff cost.
+#[derive(Debug, Clone, Copy)]
+struct MergePass {
+    backoff: i32,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -581,6 +607,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         let model_context_len = copy_model_context_ids(
             context,
             self.model_context_token_limit(),
+            self.layout.header.version == VERSION_V4,
             &mut model_context_ids,
         );
         let model_context = &model_context_ids[..model_context_len];
@@ -592,7 +619,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         let matched_context_token_count = if context.is_sentence_start() {
             0
         } else {
-            model_context_len
+            model_context.iter().filter(|id| **id != BOS_ID).count()
         };
         self.suggest_for_token_ids_into(
             context.token_count(),
@@ -614,6 +641,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         let model_context_len = copy_model_context_ids(
             context,
             self.model_context_token_limit(),
+            self.layout.header.version == VERSION_V4,
             &mut model_context_ids,
         );
         let model_context = &model_context_ids[..model_context_len];
@@ -625,7 +653,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         let matched_context_token_count = if context.is_sentence_start() {
             0
         } else {
-            model_context_len
+            model_context.iter().filter(|id| **id != BOS_ID).count()
         };
         self.suggest_ids_for_token_ids_into(
             context.token_count(),
@@ -822,31 +850,49 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
             );
         }
 
+        // Each row found adds its backoff cost to every lower-order candidate,
+        // so all orders compete on one interpolated scale (zero before V4).
+        let mut backoff = 0_i32;
         if let [.., prefix1, prefix2, prefix3] = context_ids {
             if let Some(row) = self.find_fourgram_row(*prefix1, *prefix2, *prefix3)? {
                 self.merge_candidates(
-                    row.0,
-                    row.1,
+                    row,
                     AutosuggestSource::Fourgram,
                     limit,
+                    MergePass { backoff },
                     candidates,
                 )?;
+                backoff = backoff.saturating_add(row.2);
             }
         }
 
         if let [.., prefix1, prefix2] = context_ids {
             if let Some(row) = self.find_trigram_row(*prefix1, *prefix2)? {
-                self.merge_candidates(row.0, row.1, AutosuggestSource::Trigram, limit, candidates)?;
+                self.merge_candidates(
+                    row,
+                    AutosuggestSource::Trigram,
+                    limit,
+                    MergePass { backoff },
+                    candidates,
+                )?;
+                backoff = backoff.saturating_add(row.2);
             }
         }
 
         if let Some(prefix) = context_ids.last().copied() {
             if let Some(row) = self.find_bigram_row(prefix)? {
-                self.merge_candidates(row.0, row.1, AutosuggestSource::Bigram, limit, candidates)?;
+                self.merge_candidates(
+                    row,
+                    AutosuggestSource::Bigram,
+                    limit,
+                    MergePass { backoff },
+                    candidates,
+                )?;
+                backoff = backoff.saturating_add(row.2);
             }
         }
 
-        self.merge_unigrams(limit, candidates)?;
+        self.merge_unigrams(limit, MergePass { backoff }, candidates)?;
 
         Ok(AutosuggestMetadata {
             context_token_count,
@@ -873,43 +919,47 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
             );
         }
 
+        let mut backoff = 0_i32;
         if let [.., prefix1, prefix2, prefix3] = context_ids {
             if let Some(row) = self.find_fourgram_row(*prefix1, *prefix2, *prefix3)? {
                 self.merge_candidate_ids(
-                    row.0,
-                    row.1,
+                    row,
                     AutosuggestSource::Fourgram,
                     limit,
+                    MergePass { backoff },
                     candidates,
                 )?;
+                backoff = backoff.saturating_add(row.2);
             }
         }
 
         if let [.., prefix1, prefix2] = context_ids {
             if let Some(row) = self.find_trigram_row(*prefix1, *prefix2)? {
                 self.merge_candidate_ids(
-                    row.0,
-                    row.1,
+                    row,
                     AutosuggestSource::Trigram,
                     limit,
+                    MergePass { backoff },
                     candidates,
                 )?;
+                backoff = backoff.saturating_add(row.2);
             }
         }
 
         if let Some(prefix) = context_ids.last().copied() {
             if let Some(row) = self.find_bigram_row(prefix)? {
                 self.merge_candidate_ids(
-                    row.0,
-                    row.1,
+                    row,
                     AutosuggestSource::Bigram,
                     limit,
+                    MergePass { backoff },
                     candidates,
                 )?;
+                backoff = backoff.saturating_add(row.2);
             }
         }
 
-        self.merge_unigram_ids(limit, candidates)?;
+        self.merge_unigram_ids(limit, MergePass { backoff }, candidates)?;
 
         Ok(AutosuggestMetadata {
             context_token_count,
@@ -1033,7 +1083,20 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         })
     }
 
-    fn find_bigram_row(&self, prefix: u32) -> Result<Option<(u32, u32)>, AutosuggestArtifactError> {
+    /// Split a row's length field into `(start, len, backoff_cost)`. Only V4
+    /// rows carry a backoff cost; older rows back off for free.
+    fn row_span(&self, start: u32, len: u32) -> (u32, u32, i32) {
+        if self.layout.header.version == VERSION_V4 {
+            (start, len & V4_ROW_LEN_MASK, (len >> 16) as i32)
+        } else {
+            (start, len, 0)
+        }
+    }
+
+    fn find_bigram_row(
+        &self,
+        prefix: u32,
+    ) -> Result<Option<(u32, u32, i32)>, AutosuggestArtifactError> {
         let bytes = self.bytes.as_ref();
         let mut low = 0_usize;
         let mut high = self.layout.header.bigram_row_count as usize;
@@ -1047,7 +1110,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
                 std::cmp::Ordering::Equal => {
                     let start = read_u32(bytes, offset + 4)?;
                     let len = read_u32(bytes, offset + 8)?;
-                    return Ok(Some((start, len)));
+                    return Ok(Some(self.row_span(start, len)));
                 }
                 std::cmp::Ordering::Greater => high = mid,
             }
@@ -1061,7 +1124,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         prefix1: u32,
         prefix2: u32,
         prefix3: u32,
-    ) -> Result<Option<(u32, u32)>, AutosuggestArtifactError> {
+    ) -> Result<Option<(u32, u32, i32)>, AutosuggestArtifactError> {
         let bytes = self.bytes.as_ref();
         let mut low = 0_usize;
         let mut high = self.layout.header.fourgram_row_count as usize;
@@ -1080,7 +1143,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
                 std::cmp::Ordering::Equal => {
                     let start = read_u32(bytes, offset + 12)?;
                     let len = read_u32(bytes, offset + 16)?;
-                    return Ok(Some((start, len)));
+                    return Ok(Some(self.row_span(start, len)));
                 }
                 std::cmp::Ordering::Greater => high = mid,
             }
@@ -1093,7 +1156,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         &self,
         prefix1: u32,
         prefix2: u32,
-    ) -> Result<Option<(u32, u32)>, AutosuggestArtifactError> {
+    ) -> Result<Option<(u32, u32, i32)>, AutosuggestArtifactError> {
         let bytes = self.bytes.as_ref();
         let mut low = 0_usize;
         let mut high = self.layout.header.trigram_row_count as usize;
@@ -1108,7 +1171,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
                 std::cmp::Ordering::Equal => {
                     let start = read_u32(bytes, offset + 8)?;
                     let len = read_u32(bytes, offset + 12)?;
-                    return Ok(Some((start, len)));
+                    return Ok(Some(self.row_span(start, len)));
                 }
                 std::cmp::Ordering::Greater => high = mid,
             }
@@ -1120,13 +1183,14 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
     fn merge_unigrams<'a>(
         &'a self,
         limit: usize,
+        pass: MergePass,
         output: &mut Vec<AutosuggestCandidate<'a>>,
     ) -> Result<(), AutosuggestArtifactError> {
         let len = self.layout.header.unigram_count as usize;
         let record_len = self.candidate_record_len();
         for index in 0..len {
             let offset = self.layout.sections.unigrams + index * record_len;
-            if self.merge_candidate_at(offset, AutosuggestSource::Unigram, limit, output)?
+            if self.merge_candidate_at(offset, AutosuggestSource::Unigram, limit, pass, output)?
                 == MergeStatus::Stop
             {
                 break;
@@ -1138,14 +1202,20 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
     fn merge_unigram_ids(
         &self,
         limit: usize,
+        pass: MergePass,
         output: &mut Vec<AutosuggestCandidateId>,
     ) -> Result<(), AutosuggestArtifactError> {
         let len = self.layout.header.unigram_count as usize;
         let record_len = self.candidate_record_len();
         for index in 0..len {
             let offset = self.layout.sections.unigrams + index * record_len;
-            if self.merge_candidate_id_at(offset, AutosuggestSource::Unigram, limit, output)?
-                == MergeStatus::Stop
+            if self.merge_candidate_id_at(
+                offset,
+                AutosuggestSource::Unigram,
+                limit,
+                pass,
+                output,
+            )? == MergeStatus::Stop
             {
                 break;
             }
@@ -1189,10 +1259,10 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
 
     fn merge_candidates<'a>(
         &'a self,
-        start: u32,
-        len: u32,
+        (start, len, _): (u32, u32, i32),
         source: AutosuggestSource,
         limit: usize,
+        pass: MergePass,
         output: &mut Vec<AutosuggestCandidate<'a>>,
     ) -> Result<(), AutosuggestArtifactError> {
         let start = start as usize;
@@ -1207,7 +1277,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         let record_len = self.candidate_record_len();
         for index in start..end {
             let offset = self.layout.sections.candidates + index * record_len;
-            if self.merge_candidate_at(offset, source, limit, output)? == MergeStatus::Stop {
+            if self.merge_candidate_at(offset, source, limit, pass, output)? == MergeStatus::Stop {
                 break;
             }
         }
@@ -1217,10 +1287,10 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
 
     fn merge_candidate_ids(
         &self,
-        start: u32,
-        len: u32,
+        (start, len, _): (u32, u32, i32),
         source: AutosuggestSource,
         limit: usize,
+        pass: MergePass,
         output: &mut Vec<AutosuggestCandidateId>,
     ) -> Result<(), AutosuggestArtifactError> {
         let start = start as usize;
@@ -1235,7 +1305,8 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         let record_len = self.candidate_record_len();
         for index in start..end {
             let offset = self.layout.sections.candidates + index * record_len;
-            if self.merge_candidate_id_at(offset, source, limit, output)? == MergeStatus::Stop {
+            if self.merge_candidate_id_at(offset, source, limit, pass, output)? == MergeStatus::Stop
+            {
                 break;
             }
         }
@@ -1358,10 +1429,12 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         offset: usize,
         source: AutosuggestSource,
         limit: usize,
+        pass: MergePass,
         output: &mut Vec<AutosuggestCandidate<'a>>,
     ) -> Result<MergeStatus, AutosuggestArtifactError> {
         let bytes = self.bytes.as_ref();
-        let record = read_candidate_record(bytes, self.layout, offset)?;
+        let mut record = read_candidate_record(bytes, self.layout, offset)?;
+        record.score = record.score.saturating_sub(pass.backoff);
         let token_id = record.token_id;
         if token_id <= UNK_ID {
             return Ok(MergeStatus::Continue);
@@ -1421,10 +1494,12 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
         offset: usize,
         source: AutosuggestSource,
         limit: usize,
+        pass: MergePass,
         output: &mut Vec<AutosuggestCandidateId>,
     ) -> Result<MergeStatus, AutosuggestArtifactError> {
         let bytes = self.bytes.as_ref();
-        let record = read_candidate_record(bytes, self.layout, offset)?;
+        let mut record = read_candidate_record(bytes, self.layout, offset)?;
+        record.score = record.score.saturating_sub(pass.backoff);
         let token_id = record.token_id;
         if token_id <= UNK_ID {
             return Ok(MergeStatus::Continue);
@@ -1512,6 +1587,15 @@ fn read_candidate_record(
     layout: Layout,
     offset: usize,
 ) -> Result<CandidateRecord, AutosuggestArtifactError> {
+    if layout.header.version == VERSION_V4 {
+        // u16 token, u16 cost (-ln P scaled), u32 count. Higher score is better.
+        let packed = read_u32(bytes, offset)?;
+        return Ok(CandidateRecord {
+            token_id: packed & 0xffff,
+            count: read_u32(bytes, offset + 4)?,
+            score: -((packed >> 16) as i32),
+        });
+    }
     let token_id = read_u32(bytes, offset)?;
     let count = read_u32(bytes, offset + 4)?;
     let score = match layout.header.candidate_record_len as usize {
@@ -1527,6 +1611,9 @@ fn read_candidate_record(
 }
 
 fn detect_score_mode(bytes: &[u8], layout: Layout) -> Result<ScoreMode, AutosuggestArtifactError> {
+    if layout.header.version == VERSION_V4 {
+        return Ok(ScoreMode::InterpolatedScore);
+    }
     if layout.header.candidate_record_len as usize == COUNT_CANDIDATE_RECORD_LEN {
         return Ok(ScoreMode::BackoffOrder);
     }
@@ -1643,6 +1730,7 @@ fn compute_artifact_fingerprint(bytes: &[u8]) -> u64 {
 fn copy_model_context_ids(
     context: AutosuggestContext,
     max_context_tokens: usize,
+    anchor_sentence_start: bool,
     output: &mut [u32; MAX_AUTOSUGGEST_CONTEXT_TOKENS],
 ) -> usize {
     if context.is_sentence_start() {
@@ -1651,6 +1739,14 @@ fn copy_model_context_ids(
     }
     let ids = context.recent_token_ids();
     let max_context_tokens = max_context_tokens.min(output.len());
+    if anchor_sentence_start
+        && context.recent_from_sentence_start()
+        && ids.len() < max_context_tokens
+    {
+        output[0] = BOS_ID;
+        output[1..=ids.len()].copy_from_slice(ids);
+        return ids.len() + 1;
+    }
     let start = ids.len().saturating_sub(max_context_tokens);
     let ids = &ids[start..];
     output[..ids.len()].copy_from_slice(ids);
@@ -1709,7 +1805,7 @@ fn is_editor_boundary(ch: char) -> bool {
 mod tests {
     use super::*;
     use crate::autosuggest::artifact::{
-        test_support::{build_count_fixture, build_fixture, Row},
+        test_support::{build_cost_fixture, build_count_fixture, build_fixture, CostRow, Row},
         COUNT_CANDIDATE_RECORD_LEN, VERSION, VERSION_V2, VERSION_V3,
     };
 
@@ -2502,6 +2598,103 @@ mod tests {
                 ("না", AutosuggestSource::Unigram)
             ]
         );
+    }
+
+    #[test]
+    fn v4_backoff_costs_rank_candidates_across_orders() {
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "আজ", "যাব", "না", "ভাত"];
+        let lm = AutosuggestLm::from_bytes(build_cost_fixture(
+            &tokens,
+            &[(7, 1000, 100), (6, 900, 300)],
+            &[
+                CostRow {
+                    context: vec![3, 4],
+                    backoff_cost: 2000,
+                    candidates: vec![(5, 9, 1000)],
+                },
+                CostRow {
+                    context: vec![4],
+                    backoff_cost: 500,
+                    candidates: vec![(6, 50, 200), (5, 30, 900)],
+                },
+            ],
+        ))
+        .unwrap();
+        assert_eq!(lm.model_info().version, VERSION_V4);
+
+        let result = lm
+            .suggest_for_text("আমি আজ", AutosuggestOptions { max_candidates: 4 })
+            .unwrap();
+        // যাব keeps its trigram cost; না and ভাত pay the trigram row's backoff
+        // (and ভাত the bigram row's too) instead of jumping the queue.
+        assert_eq!(
+            result
+                .candidates
+                .iter()
+                .map(|candidate| (
+                    candidate.text,
+                    candidate.source,
+                    candidate.count,
+                    candidate.score
+                ))
+                .collect::<Vec<_>>(),
+            vec![
+                ("যাব", AutosuggestSource::Trigram, 9, -1000),
+                ("না", AutosuggestSource::Bigram, 50, -2200),
+                ("ভাত", AutosuggestSource::Unigram, 1000, -2600),
+            ]
+        );
+        assert_eq!(result.matched_context_token_count, 2);
+
+        let mut ids = Vec::new();
+        let mut context = AutosuggestContext::new();
+        lm.push_context_text(&mut context, "আমি আজ").unwrap();
+        lm.suggest_ids_for_context_into(
+            context,
+            AutosuggestOptions { max_candidates: 4 },
+            &mut ids,
+        )
+        .unwrap();
+        assert_eq!(
+            ids.iter()
+                .map(|candidate| candidate.token_id)
+                .collect::<Vec<_>>(),
+            vec![5, 6, 7]
+        );
+    }
+
+    #[test]
+    fn v4_anchors_sentence_initial_words_on_bos() {
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "আজ", "যাব", "না"];
+        let lm = AutosuggestLm::from_bytes(build_cost_fixture(
+            &tokens,
+            &[(4, 100, 4000)],
+            &[
+                CostRow {
+                    context: vec![1, 3],
+                    backoff_cost: 100,
+                    candidates: vec![(6, 20, 10)],
+                },
+                CostRow {
+                    context: vec![3],
+                    backoff_cost: 100,
+                    candidates: vec![(5, 40, 50)],
+                },
+            ],
+        ))
+        .unwrap();
+        let options = AutosuggestOptions { max_candidates: 1 };
+
+        let start = lm.suggest_for_text("আমি", options).unwrap();
+        assert_eq!(start.candidates[0].text, "না");
+        assert_eq!(start.matched_context_token_count, 1, "<bos> is not a word");
+
+        let after_boundary = lm.suggest_for_text("আজ। আমি", options).unwrap();
+        assert_eq!(after_boundary.candidates[0].text, "না");
+
+        // An unknown word in between means আমি does not start the sentence.
+        let mid = lm.suggest_for_text("hello আমি", options).unwrap();
+        assert_eq!(mid.candidates[0].text, "যাব");
     }
 
     #[test]
