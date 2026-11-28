@@ -638,7 +638,10 @@ fn test_ya_phola_stacks_on_r_phola_conjuncts() {
     );
     // Lowercase `ry` is the রয় glide; capital `rY`/`rZ` are the reph-ya র‍্য marker,
     // so rYab / rZab compose to র‍্যাব.
-    assert_eq!(engine.transliterate("ry rY rZ rYab rZab"), "রয় র‍্য র‍্য র‍্যাব র‍্যাব");
+    assert_eq!(
+        engine.transliterate("ry rY rZ rYab rZab"),
+        "রয় র‍্য র‍্য র‍্যাব র‍্যাব"
+    );
     // Ordinary consonant / conjunct ya-phola bases are unchanged.
     assert_eq!(
         engine.transliterate("kya protyek modhYo bhagyo"),
@@ -1108,7 +1111,10 @@ fn test_non_conjunct_ra_ya_zwnj_signal_is_explicit_and_narrow() {
     // The RAB word types as rZab or rYab.
     assert_eq!(engine.transliterate("rZab rYab"), "র\u{200D}্যাব র\u{200D}্যাব");
     // Lowercase y is the য় glide and composes after the marker: rZy / rYy compose.
-    assert_eq!(engine.transliterate("rZy rYy rZyab"), "র\u{200D}্যয\u{09BC} র\u{200D}্যয\u{09BC} র\u{200D}্যয\u{09BC}াব");
+    assert_eq!(
+        engine.transliterate("rZy rYy rZyab"),
+        "র\u{200D}্যয\u{09BC} র\u{200D}্যয\u{09BC} র\u{200D}্যয\u{09BC}াব"
+    );
     assert_eq!(engine.transliterate("rrYa"), "র্যা");
     assert_ne!(engine.transliterate("rZya"), engine.transliterate("rrYa"));
 
@@ -1399,12 +1405,8 @@ fn test_foreign_letter_aliases_map_to_bengali_convention() {
     }
 
     // `w` still serves as the ব-ফলা marker inside a declared conjunct cluster.
-    for (input, expected) in [
-        ("kw", "ক্ব"),
-        ("tw", "ত্ব"),
-        ("biSw", "বিশ্ব"),
-        ("stw", "স্ত্ব"),
-    ] {
+    for (input, expected) in [("kw", "ক্ব"), ("tw", "ত্ব"), ("biSw", "বিশ্ব"), ("stw", "স্ত্ব")]
+    {
         assert_eq!(engine.transliterate(input), expected, "{input}");
     }
 }

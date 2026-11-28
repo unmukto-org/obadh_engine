@@ -255,7 +255,10 @@ fn unattested_consonant_pairs_never_join_on_their_own() {
     }
 
     assert_eq!(joined + separate, CONSONANTS.len() * CONSONANTS.len() - 1);
-    assert!(separate > 800, "legality guard too weak: {separate} negatives");
+    assert!(
+        separate > 800,
+        "legality guard too weak: {separate} negatives"
+    );
 }
 
 /// Explicit `,,` is the escape hatch: it joins any pair, attested or not.
@@ -375,10 +378,7 @@ fn engine_never_emits_a_malformed_cluster() {
                     !KARS.contains(&next),
                     "'{input}': hasant before kar in '{out}'"
                 );
-                assert!(
-                    next != HASANT,
-                    "'{input}': doubled hasant in '{out}'"
-                );
+                assert!(next != HASANT, "'{input}': doubled hasant in '{out}'");
             }
             if let Some(prev) = i.checked_sub(1).and_then(|p| chars.get(p)) {
                 assert!(
@@ -469,12 +469,7 @@ fn real_bangla_words_transliterate_correctly() {
         ("monosur", "মনসুর"),
     ];
 
-    for (input, expected) in native
-        .iter()
-        .chain(&anusvar)
-        .chain(&loan)
-        .chain(&broken)
-    {
+    for (input, expected) in native.iter().chain(&anusvar).chain(&loan).chain(&broken) {
         assert_eq!(
             &engine.transliterate(input),
             expected,

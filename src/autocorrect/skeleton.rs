@@ -201,8 +201,7 @@ impl SkeletonAutomaton {
             None => Some(state.matched),
             Some(held) => match consonant_class(held, false) {
                 Some(class)
-                    if state.matched < self.target.len()
-                        && class == self.target[state.matched] =>
+                    if state.matched < self.target.len() && class == self.target[state.matched] =>
                 {
                     Some(state.matched + 1)
                 }
@@ -393,14 +392,14 @@ mod tests {
     fn automaton_matches_skeleton_mates_and_rejects_others() {
         // Cross-check the automaton against the reference skeleton equality on real words.
         let cases = [
-            ("ক্রল্ম", "করলাম", true),  // vowel-dropped baseline → intended word
-            ("করলাম", "করলাম", true),   // itself
+            ("ক্রল্ম", "করলাম", true), // vowel-dropped baseline → intended word
+            ("করলাম", "করলাম", true), // itself
             ("দখলাম", "দেখলাম", true),
-            ("মানুশ", "মানুষ", true),    // শ/ষ homophone fold
-            ("কর", "করা", true),         // trailing vowel is transparent
-            ("কর", "করান", false),       // extra consonant ন → longer skeleton, rejected
-            ("কর", "কম", false),         // second consonant differs
-            ("কর", "আকর", true),         // leading vowel is transparent
+            ("মানুশ", "মানুষ", true), // শ/ষ homophone fold
+            ("কর", "করা", true),   // trailing vowel is transparent
+            ("কর", "করান", false), // extra consonant ন → longer skeleton, rejected
+            ("কর", "কম", false),  // second consonant differs
+            ("কর", "আকর", true),  // leading vowel is transparent
         ];
         for (baseline, word, expected) in cases {
             assert_eq!(

@@ -213,7 +213,10 @@ mod tests {
         // g sits in the home row between f and h, under t/y, over v/b.
         let near: Vec<char> = neighbours('g').into_iter().map(|(ch, _)| ch).collect();
         for expected in ['f', 'h', 't', 'y', 'v', 'b'] {
-            assert!(near.contains(&expected), "g should neighbour {expected}: {near:?}");
+            assert!(
+                near.contains(&expected),
+                "g should neighbour {expected}: {near:?}"
+            );
         }
         // Far keys are never neighbours.
         for far in ['a', 'p', 'q', 'm', 'l'] {
@@ -300,12 +303,11 @@ mod tests {
         // Common Bengali-word romans; each is used only if it transliterates to a word with
         // frequency >= MIN_FREQ (others are skipped, keeping the set honest and corpus-defined).
         let romans = [
-            "ami", "tumi", "amar", "tomar", "bangla", "desh", "bhalo", "kemon", "manush",
-            "kotha", "kaj", "din", "raat", "boi", "naam", "ghor", "jol", "gaan", "chokh",
-            "hat", "mon", "jibon", "somoy", "bhasha", "chele", "meye", "baba", "bhai", "bon",
-            "sokal", "ekhon", "tokhon", "jonno", "karon", "kintu", "ebong", "kore", "kori",
-            "bola", "dekha", "jani", "hobe", "ache", "bikel", "shohor", "gram", "rasta",
-            "notun", "purano", "boro", "choto",
+            "ami", "tumi", "amar", "tomar", "bangla", "desh", "bhalo", "kemon", "manush", "kotha",
+            "kaj", "din", "raat", "boi", "naam", "ghor", "jol", "gaan", "chokh", "hat", "mon",
+            "jibon", "somoy", "bhasha", "chele", "meye", "baba", "bhai", "bon", "sokal", "ekhon",
+            "tokhon", "jonno", "karon", "kintu", "ebong", "kore", "kori", "bola", "dekha", "jani",
+            "hobe", "ache", "bikel", "shohor", "gram", "rasta", "notun", "purano", "boro", "choto",
         ];
 
         // Full production pipeline for one roman input → ranked candidate texts.
@@ -395,7 +397,13 @@ mod tests {
             }
         }
 
-        let pct = |num: usize, den: usize| if den == 0 { 0.0 } else { 100.0 * num as f64 / den as f64 };
+        let pct = |num: usize, den: usize| {
+            if den == 0 {
+                0.0
+            } else {
+                100.0 * num as f64 / den as f64
+            }
+        };
         eprintln!(
             "QWERTY precision: {precision_kept}/{valid} correctly-typed words kept at #1 (target 100%)"
         );
@@ -410,6 +418,9 @@ mod tests {
             pct(gate_open_r5, gate_open),
         );
         eprintln!("({slip_is_word} slips landed on another valid word — left untouched by design)");
-        assert_eq!(precision_kept, valid, "a correctly-typed word must never be demoted");
+        assert_eq!(
+            precision_kept, valid,
+            "a correctly-typed word must never be demoted"
+        );
     }
 }

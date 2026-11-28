@@ -6,8 +6,8 @@ use super::long_iya::normalize_iyw_long_iya_signal;
 use super::normalization::{
     normalize_anusvar_ng_before_vowel, normalize_colon_between_numerals,
     normalize_non_conjunct_ra_ya_zwnj, normalize_redundant_khanda_ta_hasant,
-    normalize_redundant_reph_hasant, normalize_reph_and_vocalic_r,
-    normalize_residual_reserved_z, normalize_velar_nasal_conjunct_aliases,
+    normalize_redundant_reph_hasant, normalize_reph_and_vocalic_r, normalize_residual_reserved_z,
+    normalize_velar_nasal_conjunct_aliases,
 };
 use super::{move_unit, PhoneticUnit, PhoneticUnitType, WordScanHints};
 

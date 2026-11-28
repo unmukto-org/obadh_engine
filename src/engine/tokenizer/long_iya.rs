@@ -119,7 +119,10 @@ fn long_iya_marker_trailing_vowel(
         PhoneticUnitType::ConsonantWithTerminator => PhoneticUnitType::TerminatingVowel,
         _ => return None,
     };
-    let vowel = unit.text.strip_prefix('w').filter(|vowel| !vowel.is_empty())?;
+    let vowel = unit
+        .text
+        .strip_prefix('w')
+        .filter(|vowel| !vowel.is_empty())?;
     Some((vowel.to_string(), vowel_type, unit.position))
 }
 

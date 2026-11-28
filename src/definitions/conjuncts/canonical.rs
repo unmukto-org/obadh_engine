@@ -104,13 +104,19 @@ mod tests {
         // Any real consonant base takes ya-phola productively: aspirated stops
         // (খ্য/ছ্য/ফ্য), plain stops, sibilants, and the tail of a conjunct (প্ল + য).
         for base_last in ["kh", "Ch", "JH", "TH", "f", "v", "p", "l", "sh", "z", "s"] {
-            assert!(ya_phola_attaches_to(base_last), "{base_last:?} should take ya-phola");
+            assert!(
+                ya_phola_attaches_to(base_last),
+                "{base_last:?} should take ya-phola"
+            );
         }
 
         // র/ড়/ঢ়/ঙ refuse ya-phola (রয়া/ড়য়া/ঢ়য়া/ঙয়া); phola markers are not bases;
         // non-consonants (`q`) never take it.
         for base_last in ["r", "R", "Rh", "Ng", "y", "Y", "w", "q"] {
-            assert!(!ya_phola_attaches_to(base_last), "{base_last:?} must refuse ya-phola");
+            assert!(
+                !ya_phola_attaches_to(base_last),
+                "{base_last:?} must refuse ya-phola"
+            );
         }
     }
 }

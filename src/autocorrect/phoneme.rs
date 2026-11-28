@@ -136,7 +136,7 @@ fn base_phoneme(ch: char) -> Option<Phoneme> {
         'ভ' => p(Labial, Stop, true, true),
         'ম' => p(Labial, Nasal, true, false),
         // liquids
-        'র' => p(Alveolar, Rhotic, true, false),       // [ɾ]
+        'র' => p(Alveolar, Rhotic, true, false), // [ɾ]
         '\u{09DC}' | '\u{09DD}' => p(PostAlveolar, Rhotic, true, false), // ড়/ঢ় [ɽ]
         'ল' => p(Alveolar, Lateral, true, false),
         // fricatives
@@ -156,8 +156,8 @@ pub fn consonant_distance(a: (char, bool), b: (char, bool)) -> Option<u16> {
 
 /// Single-codepoint Bengali base consonants, for enumerating near-phoneme neighbours.
 const BASE_CONSONANTS: &[char] = &[
-    'ক', 'খ', 'গ', 'ঘ', 'ঙ', 'চ', 'ছ', 'জ', 'ঝ', 'ঞ', 'ট', 'ঠ', 'ড', 'ঢ', 'ণ', 'ত', 'থ',
-    'দ', 'ধ', 'ন', 'প', 'ফ', 'ব', 'ভ', 'ম', 'য', 'র', 'ল', 'শ', 'ষ', 'স', 'হ',
+    'ক', 'খ', 'গ', 'ঘ', 'ঙ', 'চ', 'ছ', 'জ', 'ঝ', 'ঞ', 'ট', 'ঠ', 'ড', 'ঢ', 'ণ', 'ত', 'থ', 'দ', 'ধ',
+    'ন', 'প', 'ফ', 'ব', 'ভ', 'ম', 'য', 'র', 'ল', 'শ', 'ষ', 'স', 'হ',
 ];
 
 /// Base consonants whose phoneme is within `max_distance` of `ch` (a different grapheme),
@@ -233,7 +233,10 @@ mod tests {
         for near in [s_sh, k_kh, p_ph, t_stop, r_flap] {
             assert!(near > 0, "nearby but not identical");
             assert!(near < k_p, "nearby {near} should be < far ক/প {k_p}");
-            assert!(near < m_s && near < l_k, "nearby {near} should be < unrelated");
+            assert!(
+                near < m_s && near < l_k,
+                "nearby {near} should be < unrelated"
+            );
         }
         // aspiration is the cheapest single confusion.
         assert!(k_kh <= s_sh && k_kh <= t_stop);
