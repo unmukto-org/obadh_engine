@@ -9,8 +9,8 @@ use std::path::Path;
 use super::artifact::{
     parse_layout, read_i32, read_u32, token_slice, AutosuggestArtifactError, Layout,
     BIGRAM_ROW_LEN, CANDIDATE_RECORD_LEN, COUNT_CANDIDATE_RECORD_LEN, FOURGRAM_ROW_LEN,
-    ID_TOKEN_RECORD_LEN, TOKEN_INDEX_RECORD_LEN, TRIGRAM_ROW_LEN, V4_ROW_LEN_MASK, VERSION_V2,
-    VERSION_V4,
+    ID_TOKEN_RECORD_LEN, LEGACY_PREFIX_RECORD_LEN, TOKEN_INDEX_RECORD_LEN, TRIGRAM_ROW_LEN,
+    V4_ROW_LEN_MASK, VERSION_V2, VERSION_V4,
 };
 
 pub const DEFAULT_AUTOSUGGEST_CANDIDATES: usize = 5;
@@ -281,7 +281,17 @@ pub struct AutosuggestLm<D: AsRef<[u8]> = Vec<u8>> {
     layout: Layout,
     score_mode: ScoreMode,
     vocab_fingerprint: u32,
+    legacy_prefixes: Vec<AutosuggestVocabPrefix>,
     suppressed: SuppressedIds,
+}
+
+/// A prefix of this artifact's vocabulary that an earlier artifact used as its
+/// whole vocabulary. Token IDs below `tokens` mean the same word in both, so a
+/// personal snapshot stamped with `vocab_fingerprint` can be imported as-is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct AutosuggestVocabPrefix {
+    pub tokens: u32,
+    pub vocab_fingerprint: u32,
 }
 
 /// The safety list resolved to this artifact's token IDs once at load, so the
@@ -388,10 +398,60 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
             layout,
             score_mode,
             vocab_fingerprint,
+            legacy_prefixes: Vec::new(),
             suppressed: SuppressedIds::default(),
         };
+        lm.legacy_prefixes = lm.read_legacy_prefixes()?;
         lm.suppressed = lm.resolve_suppressed_ids()?;
         Ok(lm)
+    }
+
+    /// Read the V4 legacy prefix records and check each declared fingerprint
+    /// against the prefix it names, so a wrong record cannot admit snapshots
+    /// from an unrelated vocabulary.
+    fn read_legacy_prefixes(
+        &self,
+    ) -> Result<Vec<AutosuggestVocabPrefix>, AutosuggestArtifactError> {
+        let bytes = self.bytes.as_ref();
+        let mut prefixes = Vec::new();
+        for index in 0..self.layout.header.legacy_prefix_count as usize {
+            let offset = self.layout.sections.legacy_prefixes + index * LEGACY_PREFIX_RECORD_LEN;
+            let prefix = AutosuggestVocabPrefix {
+                tokens: read_u32(bytes, offset)?,
+                vocab_fingerprint: read_u32(bytes, offset + 4)?,
+            };
+            if prefix.tokens <= UNK_ID || prefix.tokens >= self.layout.header.vocab_size {
+                return Err(AutosuggestArtifactError::InvalidSectionLayout);
+            }
+            let actual = compute_vocab_prefix_fingerprint(bytes, self.layout, prefix.tokens)?;
+            if actual != prefix.vocab_fingerprint {
+                return Err(AutosuggestArtifactError::ModelFingerprintMismatch {
+                    expected: prefix.vocab_fingerprint,
+                    actual,
+                });
+            }
+            prefixes.push(prefix);
+        }
+        Ok(prefixes)
+    }
+
+    /// Earlier vocabularies this artifact extends (V4), oldest first.
+    pub fn legacy_vocab_prefixes(&self) -> &[AutosuggestVocabPrefix] {
+        &self.legacy_prefixes
+    }
+
+    /// How many leading token IDs a personal snapshot stamped with
+    /// `snapshot_fingerprint` may use: the whole vocab for this artifact's own
+    /// fingerprint (or an unstamped `0`), the prefix length for a legacy
+    /// prefix fingerprint, and `None` for anything else.
+    pub fn personal_snapshot_token_limit(&self, snapshot_fingerprint: u32) -> Option<usize> {
+        if snapshot_fingerprint == 0 || snapshot_fingerprint == self.vocab_fingerprint {
+            return Some(self.vocab_size());
+        }
+        self.legacy_prefixes
+            .iter()
+            .find(|prefix| prefix.vocab_fingerprint == snapshot_fingerprint)
+            .map(|prefix| prefix.tokens as usize)
     }
 
     fn resolve_suppressed_ids(&self) -> Result<SuppressedIds, AutosuggestArtifactError> {
@@ -1701,24 +1761,56 @@ fn detect_score_mode(bytes: &[u8], layout: Layout) -> Result<ScoreMode, Autosugg
 }
 
 fn compute_vocab_fingerprint(bytes: &[u8], layout: Layout) -> u32 {
+    vocab_fingerprint_over(
+        layout.header.vocab_size,
+        layout.header.token_index_count,
+        &bytes[layout.sections.id_tokens..layout.sections.token_index],
+        &bytes[layout.sections.token_bytes..layout.sections.end],
+    )
+}
+
+/// The fingerprint a vocabulary made of this artifact's first `tokens` tokens
+/// would have on its own. Builders store token text in ID order, so the prefix
+/// text is the start of the token byte section.
+fn compute_vocab_prefix_fingerprint(
+    bytes: &[u8],
+    layout: Layout,
+    tokens: u32,
+) -> Result<u32, AutosuggestArtifactError> {
+    let id_end = layout.sections.id_tokens + tokens as usize * ID_TOKEN_RECORD_LEN;
+    let mut text_len = 0_usize;
+    for index in 0..tokens as usize {
+        let offset = layout.sections.id_tokens + index * ID_TOKEN_RECORD_LEN;
+        let end = read_u32(bytes, offset)? as usize + read_u32(bytes, offset + 4)? as usize;
+        text_len = text_len.max(end);
+    }
+    let text = bytes
+        .get(layout.sections.token_bytes..layout.sections.token_bytes + text_len)
+        .ok_or(AutosuggestArtifactError::InvalidSectionLayout)?;
+    Ok(vocab_fingerprint_over(
+        tokens,
+        tokens,
+        &bytes[layout.sections.id_tokens..id_end],
+        text,
+    ))
+}
+
+fn vocab_fingerprint_over(
+    vocab_size: u32,
+    index_count: u32,
+    id_records: &[u8],
+    text: &[u8],
+) -> u32 {
     const OFFSET: u32 = 0x811c_9dc5;
     const PRIME: u32 = 0x0100_0193;
 
     let mut hash = OFFSET;
-    for value in [
-        layout.header.vocab_size,
-        layout.header.token_index_count,
-        layout.header.token_bytes_len,
-    ] {
+    for value in [vocab_size, index_count, text.len() as u32] {
         for byte in value.to_le_bytes() {
             hash = (hash ^ u32::from(byte)).wrapping_mul(PRIME);
         }
     }
-
-    for byte in &bytes[layout.sections.id_tokens..layout.sections.token_index] {
-        hash = (hash ^ u32::from(*byte)).wrapping_mul(PRIME);
-    }
-    for byte in &bytes[layout.sections.token_bytes..layout.sections.end] {
+    for byte in id_records.iter().chain(text) {
         hash = (hash ^ u32::from(*byte)).wrapping_mul(PRIME);
     }
 
@@ -1870,7 +1962,10 @@ fn is_editor_boundary(ch: char) -> bool {
 mod tests {
     use super::*;
     use crate::autosuggest::artifact::{
-        test_support::{build_cost_fixture, build_count_fixture, build_fixture, CostRow, Row},
+        test_support::{
+            build_cost_fixture, build_cost_fixture_with_legacy_prefixes, build_count_fixture,
+            build_fixture, CostRow, Row,
+        },
         COUNT_CANDIDATE_RECORD_LEN, VERSION, VERSION_V2, VERSION_V3,
     };
 
@@ -2725,6 +2820,44 @@ mod tests {
                 .map(|candidate| candidate.token_id)
                 .collect::<Vec<_>>(),
             vec![5, 6, 7]
+        );
+    }
+
+    #[test]
+    fn v4_legacy_vocab_prefixes_must_match_the_prefix_they_name() {
+        let legacy_tokens = ["<pad>", "<bos>", "<unk>", "আমি", "আজ"];
+        let legacy =
+            AutosuggestLm::from_bytes(build_count_fixture(&legacy_tokens, &[(4, 9, 0)], &[]))
+                .unwrap();
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "আজ", "আছো"];
+        let build = |prefixes: &[(u32, u32)]| {
+            AutosuggestLm::from_bytes(build_cost_fixture_with_legacy_prefixes(
+                &tokens,
+                &[(4, 9, 100)],
+                &[],
+                prefixes,
+            ))
+        };
+
+        let lm = build(&[(5, legacy.vocab_fingerprint())]).unwrap();
+        assert_eq!(
+            lm.personal_snapshot_token_limit(legacy.vocab_fingerprint()),
+            Some(5)
+        );
+        assert_eq!(
+            lm.personal_snapshot_token_limit(lm.vocab_fingerprint()),
+            Some(6)
+        );
+        assert_eq!(lm.personal_snapshot_token_limit(0), Some(6));
+        assert_eq!(lm.personal_snapshot_token_limit(0xdead_beef), None);
+
+        assert!(matches!(
+            build(&[(5, legacy.vocab_fingerprint() ^ 1)]).unwrap_err(),
+            AutosuggestArtifactError::ModelFingerprintMismatch { .. }
+        ));
+        assert_eq!(
+            build(&[(6, legacy.vocab_fingerprint())]).unwrap_err(),
+            AutosuggestArtifactError::InvalidSectionLayout
         );
     }
 

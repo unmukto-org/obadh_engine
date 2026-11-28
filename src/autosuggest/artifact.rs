@@ -17,7 +17,9 @@ pub(crate) const VERSION_V4: u32 = 4;
 pub(crate) const HEADER_LEN: usize = 52;
 pub(crate) const HEADER_LEN_V2: usize = 56;
 pub(crate) const HEADER_LEN_V3: usize = 60;
-pub(crate) const HEADER_LEN_V4: usize = 60;
+pub(crate) const HEADER_LEN_V4: usize = 64;
+/// V4 legacy vocab prefix record: `u32` token count, `u32` vocab fingerprint.
+pub(crate) const LEGACY_PREFIX_RECORD_LEN: usize = 8;
 pub(crate) const ID_TOKEN_RECORD_LEN: usize = 8;
 pub(crate) const TOKEN_INDEX_RECORD_LEN: usize = 12;
 pub(crate) const CANDIDATE_RECORD_LEN: usize = 12;
@@ -47,10 +49,14 @@ pub(crate) struct Header {
     pub(crate) candidate_record_len: u32,
     pub(crate) token_bytes_len: u32,
     pub(crate) vocab_fingerprint: u32,
+    /// V4 only: vocab prefixes that earlier artifacts used as their whole
+    /// vocabulary, listed right after the header.
+    pub(crate) legacy_prefix_count: u32,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Sections {
+    pub(crate) legacy_prefixes: usize,
     pub(crate) id_tokens: usize,
     pub(crate) token_index: usize,
     pub(crate) unigrams: usize,
@@ -163,6 +169,7 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
             candidate_record_len: CANDIDATE_RECORD_LEN as u32,
             token_bytes_len: read_u32(bytes, 44)?,
             vocab_fingerprint: read_u32(bytes, 48)?,
+            legacy_prefix_count: 0,
         },
         VERSION_V2 => Header {
             version,
@@ -176,6 +183,7 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
             candidate_record_len: CANDIDATE_RECORD_LEN as u32,
             token_bytes_len: read_u32(bytes, 48)?,
             vocab_fingerprint: read_u32(bytes, 52)?,
+            legacy_prefix_count: 0,
         },
         VERSION_V3 | VERSION_V4 => Header {
             version,
@@ -189,6 +197,11 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
             token_bytes_len: read_u32(bytes, 48)?,
             vocab_fingerprint: read_u32(bytes, 52)?,
             candidate_record_len: read_u32(bytes, 56)?,
+            legacy_prefix_count: if version == VERSION_V4 {
+                read_u32(bytes, 60)?
+            } else {
+                0
+            },
         },
         _ => return Err(AutosuggestArtifactError::UnsupportedVersion(version)),
     };
@@ -208,7 +221,13 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
         return Err(AutosuggestArtifactError::InvalidSectionLayout);
     }
 
-    let id_tokens = header_len;
+    let legacy_prefixes = header_len;
+    let id_tokens = checked_advance(
+        legacy_prefixes,
+        header.legacy_prefix_count as usize,
+        LEGACY_PREFIX_RECORD_LEN,
+        bytes.len(),
+    )?;
     let token_index = checked_advance(
         id_tokens,
         header.vocab_size as usize,
@@ -260,6 +279,7 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, AutosuggestArtifactEr
     Ok(Layout {
         header,
         sections: Sections {
+            legacy_prefixes,
             id_tokens,
             token_index,
             unigrams,
@@ -355,6 +375,16 @@ pub(crate) mod test_support {
         unigrams: &[(u32, u32, u16)],
         rows: &[CostRow],
     ) -> Vec<u8> {
+        build_cost_fixture_with_legacy_prefixes(tokens, unigrams, rows, &[])
+    }
+
+    /// `legacy_prefixes` are `(token count, vocab fingerprint)` records.
+    pub(crate) fn build_cost_fixture_with_legacy_prefixes(
+        tokens: &[&str],
+        unigrams: &[(u32, u32, u16)],
+        rows: &[CostRow],
+        legacy_prefixes: &[(u32, u32)],
+    ) -> Vec<u8> {
         let (id_records, token_index, token_bytes) = token_sections(tokens);
         let mut bigram_rows = Vec::new();
         let mut trigram_rows = Vec::new();
@@ -389,8 +419,13 @@ pub(crate) mod test_support {
             token_bytes.len() as u32,
             0,
             COST_CANDIDATE_RECORD_LEN as u32,
+            legacy_prefixes.len() as u32,
         ] {
             write_u32(&mut bytes, value);
+        }
+        for (len, fingerprint) in legacy_prefixes {
+            write_u32(&mut bytes, *len);
+            write_u32(&mut bytes, *fingerprint);
         }
         for (offset, len) in &id_records {
             write_u32(&mut bytes, *offset);

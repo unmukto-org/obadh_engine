@@ -59,10 +59,10 @@ pub use lm::{
     AutosuggestCandidate, AutosuggestCandidateId, AutosuggestCandidatePrior, AutosuggestContext,
     AutosuggestContextPriorMetadata, AutosuggestContextPriorOptions, AutosuggestLm,
     AutosuggestMetadata, AutosuggestModelInfo, AutosuggestOptions, AutosuggestRerankInputMetadata,
-    AutosuggestResult, AutosuggestSource, AUTOSUGGEST_ARTIFACT_KIND, AUTOSUGGEST_BOS_I32,
-    AUTOSUGGEST_BOS_ID, AUTOSUGGEST_PAD_I32, AUTOSUGGEST_PAD_ID, AUTOSUGGEST_UNK_I32,
-    AUTOSUGGEST_UNK_ID, DEFAULT_AUTOSUGGEST_CANDIDATES, MAX_AUTOSUGGEST_CONTEXT_TOKENS,
-    MAX_AUTOSUGGEST_RERANK_CONTEXT_TOKENS,
+    AutosuggestResult, AutosuggestSource, AutosuggestVocabPrefix, AUTOSUGGEST_ARTIFACT_KIND,
+    AUTOSUGGEST_BOS_I32, AUTOSUGGEST_BOS_ID, AUTOSUGGEST_PAD_I32, AUTOSUGGEST_PAD_ID,
+    AUTOSUGGEST_UNK_I32, AUTOSUGGEST_UNK_ID, DEFAULT_AUTOSUGGEST_CANDIDATES,
+    MAX_AUTOSUGGEST_CONTEXT_TOKENS, MAX_AUTOSUGGEST_RERANK_CONTEXT_TOKENS,
 };
 pub use open_vocab::{
     accept_open_vocab_texts_into, merge_static_generated_and_open_vocab_candidates_into,

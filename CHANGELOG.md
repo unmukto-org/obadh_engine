@@ -49,8 +49,10 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
   an M-series Mac.
 - Clients must replace `autosuggest-ngram-c64.bin` with the V4 build (same
   name; older engines reject it as an unsupported version). Personal snapshots
-  saved against the previous artifact no longer match its vocabulary
-  fingerprint and load as empty. Mean c64 lookup goes from 0.13 to 0.19 us.
+  saved against the previous artifact still import: the V4 header lists the V3
+  vocab as a legacy prefix (`AutosuggestLm::legacy_vocab_prefixes`,
+  `PersonalAutosuggest::from_compact_bytes_for_lm`), and the next export carries
+  the V4 fingerprint. Mean c64 lookup goes from 0.13 to 0.19 us.
 
 ### Fixed
 

@@ -7,7 +7,9 @@ sensible shorter contexts. This builder estimates interpolated modified
 Kneser-Ney probabilities instead and stores, per candidate, a quantized cost
 (-ln P scaled by COST_SCALE) and, per context row, the cost of backing off from
 that row. The runtime adds the backoff costs of the rows it passes, so all
-orders compete on one probability scale.
+orders compete on one probability scale. When the vocab extends the base vocab,
+the header lists the base as a legacy prefix so personal snapshots stamped
+with the base vocab fingerprint still import.
 
 Inputs are the sentence files under --corpus-dir/sentences, one file per
 source, with integer source weights (--source-weight news=1 banglatlit=10).
@@ -341,7 +343,10 @@ def costs(probabilities: np.ndarray) -> np.ndarray:
 # ---------------------------------------------------------------- writing
 
 
-def write_artifact(path: Path, words: list[str], rows: dict) -> dict:
+def write_artifact(path: Path, words: list[str], rows: dict, legacy_prefix_lens: list[int]) -> dict:
+    """Write V4. `legacy_prefix_lens` lists vocab prefixes that earlier artifacts
+    used as their whole vocab; personal snapshots stamped with one of those
+    fingerprints stay importable because the prefix IDs are unchanged."""
     if len(words) > MAX_VOCAB:
         raise ValueError(f"V4 stores u16 token ids; vocab has {len(words)} tokens")
     token_bytes = bytearray()
@@ -378,7 +383,7 @@ def write_artifact(path: Path, words: list[str], rows: dict) -> dict:
         offset += len(r["words"])
 
     header = MAGIC_V4 + struct.pack(
-        "<11I",
+        "<12I",
         VERSION_V4,
         len(words),
         len(words),
@@ -390,9 +395,12 @@ def write_artifact(path: Path, words: list[str], rows: dict) -> dict:
         len(token_bytes),
         vocab_fingerprint(words),
         8,
+        len(legacy_prefix_lens),
     )
+    legacy = [(n, vocab_fingerprint(words[:n])) for n in legacy_prefix_lens]
     with path.open("wb") as handle:
         handle.write(header)
+        handle.write(b"".join(struct.pack("<II", n, fp) for n, fp in legacy))
         handle.write(b"".join(struct.pack("<II", o, l) for o, l in id_records))
         handle.write(b"".join(struct.pack("<III", *id_records[i], i) for i in index))
         handle.write(records(uni_words, uni_p, uni_n))
@@ -409,6 +417,7 @@ def write_artifact(path: Path, words: list[str], rows: dict) -> dict:
         "trigram_rows": len(rows[3]["lens"]),
         "fourgram_rows": len(rows[4]["lens"]),
         "candidate_rows": offset,
+        "legacy_vocab_prefixes": [{"tokens": n, "vocab_fingerprint": fp} for n, fp in legacy],
     }
 
 
@@ -475,7 +484,9 @@ def main() -> None:
     rows = estimate(C, args, blocked_ids, blocked_pairs)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    info = write_artifact(args.output, words, rows)
+    # Snapshots learned on the base vocab alone keep working: it is a prefix.
+    legacy = [len(base_words)] if len(words) > len(base_words) else []
+    info = write_artifact(args.output, words, rows, legacy)
     vocab_path = args.output.with_suffix(".vocab.tsv")
     frequency = np.zeros(len(words), dtype=np.int64)
     frequency[C["keys1"].astype(np.int64)] = C["raw1"]

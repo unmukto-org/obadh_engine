@@ -427,7 +427,10 @@ Personal autosuggest has two lifetimes:
 Obadh owns the snapshot format, vocabulary-fingerprint validation, bounded
 learning rules, and merge behavior. Downstream keyboards own storage policy,
 privacy controls, and lifecycle timing. A missing or fingerprint-mismatched
-snapshot must be treated as an empty personal dictionary.
+snapshot must be treated as an empty personal dictionary. A V4 artifact whose
+vocabulary extends an earlier one lists that vocabulary as a legacy prefix in
+its header; snapshots stamped with the prefix fingerprint import unchanged
+(their token IDs are all inside the prefix) and are re-stamped on export.
 
 For keyboard integrations:
 
@@ -673,7 +676,7 @@ passes unsupported characters through (`ké` gives `কé`).
 | English loanword FST bytes | `93,324` |
 | optimized WASM | about `280 KB` |
 | autosuggest n-gram artifact | `25,195,978` bytes |
-| autosuggest c64 candidate artifact | `32,621,484` bytes (V4) |
+| autosuggest c64 candidate artifact | `32,621,496` bytes (V4) |
 | autosuggest INT8 generator | `18,492,708` bytes |
 | autosuggest Core ML generator package | `17,668,804` bytes |
 | autosuggest native context lookup sample | `~0.19 us` (c64 V4, top 5) |
