@@ -1153,6 +1153,65 @@ mod tests {
     }
 
     #[test]
+    fn a_listed_word_can_be_typed_and_is_treated_like_any_other_word() {
+        // The safety list limits what is offered, never what can be typed.
+        let listed = "খানকি";
+        assert!(crate::safety::is_suppressed(listed));
+        let path = temp_fst(
+            "listed.fst",
+            &[(listed, 13), ("খানকা", 40), ("খান", 900), ("খানকে", 4_516)],
+        );
+        let path_bytes = path.to_str().unwrap().as_bytes();
+        let engine = obadh_engine_new();
+        let autocorrect = unsafe {
+            obadh_autocorrect_open(path_bytes.as_ptr(), path_bytes.len(), ptr::null(), 0)
+        };
+        assert!(!autocorrect.is_null());
+        let roman = b"khanki";
+        unsafe {
+            // The deterministic output is the word, untouched.
+            let typed = read_sized(|out, cap| {
+                obadh_transliterate(engine, roman.as_ptr(), roman.len(), out, cap)
+            });
+            assert_eq!(String::from_utf8(typed).unwrap(), listed);
+
+            // The strip leads with it, and it is a known word with its real
+            // frequency, so a client's rare-word rule sees it like any other.
+            let strip = parse_str_list(&read_sized(|out, cap| {
+                obadh_compose_suggestions(autocorrect, roman.as_ptr(), roman.len(), 8, out, cap)
+            }));
+            assert_eq!(strip[0], listed);
+            assert_eq!(
+                obadh_autocorrect_word_frequency(autocorrect, listed.as_ptr(), listed.len()),
+                13
+            );
+            let detailed = parse_detailed_list(&read_sized(|out, cap| {
+                obadh_autocorrect_suggest_detailed(
+                    autocorrect,
+                    roman.as_ptr(),
+                    roman.len(),
+                    8,
+                    out,
+                    cap,
+                )
+            }));
+            assert!(detailed.iter().any(|c| c.text == listed && c.source == 0));
+
+            // Typed as a near miss, it is not offered.
+            let near = b"khanka";
+            let strip = parse_str_list(&read_sized(|out, cap| {
+                obadh_compose_suggestions(autocorrect, near.as_ptr(), near.len(), 8, out, cap)
+            }));
+            assert_eq!(strip[0], "খানকা");
+            assert!(!strip.iter().any(|text| text == listed));
+
+            obadh_autocorrect_free(autocorrect);
+            obadh_engine_free(engine);
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn open_refuses_a_damaged_or_truncated_lexicon() {
         let mut builder = fst::MapBuilder::memory();
         for (index, word) in ["কর", "করা", "করি", "করে", "খান", "গান", "মানুষ"]

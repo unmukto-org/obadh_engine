@@ -10,7 +10,13 @@ next word. Typing one still works; the deterministic output is never filtered.
 - `suppression-bigrams.tsv`: an ordinary next word that is offensive only after
   the context word (`কুত্তার বাচ্চা`).
 
-Matching is exact on whole words. Prefix matching would hit চোদ্দ (fourteen),
+The list limits what is offered, never what can be typed. A listed word the
+user types keeps its lexicon frequency, is ranked and measured like any other
+word, and is learned by the personal overlay, so the context after it still
+works. It is only withheld from the suggestions themselves.
+
+Matching is exact on whole words, after NFC (ড় ঢ় য় as letter plus nukta, ো and
+ৌ as one sign) and ignoring ZWNJ and ZWJ. Prefix matching would hit চোদ্দ (fourteen),
 গুদাম (warehouse) and names, so it is never used. Ordinary words with a vulgar
 second sense (বাড়া, মাল, শালা), place and personal names, and clinical, legal and
 identity terms are deliberately left out.

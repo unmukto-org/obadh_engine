@@ -622,3 +622,38 @@ fn legacy_prefix_import_keeps_habits_keyed_on_words_that_joined_the_vocab() {
         "habit lost after migration: {texts:?}"
     );
 }
+
+/// The safety list limits what is offered, never what is typed: a listed word
+/// the user commits is learned like any other word, keeps its place in the
+/// context, and still leads to the next words learned after it.
+#[test]
+fn a_listed_word_the_user_types_is_learned_and_keeps_its_context() {
+    let lm = small_lm(&["<pad>", "<bos>", "<unk>", "আমি", "ভাত", "খাই"]);
+    let listed = "খানকি";
+    assert!(crate::safety::is_suppressed(listed));
+    let mut session = session_for(&lm, 64, 1);
+    for _ in 0..3 {
+        session.clear_context();
+        assert!(session.commit_token(listed).unwrap(), "not learned");
+        session.commit_token("ভাত").unwrap();
+    }
+    assert!(session.personal().text_len() > 0);
+
+    session.clear_context();
+    session.commit_token(listed).unwrap();
+    session.suggest().unwrap();
+    assert_eq!(session.candidates()[0].text, "ভাত");
+
+    // It round-trips through a snapshot, and is still never offered.
+    let mut snapshot = Vec::new();
+    session.write_personal_snapshot_into(&mut snapshot);
+    session.import_personal_snapshot(&snapshot).unwrap();
+    session.clear_context();
+    session.suggest_personal_text();
+    let offered = session
+        .personal_text_suggestions()
+        .iter()
+        .filter_map(|s| session.personal_text_suggestion_text(*s))
+        .collect::<Vec<_>>();
+    assert!(!offered.contains(&listed), "{offered:?}");
+}
