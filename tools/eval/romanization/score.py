@@ -319,6 +319,7 @@ def score_active(rows, bands):
     miss_class = collections.Counter()
     sole_class = collections.Counter()
     shape = collections.Counter()
+    missed_pairs = collections.Counter()
     class_examples = collections.defaultdict(list)
     cause = collections.Counter()
     miss_dist = collections.Counter()
@@ -388,6 +389,7 @@ def score_active(rows, bands):
                         {"roman": row["roman"], "baseline": baseline, "gold": gold, "bar": bar[:3]})
             if len(classes) == 1:
                 sole_class[next(iter(classes))] += 1
+            missed_pairs[(row["roman"], gold, baseline)] += 1
             for tag in roman_shape(row["roman"]):
                 shape[tag] += 1
             failures.append([row["id"], row["roman"], baseline, gold, str(row["gold_freq"]),
@@ -413,6 +415,8 @@ def score_active(rows, bands):
         "top3_miss_cause": {k: {"n": v, "share_of_misses": pct(v, misses)} for k, v in cause.most_common()},
         "top3_miss_baseline_distance": {k: {"n": v, "share_of_misses": pct(v, misses)}
                                         for k, v in sorted(miss_dist.items())},
+        "most_frequent_top3_misses": [{"roman": r, "gold": g, "baseline": b, "count": n}
+                                      for (r, g, b), n in missed_pairs.most_common(25)],
         "top3_miss_roman_shape": {k: {"n": v, "share_of_misses": pct(v, misses)} for k, v in shape.most_common()},
         "top3_miss_classes": {k: {"misses_with_class": v, "share_of_misses": pct(v, misses),
                                   "sole_class": sole_class.get(k, 0), "examples": class_examples[k]}
@@ -489,6 +493,8 @@ def render(report):
             ex = "; ".join(f"{e['roman']}: {e['baseline']} → {e['gold']}" for e in v["examples"][:3])
             w(f"| {k} | {v['share_of_misses']} | {v['sole_class']} | {ex} |")
         w("")
+        w("Most frequent misses: " + "; ".join(
+            f"{m['roman']} → {m['gold']} (got {m['baseline']}, {m['count']}x)" for m in r["most_frequent_top3_misses"][:15]) + ".\n")
         lat = r["latency_us"]["suggest_detailed"]
         w(f"suggest_detailed latency (µs, this machine): p50 {lat['p50']}, p90 {lat['p90']}, "
           f"p99 {lat['p99']}, max {lat['max']}.\n")
