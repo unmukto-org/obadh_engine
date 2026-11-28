@@ -8,6 +8,8 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-28
+
 ### Added
 
 - A learned transliteration channel for casual Roman spelling (`valo` → ভালো,

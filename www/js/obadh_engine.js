@@ -104,6 +104,26 @@ export class ObadhAutocorrectWasm {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
     }
+    /**
+     * Load the learned transliteration channel (`translit.bin`) into an FST
+     * backend. Mirrors `obadh_autocorrect_load_transliteration`.
+     * @param {Uint8Array} bytes
+     */
+    loadTransliteration(bytes) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_export);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.obadhautocorrectwasm_loadTransliteration(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
     constructor() {
         const ret = wasm.obadhautocorrectwasm_new();
         this.__wbg_ptr = ret;
