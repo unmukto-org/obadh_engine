@@ -129,7 +129,10 @@ impl ObadhEngine {
         }
     }
 
-    /// Transliterate Roman text to Bengali
+    /// Transliterate Roman text to Bengali.
+    ///
+    /// Strict: if any character is unsupported, the whole input is returned
+    /// unchanged.
     pub fn transliterate(&self, text: &str) -> String {
         self.transliterator.transliterate(text)
     }
@@ -149,7 +152,11 @@ impl ObadhEngine {
         self.transliterator.tokenize(text)
     }
 
-    /// Transliterate already-tokenized input to Bengali
+    /// Transliterate already-tokenized input to Bengali.
+    ///
+    /// Best effort, unlike [`Self::transliterate`]: supported tokens are rendered
+    /// and unsupported characters pass through, so `"ké"` gives `"কé"`.
+    /// Incremental keyboards rely on this to keep rendering the active word.
     pub fn transliterate_tokens(&self, tokens: &[Token]) -> String {
         self.transliterator.transliterate_tokens(tokens)
     }

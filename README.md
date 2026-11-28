@@ -546,6 +546,8 @@ engine.tokenize_phonetic_into("praNer", &mut units);
 Strict transliteration returns the original text unchanged when unsupported
 characters are present. Use `transliterate_lenient` only when the caller
 deliberately wants unsupported characters removed before transliteration.
+`transliterate_tokens` is best effort: it renders the supported tokens and
+passes unsupported characters through (`ké` gives `কé`).
 
 ## Performance Snapshot
 
