@@ -103,12 +103,15 @@ fn parse_detailed(b: &[u8]) -> Vec<Value> {
         o += 2;
         let frequency = u64_at(b, o);
         o += 8;
+        let confidence = u16_at(b, o);
+        o += 2;
         out.push(json!({
             "text": text,
             "source": source,
             "edit_cost": edit_cost,
             "roman_repair_cost": if rrc == 0xFFFF { Value::Null } else { json!(rrc) },
             "frequency": frequency,
+            "confidence": if confidence == 0xFFFF { Value::Null } else { json!(confidence) },
         }));
     }
     out
@@ -173,6 +176,12 @@ fn run_active(args: &[String]) {
     }
     let fingerprint = unsafe { obadh_autocorrect_fingerprint(ac) };
     eprintln!("autocorrect fingerprint {fingerprint:016x}");
+    if let Some(model) = arg(args, "--translit").filter(|p| !p.is_empty()) {
+        let ok = unsafe { obadh_autocorrect_load_transliteration(ac, model.as_ptr(), model.len()) };
+        assert!(ok, "failed to load transliteration model {model}");
+        let fp = unsafe { obadh_autocorrect_transliteration_fingerprint(ac) };
+        eprintln!("transliteration fingerprint {fp:016x}");
+    }
     let freq = |w: &str| unsafe { obadh_autocorrect_word_frequency(ac, w.as_ptr(), w.len()) };
 
     // Warm the mapping and caches so the first rows do not carry page faults.
@@ -271,6 +280,40 @@ fn run_next(args: &[String]) {
     unsafe { obadh_autosuggest_free(handle) };
 }
 
+/// `channel --fst P --model P [--beam N]`: input `id<TAB>roman<TAB>gold`. Per row,
+/// the transliteration channel's top words with channel log-probability and
+/// lexicon frequency, for offline tuning of how the channel is ranked.
+fn run_channel(args: &[String]) {
+    let fst = required(args, "--fst");
+    let model_path = required(args, "--model");
+    let beam: usize = arg(args, "--beam").map(|b| b.parse().unwrap()).unwrap_or(64);
+    let file = File::open(&fst).unwrap();
+    let mmap = unsafe { memmap2::Mmap::map(&file).unwrap() };
+    let map = fst::Map::new(mmap).unwrap();
+    let model = obadh_engine::TranslitModel::from_data(std::fs::read(&model_path).unwrap()).unwrap();
+    let engine = obadh_engine::ObadhEngine::new();
+    let mut out = BufWriter::new(io::stdout().lock());
+    for fields in rows() {
+        let (id, roman, gold) = (&fields[0], &fields[1], &fields[2]);
+        let lower = roman.to_lowercase();
+        let t = Instant::now();
+        let words = model.decode(&map, &lower, beam, 16);
+        let us = micros(t);
+        let baseline = engine.transliterate(&client_engine_input(roman));
+        let cands: Vec<Value> = words
+            .iter()
+            .map(|w| json!({"text": w.text, "lp": w.channel_logp, "f": w.frequency}))
+            .collect();
+        let row = json!({"id": id, "roman": roman, "gold": gold, "baseline": baseline,
+                         "baseline_freq": map.get(baseline.as_bytes()).unwrap_or(0),
+                         "gold_freq": map.get(gold.as_bytes()).unwrap_or(0),
+                         "channel": cands, "us": us});
+        serde_json::to_writer(&mut out, &row).unwrap();
+        out.write_all(b"\n").unwrap();
+    }
+    out.flush().unwrap();
+}
+
 fn run_bands(args: &[String]) {
     use fst::Streamer;
     let path = required(args, "--fst");
@@ -317,8 +360,9 @@ fn main() {
         Some("next") => run_next(&args),
         Some("bands") => run_bands(&args),
         Some("dump") => run_dump(&args),
+        Some("channel") => run_channel(&args),
         _ => {
-            eprintln!("usage: obadh_romanization_eval active|next|bands|dump [--fst P] [--loanwords P] [--ngram P]");
+            eprintln!("usage: obadh_romanization_eval active|next|bands|dump|channel [--fst P] [--model P] [--loanwords P] [--ngram P]");
             std::process::exit(2);
         }
     }

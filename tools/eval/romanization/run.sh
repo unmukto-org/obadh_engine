@@ -39,7 +39,7 @@ mkdir -p "$out"
 prepared="$data_root/prepared"
 for set in dakshina-lex dakshina-sent banglatlit aksharantar-freq; do
     echo "active: $set.$split" >&2
-    "$bin" active --fst "$fst" --loanwords "$loanwords" \
+    "$bin" active --fst "$fst" --loanwords "$loanwords" --translit "${OBADH_TRANSLIT:-}" \
         <"$prepared/$set.$split.tsv" >"$out/$set.active.jsonl" 2>"$out/$set.active.log"
 done
 for set in dakshina-sent banglatlit; do

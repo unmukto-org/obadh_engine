@@ -26,8 +26,12 @@ SOURCE_NAMES = {
     0: "exact", 1: "edit_distance", 2: "diacritic_edit", 3: "vowel_length_edit",
     4: "prefix_completion", 5: "stem_suffix_completion", 6: "skeleton_vowel_drop",
     7: "consonant_confusion", 8: "roman_repair_exact", 9: "loanword_exact",
-    10: "loanword_fuzzy", 11: "emoticon_exact",
+    10: "loanword_fuzzy", 11: "emoticon_exact", 12: "transliteration",
 }
+SRC_TRANSLIT = 12
+# Client gate for the transliteration channel: auto-insert its top word when
+# its calibrated confidence (thousandths) reaches this.
+TRANSLIT_THETA = int(os.environ.get("OBADH_TRANSLIT_THETA", "900"))
 CONFIDENT = {SRC_EDIT, SRC_DIACRITIC, SRC_VOWEL_LEN, SRC_CONFUSION, SRC_REPAIR, SRC_LOAN_EXACT}
 
 SETS = ["dakshina-sent", "banglatlit", "dakshina-lex", "aksharantar-freq"]
@@ -49,6 +53,8 @@ def norm(text):
 
 
 def auto_insert(baseline_freq, c):
+    if c["source"] == SRC_TRANSLIT:
+        return (c.get("confidence") or 0) >= TRANSLIT_THETA
     if c["source"] not in CONFIDENT:
         return False
     max_cost = 3 if c["source"] == SRC_CONFUSION else 1
