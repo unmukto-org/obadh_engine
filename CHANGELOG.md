@@ -22,6 +22,9 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
   BanglaTLit, Aksharantar) driven through the C ABI.
 - `tools/autocorrect/translit`: the deterministic trainer and its data
   preparation, with a provenance manifest.
+- Suggestion safety: 906 slurs and vulgar words (`data/safety/`) are never
+  offered as a completion or correction unless typed exactly. Matching is on
+  whole words, so চোদ্দ and গুদাম are unaffected.
 
 ### Changed
 

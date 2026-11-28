@@ -467,7 +467,9 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         let z: f32 = scored.iter().map(|s| (s.0 - top).exp()).sum();
         scored
             .into_iter()
-            .filter(|(_, w)| w.text != baseline)
+            // Suppressed words still count toward the posterior, so removing one
+            // never inflates another candidate's confidence.
+            .filter(|(_, w)| w.text != baseline && !crate::safety::is_suppressed(&w.text))
             .take(limit)
             .map(|(score, w)| FstCandidate {
                 confidence: Some(((score - top).exp() / z * 1000.0).round() as u16),

@@ -377,7 +377,12 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
             }
         }
 
-        let mut ranked = seeds.into_values().collect::<Vec<_>>();
+        let mut ranked = seeds
+            .into_values()
+            .filter(|candidate| {
+                candidate.text == baseline || !crate::safety::is_suppressed(&candidate.text)
+            })
+            .collect::<Vec<_>>();
         ranked.sort_by(|left, right| {
             right
                 .score
@@ -1909,6 +1914,16 @@ mod tests {
                 .expect("fixture key should insert");
         }
         FstLexicon::from_map(builder.into_map())
+    }
+
+    #[test]
+    fn suppressed_words_are_offered_only_when_typed_exactly() {
+        let lexicon = test_lexicon([("খানকি", 50), ("খানকা", 40), ("খান", 900)]);
+        let options = FstSuggestOptions::default();
+        let near = lexicon.suggest("খানকা", options).expect("suggest");
+        assert!(!near.candidates.iter().any(|c| c.text == "খানকি"));
+        let exact = lexicon.suggest("খানকি", options).expect("suggest");
+        assert!(exact.candidates.iter().any(|c| c.text == "খানকি"));
     }
 
     #[test]
