@@ -161,6 +161,26 @@ size_t obadh_autosuggest_suggest_for_context(const ObadhAutosuggest *autosuggest
                                              const uint8_t *context, size_t context_len,
                                              size_t limit, uint8_t *out, size_t cap);
 
+/* How likely each of the caller's own candidate words is after an explicit
+ * Bengali `context` string. `candidates` is a packed string list (the framing
+ * string lists are returned in: [u32 count] then [u32 byte_len][utf8] each) of
+ * at most 256 words. The answer is [u32 count] and one 10-byte record per
+ * candidate, in order, little-endian:
+ *   [u32 cost][u32 unigram_cost][u8 order][u8 flags]
+ * order 1..4: the longest n-gram listing the word after the context (1 is the
+ *   unigram list); cost is -ln P(word | context) * 2048.
+ * order 0: listed nowhere; cost is only the price of backing off from the
+ *   context rows that matched. Add your own estimate of the unigram cost.
+ * unigram_cost: the word's cost with no context, 0xFFFFFFFF when unlisted.
+ * flags: bit 0 in the model's vocabulary, bit 1 on the suggestion safety list
+ *   (alone or after the context's last word; then always order 0).
+ * Model-only and stateless. Returns 0 on malformed input or when the artifact
+ * stores no probabilities. */
+size_t obadh_autosuggest_score_candidates(const ObadhAutosuggest *autosuggest,
+                                          const uint8_t *context, size_t context_len,
+                                          const uint8_t *candidates, size_t candidates_len,
+                                          uint8_t *out, size_t cap);
+
 void obadh_autosuggest_clear_session(ObadhAutosuggest *autosuggest);
 void obadh_autosuggest_clear_personal(ObadhAutosuggest *autosuggest);
 
