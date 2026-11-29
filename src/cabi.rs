@@ -30,6 +30,20 @@
 //! (0 to 1000) from channels that provide one (the transliteration channel), and
 //! `0xFFFF` otherwise.
 //!
+//! **Candidate context scores (`obadh_autosuggest_score_candidates`).** The
+//! candidates go in as a string list in the framing above. The answer is
+//! `[u32 count]` followed by one 10-byte record per candidate, in the order
+//! given, all little-endian: `[u32 cost][u32 unigram_cost][u8 order][u8 flags]`.
+//! `cost` is `-ln P(word | context)` multiplied by 2048 when `order` is 1 to 4
+//! (the longest n-gram that lists the word after the context; 1 is the unigram
+//! list). When `order` is 0 the model lists the word nowhere and `cost` is only
+//! the price of backing off from the context rows that matched; the caller
+//! adds its own estimate of the word's unigram cost. `unigram_cost` is the
+//! word's cost with no context, or `0xFFFFFFFF` when the unigram list does not
+//! have it. `flags` bit 0 is set when the word is in the model's vocabulary and
+//! bit 1 when the suggestion safety list holds it (alone or after the
+//! context's last word); such a word is always `order` 0.
+//!
 //! **Handles.** Opaque pointers created by `*_open` / `*_new` and released by the
 //! matching `*_free`. A handle must not be used after it is freed, and a single
 //! handle must not be used from multiple threads concurrently (there is no
@@ -51,8 +65,8 @@ use crate::autocorrect::{
     FST_MAX_LEVENSHTEIN_DISTANCE,
 };
 use crate::autosuggest::{
-    AutosuggestLm, AutosuggestOptions, AutosuggestSession, PersonalAutosuggestConfig,
-    PersonalAutosuggestTextSuggestion,
+    AutosuggestContext, AutosuggestContextScore, AutosuggestLm, AutosuggestOptions,
+    AutosuggestSession, PersonalAutosuggestConfig, PersonalAutosuggestTextSuggestion,
 };
 use crate::ObadhEngine;
 
@@ -824,6 +838,90 @@ pub unsafe extern "C" fn obadh_autosuggest_suggest_for_context(
     })
 }
 
+/// Most candidates one [`obadh_autosuggest_score_candidates`] call scores.
+const SCORE_CANDIDATE_LIMIT: usize = 256;
+
+/// Read a packed string list (see the module docs) of at most `limit` items.
+/// `None` when the framing is damaged or an item is not UTF-8.
+fn parse_input_str_list(bytes: &[u8], limit: usize) -> Option<Vec<&str>> {
+    let count = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
+    if count > limit {
+        return None;
+    }
+    let mut items = Vec::with_capacity(count);
+    let mut offset = 4_usize;
+    for _ in 0..count {
+        let len = u32::from_le_bytes(bytes.get(offset..offset + 4)?.try_into().ok()?) as usize;
+        let end = offset.checked_add(4)?.checked_add(len)?;
+        items.push(std::str::from_utf8(bytes.get(offset + 4..end)?).ok()?);
+        offset = end;
+    }
+    (offset == bytes.len()).then_some(items)
+}
+
+impl<D: AsRef<[u8]> + 'static> ObadhAutosuggest<D> {
+    /// The packed answer of [`obadh_autosuggest_score_candidates`], or `None`
+    /// when the model cannot score.
+    fn candidate_scores(&self, context: &str, candidates: &[&str]) -> Option<Vec<u8>> {
+        let lm = self.lm();
+        let mut state = AutosuggestContext::new();
+        lm.push_context_text(&mut state, context).ok()?;
+        let mut scores: Vec<AutosuggestContextScore> = Vec::with_capacity(candidates.len());
+        lm.score_candidate_texts_for_context_into(state, candidates, &mut scores)
+            .ok()?;
+        if scores.len() != candidates.len() {
+            return None;
+        }
+        let mut packed = Vec::with_capacity(4 + scores.len() * 10);
+        packed.extend_from_slice(&(scores.len() as u32).to_le_bytes());
+        for score in scores {
+            packed.extend_from_slice(&score.cost.to_le_bytes());
+            packed.extend_from_slice(&score.unigram_cost.unwrap_or(u32::MAX).to_le_bytes());
+            packed.push(score.order);
+            packed.push(u8::from(score.in_vocab) | u8::from(score.suppressed) << 1);
+        }
+        Some(packed)
+    }
+}
+
+/// How likely each of the caller's own candidate words is after an explicit
+/// Bengali `context` string, for a decoder that has candidates and wants them
+/// ranked by context (swipe typing, handwriting). `candidates` is a packed
+/// string list of at most 256 words; the answer is a packed score list with one
+/// record per candidate, in order (see the module docs). Model-only and
+/// stateless, like [`obadh_autosuggest_suggest_for_context`]. Returns 0 when
+/// the input is malformed or the artifact stores no probabilities.
+/// snprintf-style.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_autosuggest_score_candidates(
+    autosuggest: *const ObadhAutosuggest,
+    context: *const u8,
+    context_len: usize,
+    candidates: *const u8,
+    candidates_len: usize,
+    out: *mut u8,
+    cap: usize,
+) -> usize {
+    guard(0, || {
+        let (Some(autosuggest), Some(context)) =
+            (autosuggest.as_ref(), input_str(context, context_len))
+        else {
+            return 0;
+        };
+        if candidates.is_null() || candidates_len < 4 {
+            return 0;
+        }
+        let candidates = slice::from_raw_parts(candidates, candidates_len);
+        let Some(candidates) = parse_input_str_list(candidates, SCORE_CANDIDATE_LIMIT) else {
+            return 0;
+        };
+        match autosuggest.candidate_scores(context, &candidates) {
+            Some(packed) => write_bytes(&packed, out, cap),
+            None => 0,
+        }
+    })
+}
+
 /// Clear the session's typing context (but keep learned personal words).
 #[no_mangle]
 pub unsafe extern "C" fn obadh_autosuggest_clear_session(autosuggest: *mut ObadhAutosuggest) {
@@ -991,7 +1089,7 @@ mod tests {
             );
             checked += 1;
         }
-        assert!(checked >= 19, "only {checked} entry points were checked");
+        assert!(checked >= 20, "only {checked} entry points were checked");
     }
 
     #[test]
@@ -1808,6 +1906,86 @@ mod tests {
                 )
             });
 
+            obadh_autosuggest_free(autosuggest);
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn autosuggest_scores_caller_candidates_through_the_abi() {
+        use crate::autosuggest::artifact::test_support::{build_cost_fixture, CostRow};
+
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "ভাত", "খাই", "যাই"];
+        let fixture = build_cost_fixture(
+            &tokens,
+            &[(4, 100, 400)],
+            &[CostRow {
+                context: vec![1, 3],
+                backoff_cost: 900,
+                candidates: vec![(5, 20, 300)],
+            }],
+        );
+        let path = write_temp("score.bin", &fixture);
+        let path_bytes = path.to_str().unwrap().as_bytes();
+        let autosuggest = unsafe { obadh_autosuggest_open(path_bytes.as_ptr(), path_bytes.len()) };
+        assert!(!autosuggest.is_null());
+
+        let pack = |items: &[&str]| {
+            let items: Vec<String> = items.iter().map(|item| item.to_string()).collect();
+            unsafe { read_sized(|out, cap| write_str_list(&items, out, cap)) }
+        };
+        let score = |context: &str, candidates: &[u8]| unsafe {
+            read_sized(|out, cap| {
+                obadh_autosuggest_score_candidates(
+                    autosuggest,
+                    context.as_ptr(),
+                    context.len(),
+                    candidates.as_ptr(),
+                    candidates.len(),
+                    out,
+                    cap,
+                )
+            })
+        };
+        let record = |bytes: &[u8], index: usize| {
+            let at = 4 + index * 10;
+            (
+                u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()),
+                u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()),
+                bytes[at + 8],
+                bytes[at + 9],
+            )
+        };
+
+        let bytes = score("আমি", &pack(&["খাই", "ভাত", "যাই", "অচেনা"]));
+        assert_eq!(bytes.len(), 4 + 4 * 10);
+        assert_eq!(u32::from_le_bytes(bytes[..4].try_into().unwrap()), 4);
+        assert_eq!(record(&bytes, 0), (300, u32::MAX, 3, 1));
+        assert_eq!(record(&bytes, 1), (1300, 400, 1, 1));
+        assert_eq!(record(&bytes, 2), (900, u32::MAX, 0, 1));
+        assert_eq!(record(&bytes, 3), (900, u32::MAX, 0, 0));
+
+        // No context, an empty list, and input that is not a list.
+        let bytes = score("", &pack(&["ভাত"]));
+        assert_eq!(record(&bytes, 0), (400, 400, 1, 1));
+        assert_eq!(score("আমি", &pack(&[])), 0_u32.to_le_bytes());
+        assert!(score("আমি", &[1, 0, 0, 0, 9, 0, 0, 0, b'x']).is_empty());
+        assert!(score("আমি", &[1, 0]).is_empty());
+        let many = vec!["ভাত"; 257];
+        assert!(score("আমি", &pack(&many)).is_empty());
+        unsafe {
+            assert_eq!(
+                obadh_autosuggest_score_candidates(
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    0,
+                    std::ptr::null(),
+                    0,
+                    std::ptr::null_mut(),
+                    0
+                ),
+                0
+            );
             obadh_autosuggest_free(autosuggest);
         }
         let _ = std::fs::remove_file(path);

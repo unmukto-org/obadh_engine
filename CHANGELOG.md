@@ -8,6 +8,20 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+### Added
+
+- `AutosuggestLm::score_candidate_texts_for_context_into` scores words a
+  caller already has after a context, instead of proposing words: for each, the
+  interpolated cost the model ranks its own suggestions by, the longest n-gram
+  that lists the word, its unigram cost when listed, and whether the safety
+  list holds it. A decoder with its own candidates (swipe typing, handwriting)
+  can rank them by context. `AutosuggestContextScore` and
+  `AUTOSUGGEST_COST_SCALE` are new.
+- C ABI: `obadh_autosuggest_score_candidates` exposes the same for up to 256
+  candidates per call, stateless and model-only. It is additive; the ABI
+  version stays 3. With the shipped c64 artifact, 32 candidates take about
+  0.03 ms on an Apple silicon Mac.
+
 ### Security
 
 - The `cli` feature uses `zip` 9.0.5 (was 5.1.1), which fixes the advisories
