@@ -8,6 +8,14 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+### Security
+
+- The `cli` feature uses `zip` 9.0.5 (was 5.1.1), which fixes the advisories
+  against reading crafted archives. The CLI now needs Rust 1.88 or later; the
+  library, the C ABI and WASM still build on 1.82.
+- The web playground's build tooling (`www/package-lock.json`) is updated past
+  its advisories. None of it ships in the crate.
+
 ## [0.11.0] - 2026-11-28
 
 A release from an audit of 0.10.0. It is a minor version because deterministic

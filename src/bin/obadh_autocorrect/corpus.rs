@@ -224,7 +224,7 @@ fn epub_text_member_names(
 
     for index in 0..archive.len() {
         let member = archive.by_index(index)?;
-        let name = member.name().to_string();
+        let name = member.name()?.to_string();
         if !member.is_dir() && is_epub_text_member(&name) {
             names.push(name);
         }
