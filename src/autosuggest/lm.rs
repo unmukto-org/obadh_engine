@@ -148,6 +148,36 @@ pub fn scorer_candidate_i32s_for_candidates_into(
     Ok(len)
 }
 
+/// What one unit of natural-log probability is worth in a V4 cost: a cost is
+/// `-ln P` multiplied by this and rounded.
+pub const AUTOSUGGEST_COST_SCALE: u32 = 2048;
+
+/// How likely one given word is after a context. See
+/// [`AutosuggestLm::score_candidate_texts_for_context_into`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct AutosuggestContextScore {
+    /// For a listed word (`order` 1 to 4): `-ln P(word | context)` scaled by
+    /// [`AUTOSUGGEST_COST_SCALE`], on the same interpolated scale the model
+    /// ranks its own suggestions with. It includes the backoff cost of every
+    /// longer context row that does not list the word.
+    ///
+    /// For an unlisted word (`order` 0) the model holds no probability. The
+    /// cost is then only the price of backing off from every context row that
+    /// matched, to which a caller adds its own estimate of the word's
+    /// unigram cost.
+    pub cost: u32,
+    /// The word's cost with no context at all, when the unigram list has it.
+    pub unigram_cost: Option<u32>,
+    /// The longest n-gram that lists the word after this context: 4, 3 or 2
+    /// for a context row, 1 for the unigram list, 0 when nothing lists it.
+    pub order: u8,
+    /// Whether the word is in the model's vocabulary.
+    pub in_vocab: bool,
+    /// Whether the suggestion safety list holds the word, alone or after the
+    /// context's last word. Such a word is scored as unlisted.
+    pub suppressed: bool,
+}
+
 /// Incremental next-word context for keyboard integrations.
 ///
 /// The n-gram artifact consumes only the newest two or three known Bengali token
@@ -932,6 +962,142 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
             prior_candidate_count: prior_scratch.len(),
             matched_candidate_count: output.len(),
         })
+    }
+
+    /// Scores words a caller already has, instead of proposing words.
+    ///
+    /// A decoder that produced its own candidates (a swipe decoder, a
+    /// handwriting recogniser) asks here how well each fits after `context`.
+    /// `output` gets one score per entry of `candidate_texts`, in order. The
+    /// model keeps only the likeliest words of each context row and of the
+    /// unigram list, so a word can be in the vocabulary and still unlisted;
+    /// see [`AutosuggestContextScore`] for what its cost then means.
+    ///
+    /// Artifacts that store counts instead of costs (before V4) cannot answer,
+    /// and leave `output` empty.
+    pub fn score_candidate_texts_for_context_into(
+        &self,
+        context: AutosuggestContext,
+        candidate_texts: &[&str],
+        output: &mut Vec<AutosuggestContextScore>,
+    ) -> Result<AutosuggestMetadata, AutosuggestArtifactError> {
+        output.clear();
+        let mut model_context_ids = [0; MAX_AUTOSUGGEST_CONTEXT_TOKENS];
+        let model_context_len = copy_model_context_ids(
+            context,
+            self.model_context_token_limit(),
+            self.layout.header.version == VERSION_V4,
+            &mut model_context_ids,
+        );
+        let context_ids = &model_context_ids[..model_context_len];
+        for token_id in context_ids {
+            if *token_id >= self.layout.header.vocab_size {
+                return Err(AutosuggestArtifactError::InvalidTokenId(*token_id));
+            }
+        }
+        let metadata = AutosuggestMetadata {
+            context_token_count: context.token_count(),
+            matched_context_token_count: if context.is_sentence_start() {
+                0
+            } else {
+                context_ids.iter().filter(|id| **id != BOS_ID).count()
+            },
+        };
+        if self.score_mode != ScoreMode::InterpolatedScore {
+            return Ok(metadata);
+        }
+
+        let previous = context_ids.last().copied();
+        // Candidate indices by token ID, so each stored record is matched with
+        // one binary search however many candidates there are.
+        let mut wanted: Vec<(u32, usize)> = Vec::with_capacity(candidate_texts.len());
+        for (index, text) in candidate_texts.iter().enumerate() {
+            let text = crate::safety::canonical_word(text);
+            let token_id = self.token_id(&text)?.filter(|id| *id > UNK_ID);
+            let suppressed =
+                token_id.is_some_and(|token_id| self.suppressed.blocks(previous, token_id));
+            output.push(AutosuggestContextScore {
+                cost: 0,
+                unigram_cost: None,
+                order: 0,
+                in_vocab: token_id.is_some(),
+                suppressed,
+            });
+            if let Some(token_id) = token_id.filter(|_| !suppressed) {
+                wanted.push((token_id, index));
+            }
+        }
+        wanted.sort_unstable();
+
+        let mut backoff = 0_u32;
+        let rows = [
+            match context_ids {
+                [.., prefix1, prefix2, prefix3] => {
+                    self.find_fourgram_row(*prefix1, *prefix2, *prefix3)?
+                }
+                _ => None,
+            },
+            match context_ids {
+                [.., prefix1, prefix2] => self.find_trigram_row(*prefix1, *prefix2)?,
+                _ => None,
+            },
+            match previous {
+                Some(prefix) => self.find_bigram_row(prefix)?,
+                None => None,
+            },
+        ];
+        let record_len = self.candidate_record_len();
+        for (row, order) in rows.into_iter().zip([4_u8, 3, 2]) {
+            let Some((start, len, row_backoff)) = row else {
+                continue;
+            };
+            let start = start as usize;
+            let end = start
+                .checked_add(len as usize)
+                .filter(|end| *end <= self.layout.header.candidate_count as usize)
+                .ok_or(AutosuggestArtifactError::InvalidSectionLayout)?;
+            for index in start..end {
+                let offset = self.layout.sections.candidates + index * record_len;
+                self.score_wanted_at(offset, order, backoff, &wanted, output)?;
+            }
+            backoff = backoff.saturating_add(row_backoff.max(0) as u32);
+        }
+        for index in 0..self.layout.header.unigram_count as usize {
+            let offset = self.layout.sections.unigrams + index * record_len;
+            self.score_wanted_at(offset, 1, backoff, &wanted, output)?;
+        }
+        for score in output.iter_mut().filter(|score| score.order == 0) {
+            score.cost = backoff;
+        }
+        Ok(metadata)
+    }
+
+    /// Gives the record at `offset` to every wanted candidate with its token.
+    fn score_wanted_at(
+        &self,
+        offset: usize,
+        order: u8,
+        backoff: u32,
+        wanted: &[(u32, usize)],
+        output: &mut [AutosuggestContextScore],
+    ) -> Result<(), AutosuggestArtifactError> {
+        let record = read_candidate_record(self.bytes.as_ref(), self.layout, offset)?;
+        let first = wanted.partition_point(|(token_id, _)| *token_id < record.token_id);
+        let cost = record.score.unsigned_abs();
+        for (_, index) in wanted[first..]
+            .iter()
+            .take_while(|(token_id, _)| *token_id == record.token_id)
+        {
+            let score = &mut output[*index];
+            if order == 1 {
+                score.unigram_cost = Some(cost);
+            }
+            if score.order == 0 {
+                score.order = order;
+                score.cost = backoff.saturating_add(cost);
+            }
+        }
+        Ok(())
     }
 
     pub fn materialize_candidate(
@@ -2970,6 +3136,158 @@ mod tests {
             assert!(lm.is_suppressed_after_id(Some(3), 4));
             assert!(!lm.is_suppressed_after_id(Some(6), 4));
         }
+    }
+
+    #[test]
+    fn candidate_scores_follow_the_backoff_chain() {
+        let tokens = [
+            "<pad>",
+            "<bos>",
+            "<unk>",
+            "আমি",
+            "আজ",
+            "যাব",
+            "না",
+            "ভাত",
+            "খাই",
+        ];
+        let lm = AutosuggestLm::from_bytes(build_cost_fixture(
+            &tokens,
+            &[(7, 1000, 100), (6, 900, 300)],
+            &[
+                CostRow {
+                    context: vec![3, 4],
+                    backoff_cost: 2000,
+                    candidates: vec![(5, 9, 1000)],
+                },
+                CostRow {
+                    context: vec![4],
+                    backoff_cost: 500,
+                    candidates: vec![(6, 50, 200), (5, 30, 900)],
+                },
+            ],
+        ))
+        .unwrap();
+        let mut context = AutosuggestContext::new();
+        lm.push_context_text(&mut context, "আমি আজ").unwrap();
+        let mut scores = Vec::new();
+        let metadata = lm
+            .score_candidate_texts_for_context_into(
+                context,
+                &["ভাত", "না", "যাব", "খাই", "নেই", "না"],
+                &mut scores,
+            )
+            .unwrap();
+        assert_eq!(metadata.matched_context_token_count, 2);
+        let listed = |cost, unigram_cost, order| AutosuggestContextScore {
+            cost,
+            unigram_cost,
+            order,
+            in_vocab: true,
+            suppressed: false,
+        };
+        assert_eq!(
+            scores,
+            vec![
+                // Unigram only: both rows' backoff, then its own cost.
+                listed(2600, Some(100), 1),
+                // In the bigram row: the trigram row's backoff, then its cost.
+                listed(2200, Some(300), 2),
+                // In the trigram row, which is tried first.
+                listed(1000, None, 3),
+                // In the vocabulary, listed nowhere: the backoff alone.
+                listed(2500, None, 0),
+                AutosuggestContextScore {
+                    cost: 2500,
+                    unigram_cost: None,
+                    order: 0,
+                    in_vocab: false,
+                    suppressed: false,
+                },
+                // A repeated candidate gets the same answer.
+                listed(2200, Some(300), 2),
+            ]
+        );
+
+        // The scores are the ones suggestions are ranked by.
+        let suggested = lm
+            .suggest_for_text("আমি আজ", AutosuggestOptions { max_candidates: 4 })
+            .unwrap();
+        for candidate in &suggested.candidates {
+            let mut one = Vec::new();
+            lm.score_candidate_texts_for_context_into(context, &[candidate.text], &mut one)
+                .unwrap();
+            assert_eq!(one[0].cost as i32, -candidate.score, "{}", candidate.text);
+        }
+
+        // With no context there is nothing to back off from.
+        lm.score_candidate_texts_for_context_into(
+            AutosuggestContext::new(),
+            &["ভাত", "খাই"],
+            &mut scores,
+        )
+        .unwrap();
+        assert_eq!(scores[0], listed(100, Some(100), 1));
+        assert_eq!(scores[1], listed(0, None, 0));
+    }
+
+    #[test]
+    fn candidate_scores_treat_safety_listed_words_as_unlisted() {
+        // 3 কুত্তার, 4 বাচ্চা, 5 খানকি (listed), 6 আমার
+        let tokens = ["<pad>", "<bos>", "<unk>", "কুত্তার", "বাচ্চা", "খানকি", "আমার"];
+        let lm = AutosuggestLm::from_bytes(build_cost_fixture(
+            &tokens,
+            &[(5, 90, 100), (4, 80, 200)],
+            &[
+                CostRow {
+                    context: vec![3],
+                    backoff_cost: 700,
+                    candidates: vec![(4, 40, 50), (5, 30, 60)],
+                },
+                CostRow {
+                    context: vec![6],
+                    backoff_cost: 300,
+                    candidates: vec![(4, 20, 80)],
+                },
+            ],
+        ))
+        .unwrap();
+        let score = |context_text: &str, word: &str| {
+            let mut context = AutosuggestContext::new();
+            lm.push_context_text(&mut context, context_text).unwrap();
+            // Past the sentence start, so only the bigram row is in play.
+            context.clear_recent();
+            lm.push_context_text(&mut context, context_text).unwrap();
+            let mut scores = Vec::new();
+            lm.score_candidate_texts_for_context_into(context, &[word], &mut scores)
+                .unwrap();
+            scores[0]
+        };
+        // The pair is context-only: after আমার the word is scored as stored.
+        let fine = score("আমার", "বাচ্চা");
+        assert_eq!((fine.cost, fine.order, fine.suppressed), (80, 2, false));
+        let pair = score("কুত্তার", "বাচ্চা");
+        assert_eq!((pair.cost, pair.order, pair.suppressed), (700, 0, true));
+        assert_eq!(pair.unigram_cost, None);
+        let word = score("আমার", "খানকি");
+        assert_eq!((word.cost, word.order, word.suppressed), (300, 0, true));
+    }
+
+    #[test]
+    fn candidate_scores_are_empty_for_count_artifacts() {
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "ভাত"];
+        let lm =
+            AutosuggestLm::from_bytes(build_count_fixture(&tokens, &[(4, 100, 0)], &[])).unwrap();
+        let mut scores = vec![AutosuggestContextScore {
+            cost: 1,
+            unigram_cost: None,
+            order: 0,
+            in_vocab: false,
+            suppressed: false,
+        }];
+        lm.score_candidate_texts_for_context_into(AutosuggestContext::new(), &["ভাত"], &mut scores)
+            .unwrap();
+        assert!(scores.is_empty());
     }
 
     #[test]
