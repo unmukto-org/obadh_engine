@@ -8,6 +8,12 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-07
+
+A minor release because the C ABI gains a function. The ABI version stays 3,
+and the existing functions, the record layout and the confidence scale are
+unchanged. Deterministic output is the same as in 0.11.0.
+
 ### Added
 
 - `AutosuggestLm::score_candidate_texts_for_context_into` scores words a
