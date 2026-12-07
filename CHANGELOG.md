@@ -15,8 +15,9 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
   interpolated cost the model ranks its own suggestions by, the longest n-gram
   that lists the word, its unigram cost when listed, and whether the safety
   list holds it. A decoder with its own candidates (swipe typing, handwriting)
-  can rank them by context. `AutosuggestContextScore` and
-  `AUTOSUGGEST_COST_SCALE` are new.
+  can rank them by context. It needs a V4 artifact, the only kind that stores
+  costs; `AutosuggestLm::scores_candidates` reports whether the loaded one
+  does. `AutosuggestContextScore` and `AUTOSUGGEST_COST_SCALE` are new.
 - C ABI: `obadh_autosuggest_score_candidates` exposes the same for up to 256
   candidates per call, stateless and model-only. It is additive; the ABI
   version stays 3. With the shipped c64 artifact, 32 candidates take about
