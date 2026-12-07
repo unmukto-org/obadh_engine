@@ -973,8 +973,9 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
     /// unigram list, so a word can be in the vocabulary and still unlisted;
     /// see [`AutosuggestContextScore`] for what its cost then means.
     ///
-    /// Artifacts that store counts instead of costs (before V4) cannot answer,
-    /// and leave `output` empty.
+    /// Only V4 artifacts store costs on the [`AUTOSUGGEST_COST_SCALE`] scale.
+    /// Older ones (counts, or unscaled scores) cannot answer and leave `output`
+    /// empty; [`Self::scores_candidates`] tells which kind is loaded.
     pub fn score_candidate_texts_for_context_into(
         &self,
         context: AutosuggestContext,
@@ -1003,7 +1004,7 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
                 context_ids.iter().filter(|id| **id != BOS_ID).count()
             },
         };
-        if self.score_mode != ScoreMode::InterpolatedScore {
+        if !self.scores_candidates() {
             return Ok(metadata);
         }
 
@@ -1070,6 +1071,12 @@ impl<D: AsRef<[u8]>> AutosuggestLm<D> {
             score.cost = backoff;
         }
         Ok(metadata)
+    }
+
+    /// Whether [`Self::score_candidate_texts_for_context_into`] can score with
+    /// this artifact: only V4 artifacts store scaled costs.
+    pub fn scores_candidates(&self) -> bool {
+        self.layout.header.version == VERSION_V4
     }
 
     /// Gives the record at `offset` to every wanted candidate with its token.
@@ -3271,6 +3278,19 @@ mod tests {
         assert_eq!(pair.unigram_cost, None);
         let word = score("আমার", "খানকি");
         assert_eq!((word.cost, word.order, word.suppressed), (300, 0, true));
+    }
+
+    #[test]
+    fn candidate_scores_are_empty_for_unscaled_score_artifacts() {
+        // V3 records with an explicit score: interpolated ranking, but the
+        // scores are not costs on the V4 scale, so there is nothing to report.
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "ভাত"];
+        let lm = AutosuggestLm::from_bytes(build_fixture(&tokens, &[(4, 100, 75)], &[])).unwrap();
+        assert!(!lm.scores_candidates());
+        let mut scores = Vec::new();
+        lm.score_candidate_texts_for_context_into(AutosuggestContext::new(), &["ভাত"], &mut scores)
+            .unwrap();
+        assert!(scores.is_empty());
     }
 
     #[test]

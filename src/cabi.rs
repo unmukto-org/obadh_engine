@@ -864,6 +864,9 @@ impl<D: AsRef<[u8]> + 'static> ObadhAutosuggest<D> {
     /// when the model cannot score.
     fn candidate_scores(&self, context: &str, candidates: &[&str]) -> Option<Vec<u8>> {
         let lm = self.lm();
+        if !lm.scores_candidates() {
+            return None;
+        }
         let mut state = AutosuggestContext::new();
         lm.push_context_text(&mut state, context).ok()?;
         let mut scores: Vec<AutosuggestContextScore> = Vec::with_capacity(candidates.len());
@@ -890,7 +893,8 @@ impl<D: AsRef<[u8]> + 'static> ObadhAutosuggest<D> {
 /// string list of at most 256 words; the answer is a packed score list with one
 /// record per candidate, in order (see the module docs). Model-only and
 /// stateless, like [`obadh_autosuggest_suggest_for_context`]. Returns 0 when
-/// the input is malformed or the artifact stores no probabilities.
+/// the input is malformed or the artifact predates V4 and so stores no scaled
+/// costs, even for an empty list.
 /// snprintf-style.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_autosuggest_score_candidates(
@@ -1988,6 +1992,39 @@ mod tests {
             );
             obadh_autosuggest_free(autosuggest);
         }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn autosuggest_score_candidates_needs_a_cost_artifact() {
+        use crate::autosuggest::artifact::test_support::build_fixture;
+
+        // A V3 artifact with unscaled scores answers nothing, even for an
+        // empty list, so a caller can tell it from a list of no candidates.
+        let tokens = ["<pad>", "<bos>", "<unk>", "আমি", "ভাত"];
+        let path = write_temp(
+            "score_v3.bin",
+            &build_fixture(&tokens, &[(4, 100, 75)], &[]),
+        );
+        let path_bytes = path.to_str().unwrap().as_bytes();
+        let autosuggest = unsafe { obadh_autosuggest_open(path_bytes.as_ptr(), path_bytes.len()) };
+        assert!(!autosuggest.is_null());
+        for items in [vec![], vec!["ভাত".to_string()]] {
+            let candidates = unsafe { read_sized(|out, cap| write_str_list(&items, out, cap)) };
+            let needed = unsafe {
+                obadh_autosuggest_score_candidates(
+                    autosuggest,
+                    std::ptr::null(),
+                    0,
+                    candidates.as_ptr(),
+                    candidates.len(),
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            assert_eq!(needed, 0);
+        }
+        unsafe { obadh_autosuggest_free(autosuggest) };
         let _ = std::fs::remove_file(path);
     }
 

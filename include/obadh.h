@@ -175,7 +175,7 @@ size_t obadh_autosuggest_suggest_for_context(const ObadhAutosuggest *autosuggest
  * flags: bit 0 in the model's vocabulary, bit 1 on the suggestion safety list
  *   (alone or after the context's last word; then always order 0).
  * Model-only and stateless. Returns 0 on malformed input or when the artifact
- * stores no probabilities. */
+ * predates V4 and so stores no scaled costs, even for an empty list. */
 size_t obadh_autosuggest_score_candidates(const ObadhAutosuggest *autosuggest,
                                           const uint8_t *context, size_t context_len,
                                           const uint8_t *candidates, size_t candidates_len,
