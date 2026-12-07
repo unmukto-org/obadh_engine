@@ -35,7 +35,7 @@ Version history and breaking changes: [CHANGELOG.md](CHANGELOG.md).
 Use the Rust library crate for native integrations:
 
 ```toml
-obadh_engine = "0.11.0"
+obadh_engine = "0.12.0"
 ```
 
 The default feature set is empty. Native downstreams, such as the
@@ -46,10 +46,10 @@ Optional features:
 
 ```toml
 # CLI tools and artifact builders.
-obadh_engine = { version = "0.11.0", features = ["cli"] }
+obadh_engine = { version = "0.12.0", features = ["cli"] }
 
 # Browser/WASM bindings for the playground.
-obadh_engine = { version = "0.11.0", features = ["wasm"] }
+obadh_engine = { version = "0.12.0", features = ["wasm"] }
 ```
 
 Repository setup for development:
@@ -491,7 +491,7 @@ engine owns candidate generation, provenance, and ranking; auto-insert *policy*
 is the client's (see [Auto-insert policy](#auto-insert-policy)).
 
 ```toml
-obadh_engine = { version = "0.11.0", features = ["cabi"] }
+obadh_engine = { version = "0.12.0", features = ["cabi"] }
 ```
 
 Surface, all over opaque handles created by `*_open` / `*_new` and released by
@@ -501,7 +501,7 @@ the matching `*_free`:
 | --- | --- |
 | Deterministic | `obadh_transliterate`, `obadh_transliterate_lenient` |
 | Autocorrect | `obadh_autocorrect_open`, `obadh_autocorrect_load_transliteration`, `obadh_autocorrect_suggest_detailed`, `obadh_compose_suggestions`, `obadh_autocorrect_word_alternatives`, `obadh_autocorrect_word_frequency`, `obadh_autocorrect_fingerprint`, `obadh_autocorrect_transliteration_fingerprint` |
-| Autosuggest | `obadh_autosuggest_open`, `obadh_autosuggest_commit`, `obadh_autosuggest_suggest`, `obadh_autosuggest_suggest_for_context`, personal-overlay `clear` / snapshot `export` / `import`, `obadh_autosuggest_fingerprint` |
+| Autosuggest | `obadh_autosuggest_open`, `obadh_autosuggest_commit`, `obadh_autosuggest_suggest`, `obadh_autosuggest_suggest_for_context`, `obadh_autosuggest_score_candidates`, personal-overlay `clear` / snapshot `export` / `import`, `obadh_autosuggest_fingerprint` |
 | Version | `obadh_abi_version`, `obadh_engine_version` |
 
 Conventions:
