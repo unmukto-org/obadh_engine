@@ -205,10 +205,18 @@ macOS does not show this list (owner).
 
 ### 7.1 What the engine returns
 
-For the word being typed: the literal (the deterministic transliteration, always present and
-flagged), then the alternatives, ranked, each with its provenance and a calibrated probability of
-being the intended word. The app decides whether anything replaces the literal; today's app gates
-keep working unchanged, acting on the first alternative of the new order.
+For the word being typed: the literal (the deterministic transliteration, always present, flagged,
+and ranked once among the candidates like any other), then the alternatives in the learned order.
+Every candidate also carries its provenance and its index in the generator's original order.
+
+Two consumers, kept apart:
+
+- the suggestion bar shows the learned order;
+- each app's auto-replace gate keeps consuming the original order, provenance and eligibility, so
+  automatic replacement is genuinely unchanged in 1.0. Feeding the learned order into a gate is a
+  change to automatic behaviour: it is made per app only after a replay of that app's actual code
+  path shows it helps (7.4). Candidates that only normalize a valid spelling stay available for a
+  tap and gain no auto-eligible provenance.
 
 ### 7.2 Ranker inputs (production allowlist)
 
@@ -225,8 +233,14 @@ features, and every feature computed from hand-written phonetic keys (`sounds_sa
 
 A listwise ranker (small boosted trees or a regularized linear model, the smaller if it matches)
 over the literal and the alternatives, trained on features written by the engine itself, with the
-committed text as context (out-of-fold rollouts for synthetic noise). Probabilities are calibrated
-on a held-out part of dev. The ranker artifact is bound to its feature version, the generator and
+committed text as context (out-of-fold rollouts for synthetic noise).
+
+The probability returned with each candidate means: the probability that it is the intended
+reading, given the input and the context, with "none of the candidates" as an explicit outcome (a
+null candidate in the listwise model), calibrated on engine replay disjoint from training and
+checked on held-out rows including unknown words and rows where the intended word is missing from
+the pool. It is not a probability that replacing the user's text is safe, and the engine gives it no
+replacement meaning. The ranker artifact is bound to its feature version, the generator and
 lexicon fingerprints and the model fingerprint; on a mismatch the engine returns the generator's
 order without probabilities (I4).
 
@@ -235,16 +249,21 @@ order without probabilities (I4).
 On dev for choices, once on the frozen test for the report, with raw counts and paired confidence
 intervals clustered by source sentence or conversation:
 
-- top-2 accuracy (the intended word among the first two of the list, the literal included) as the
-  headline, with top-1, mean reciprocal rank and the pool ceiling (the intended word anywhere in
-  the candidates);
+- raw ranking over the same eligible pool, the literal competing once and an absent intended word
+  counted as a miss: top-2 accuracy as the headline, top-1, mean reciprocal rank, and the pool
+  ceiling beside them; split into words whose literal is already correct and words that need a
+  correction, so keeping valid words cannot hide a ranking regression; the pool frozen when the
+  ranker is measured alone;
+- what the bar actually shows, after filtering, pinning of the literal and of a commit target,
+  truncation and reserved slots, reported separately from the raw ranking;
 - unperturbed human romanizations separately from synthetic keystroke noise (c6, s6, s9), with
   sentences shared across noise variants grouped;
-- the effect on each app's existing auto-replace gate when it acts on the new order: breakage per
-  initially correct literal, breakage per commit, wrong substitutions per 1,000 commits and per
-  accepted change, acceptance rate; reported, so an app knows what the new order does to it;
+- for any app that considers feeding the learned order to its gate: a paired replay of the app's
+  actual path, old order against new, reporting new changes, lost fixes, breakage per initially
+  correct literal, wrong substitutions per 1,000 commits and per accepted change, and acceptance
+  rate;
 - real typing: the owner and one or two more people type prompted sentences in a test build;
-  reported as a check, with its size stated.
+  reported as an integration check with its size stated, not as a population-level result.
 
 Dialect and casual spellings need no special treatment: a standard form is a ranked candidate like
 any other, and nothing changes in the text unless the app decides so.
@@ -321,8 +340,9 @@ uint32_t       obadh_personal_is_protected(const ObadhPersonal *p, const uint8_t
                                            uint64_t now_seconds);
 ```
 
-- `rank` returns the literal first (flagged) and the alternatives in rank order, each with its
-  provenance record and a calibrated probability (absent when the model did not contribute, I4).
+- `rank` returns every candidate once in the learned order, the literal flagged, each with its
+  provenance record, its index in the generator's original order, and the probability of 7.3
+  (absent when the model did not contribute, I4), plus the probability of "none of these".
 - Status codes are one shared enum. Every function accepts NULL handles and returns its documented
   empty result. Panics are caught at the native boundary, and the code is fuzzed to have none,
   because the web build aborts on panic. The web build exposes the same operations through
@@ -369,8 +389,8 @@ App phase (per app):
    the client gives none), then Android (`getTextBeforeCursor(512)`, `modelsReady` decoupled, after
    its Play gate), then the web playground (every feature; model in the Cache API with its SHA-256
    checked; personal bytes in IndexedDB).
-3. Each app keeps its own auto-replace gate; it now acts on the engine's ranked order (7.4 reports
-   what that changes).
+3. Each app keeps its own auto-replace gate on the original order; the bar shows the learned order.
+   Moving a gate to the learned order is a separate per-app change that needs its replay (7.4).
 4. 0.x n-gram code is deleted from the engine in 1.0.
 
 ## 13. Decisions
@@ -429,5 +449,7 @@ Codex reviewed revision 2, the lab decider and the exp8 result. Changes it broug
 
 After revision 3 the owner simplified the scope: the engine ranks and the apps decide. This removed
 the keep-or-change head, the `Keep` and `Unavailable` statuses, the dialect review set and the
-question of promoting an engine decision to the default; Codex's metrics for gate effects are kept
-as a report of what the new order does to each app's gate (7.4).
+question of promoting an engine decision to the default. Codex then added: the gates keep the
+original order so automatic behaviour is genuinely unchanged, the raw ranking and the visible bar
+are measured separately, and the returned probability models "none of these" and carries no
+replacement meaning (7.1, 7.3, 7.4).
