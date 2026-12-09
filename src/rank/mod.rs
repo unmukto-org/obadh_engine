@@ -77,6 +77,23 @@ pub const FEATURES: [&str; 43] = [
 ];
 pub const N_FEATURES: usize = FEATURES.len();
 
+/// Inputs that describe the query rather than an item, the same for every item of a query: the
+/// only inputs the score of "none of these" may read ([`Calibration`]).
+pub const QUERY_FEATURES: [&str; 5] = [
+    "literal_in_lexicon",
+    "roman_len",
+    "n_items",
+    "ctx_words",
+    "ctx_unk_lp",
+];
+
+/// Whether input `i` is one of [`QUERY_FEATURES`].
+pub fn is_query_input(i: usize) -> bool {
+    FEATURES
+        .get(i)
+        .is_some_and(|name| QUERY_FEATURES.contains(name))
+}
+
 /// Floor for log-probabilities, so every input is a finite number.
 const LP_FLOOR: f32 = -50.0;
 /// How the model proposes words: how many of its most likely next words are searched against the
@@ -729,5 +746,46 @@ mod tests {
         let b = items(&mut Session::new(Some(model.clone())), &q);
         assert_eq!(a, b);
         assert_eq!(a[0].features[col("ctx_words")], 2.0);
+    }
+
+    /// "None of these" is scored from the first item's query inputs, so they must not depend on
+    /// which item comes first: every item of a query carries the same ones (from review).
+    #[test]
+    fn query_inputs_are_the_same_for_every_item() {
+        let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
+        let w = |i| model.lm().word(i).unwrap().to_string();
+        let cands = [
+            ev(&w(7), 1, 5),
+            ev("অজানাশব্দ", 2, 50),
+            ev(&w(8), 3, 0),
+            ev(&w(6), 1, 9),
+        ];
+        let mut s = Session::new(Some(model.clone()));
+        for (committed, literal) in [
+            (String::new(), w(6)),
+            (format!("{} ", w(3)), "অচেনা".to_string()),
+            (format!("{} অচেনা {} ", w(3), w(4)), w(9)),
+        ] {
+            let q = Query {
+                roman: "abcd",
+                literal: &literal,
+                literal_frequency: 0,
+                candidates: &cands,
+                committed: &committed,
+                channel: None,
+                proposals: Proposals::DEFAULT,
+            };
+            let items = items(&mut s, &q);
+            assert!(items.len() > 2);
+            for name in QUERY_FEATURES {
+                let first = items[0].features[col(name)];
+                assert!(
+                    items.iter().all(|i| i.features[col(name)] == first),
+                    "{name} after {committed:?}"
+                );
+            }
+        }
+        let query: Vec<usize> = (0..N_FEATURES).filter(|&i| is_query_input(i)).collect();
+        assert_eq!(query.len(), QUERY_FEATURES.len());
     }
 }

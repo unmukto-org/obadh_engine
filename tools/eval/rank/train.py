@@ -174,7 +174,9 @@ def fit_linear_none(words, scores, col):
     for i, s in enumerate(scores):
         S[i, :len(s)] = s
     t = np.array([target(w) if target(w) < len(w["texts"]) else width for w in words])
-    Q = np.array([[w["x"][0, col[k]] for k in QUERY_INPUTS] for w in words], dtype=np.float64)
+    qc = [col[k] for k in QUERY_INPUTS]
+    assert all((w["x"][:, qc] == w["x"][0, qc]).all() for w in words), "query inputs differ by item"
+    Q = np.array([w["x"][0, qc] for w in words], dtype=np.float64)
     mu, sd = Q.mean(0), Q.std(0); sd[sd == 0] = 1
     Z = (Q - mu) / sd
 

@@ -23,13 +23,13 @@
 //! Probabilities: `p_i = exp(s_i / T) / (exp(none) + sum_j exp(s_j / T))`, and "none of these"
 //! gets `exp(none) / (...)`, where `s` are the tree scores, `T` the temperature and `none` the
 //! score of the intended word being absent: the bias plus each term's weight times that input
-//! of the first item. The terms use inputs that describe the query, the same for every item
-//! (how many items, whether the literal is a lexicon word, how much context there is). All of
-//! it is fitted on held-out data.
+//! of the first item. The terms may use only inputs that describe the query, the same for every
+//! item ([`super::QUERY_FEATURES`]), so it does not matter which item is first. All of it is
+//! fitted on held-out data.
 
 use std::fmt;
 
-use super::{FEATURE_VERSION, N_FEATURES};
+use super::{is_query_input, FEATURE_VERSION, N_FEATURES};
 use crate::fingerprint::artifact_fingerprint;
 
 const MAGIC: &[u8; 8] = b"OBRANK01";
@@ -117,7 +117,7 @@ impl Calibration {
             && self
                 .none_terms
                 .iter()
-                .all(|&(f, w)| f < N_FEATURES && finite(w))
+                .all(|&(f, w)| is_query_input(f) && finite(w))
             && self.none_terms.windows(2).all(|p| p[0].0 < p[1].0)
     }
 
@@ -658,7 +658,7 @@ mod tests {
         let calibration = Calibration {
             temperature: 2.0,
             none_bias: -1.0,
-            none_terms: vec![(1, 0.5), (4, -2.0)],
+            none_terms: vec![(25, 0.5), (26, -2.0)],
         };
         let bytes = pack(
             &[stump(0, 0.5, -1.0, 2.0)],
@@ -669,14 +669,14 @@ mod tests {
         let r = Ranker::from_bytes(bytes.as_slice()).unwrap();
         assert_eq!(r.calibration(), &calibration);
         // The query inputs come from the first item; the others' are ignored.
-        let first = x(&[(1, 3.0), (4, 0.25)]);
-        let (ranked, none) = r.rank(&[first, x(&[(0, 1.0), (1, 99.0)])]);
+        let first = x(&[(25, 3.0), (26, 0.25)]);
+        let (ranked, none) = r.rank(&[first, x(&[(0, 1.0), (25, 99.0)])]);
         let b: f64 = -1.0 + 0.5 * 3.0 - 2.0 * 0.25;
         let denom = b.exp() + (-0.5f64).exp() + 1.0f64.exp();
         assert!((f64::from(none) - b.exp() / denom).abs() < 1e-7);
         assert!((f64::from(ranked[0].probability) - 1.0f64.exp() / denom).abs() < 1e-7);
         // An input that would make the score infinite falls back to the bias.
-        let (_, none) = r.rank(&[x(&[(1, f32::INFINITY)])]);
+        let (_, none) = r.rank(&[x(&[(25, f32::INFINITY)])]);
         assert!(none.is_finite());
         // A constant calibration is the layout without terms.
         let plain = pack(
@@ -688,11 +688,12 @@ mod tests {
         assert_eq!(bytes.len(), plain.len() + 2 * TERM);
 
         for terms in [
-            vec![(4, 1.0), (1, 1.0)],
-            vec![(1, 1.0), (1, 1.0)],
+            vec![(26, 1.0), (25, 1.0)],
+            vec![(25, 1.0), (25, 1.0)],
             vec![(N_FEATURES, 1.0)],
-            vec![(1, f32::NAN)],
-            vec![(1, 1e5)],
+            vec![(0, 1.0)], // an item input, not a query input
+            vec![(25, f32::NAN)],
+            vec![(25, 1e5)],
         ] {
             let bad = Calibration {
                 none_terms: terms.clone(),

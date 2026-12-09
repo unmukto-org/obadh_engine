@@ -166,6 +166,24 @@ keystrokes saved in matching contexts, intrusion of stale names, fresh-user pari
 shifts. Larger mechanisms (nearest neighbours over hidden states, a per-user output bias) are
 considered only if this cache fails.
 
+Ranking with personal evidence. Next-word suggestions use the mixture above. Correction ranking
+keeps every obadh-lm input unchanged (known flags, log-probabilities, lifts, margins) and adds
+separate personal inputs: `Q`, the decayed word count and the count after the previous word (as
+`log1p`), and the store's evidence weight `a`, so one sighting and a well-supported cache read
+differently. Protection is not a ranking input: it is the user's direct control, can exist with no
+ranking evidence, and would tie what the bar shows to the protection policy. A store with no
+ranking evidence (empty, cleared or switched off) takes the cold path exactly: the shipped
+generator, ranker and calibration with the same candidates and ties, not a retrained model given
+zeros, since a retrained ensemble does not reproduce the cold order or probabilities. For a warm
+store two forms are compared: a small fitted correction on top of the frozen cold scores, scaled by
+`a`, and a separate warm ranker. Either is fitted and calibrated on the episodes above with personal
+proposals in the pool and "none of these" as an outcome, and reported on warm unknown words, sparse
+stores and stores just above empty. Candidate generation (personal words added to the pool) and
+scoring are measured apart: personal words rescued against valid suggestions displaced. Episodes
+are split by writer before they are composed, keep the store across field boundaries while resetting
+the typed context, and run on several timing schedules; synthetic schedules show which settings are
+robust to gaps but cannot identify a real-world half-life.
+
 ### 5.3 Protection
 
 Protection is a user-control contract, separate from ranking. Today's shipped behaviour is kept,
@@ -185,8 +203,11 @@ weakest entries go first (pairs and words by count, protected words last) until 
 
 `import(bytes, params, marker, now)` loads against the app's durable clear marker: a snapshot from
 an older generation loads as an empty store of the marker's generation; a newer one is an error. A
-snapshot whose time is ahead of `now` is read as of `now`. Every value is bounded and every
-structural invariant is checked: derived sums match their parts, every pair's word exists,
+snapshot whose time is ahead of `now` is read as of `now`, every receipt keeping its age, so an
+undo after a clock was set back removes what it would have removed before. Every value is bounded
+(evidence stops at its bound, and an event that could not be added in full keeps no claim on that
+entry, so undo never takes another event's evidence) and every structural invariant is checked:
+derived sums match their parts, every pair's word exists and has a ranking count,
 incarnations are unique, receipts are increasing and consistent with their events. Load accepts
 everything the store's own operations can produce (fuzzed: load, learn, unlearn, clear, save, load
 again), so properties that hold only up to rounding (a word outweighs its pairs; a receipt takes
@@ -297,12 +318,16 @@ sizes, checksum, forward-only links (evaluation always ends) and calibration val
 Calibration is a temperature softmax over the items and "none of these", whose score is a bias plus
 weights on inputs that describe the query (item count, Roman length, whether the literal is a
 lexicon word, words of context, the context's unknown-word probability), read from the first item.
-It was chosen on the calibration part against a constant "none" score and a two-part form (a
-logistic probability that the intended word is among the items, times a softmax): on held-out
-rows its NLL is 0.414 (constant 0.420, two-part 0.410), and it is the best calibrated on "none" (ECE
-0.003; predicted none rate 10.7% where 10.8% happened when the literal is not a lexicon word, 2.0%
-for 2.1% when it is; the constant form said 9.1% and 3.0%). The two-part form's small NLL gain
-would need query features the engine does not otherwise compute.
+It was compared, fitted on the calibration part and measured on the selection part, with a
+constant "none" score and a two-part form (a logistic probability that the intended word is among
+the items, from the scores and item aggregates, times a softmax). NLL: linear 0.414, constant
+0.420, two-part 0.410; paired over sentences, linear beats constant by 0.005 [0.004, 0.007] and
+two-part beats linear by 0.004 [0.003, 0.006]. On "none", linear is the best calibrated overall
+(ECE 0.003 against 0.005; predicted 10.7% where 10.8% happened when the literal is not a lexicon
+word, 2.0% for 2.1% when it is; the constant form said 9.1% and 3.0%), while two-part is better
+when the literal is not a lexicon word (ECE 0.007 against 0.011). Linear was kept: the order of the
+items is the same under every form, so only consumers of the probabilities see the difference,
+and its "none" reads only the query, which the format can enforce.
 
 ### 7.4 Measurement
 

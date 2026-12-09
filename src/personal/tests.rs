@@ -379,6 +379,11 @@ fn import_refuses_damaged_or_inconsistent_bytes() {
             "{why}"
         );
     }
+    // A pair whose word has no ranking count (a save never writes one): মিতুল is the second word.
+    assert_eq!(
+        edit(count_at + WORD_REC, &0f64.to_bits().to_le_bytes()),
+        Some(ImportError::Corrupt)
+    );
     assert_eq!(check(&vec![0; MAX_BYTES + 1]), Some(ImportError::TooLarge));
     assert_eq!(check(b"OBPERSUGLM_V1\0\0\0"), Some(ImportError::Corrupt));
 }
@@ -832,4 +837,80 @@ fn a_store_out_of_counters_stops_learning() {
         .learn("আজ ", "ভাত", Event::TypedLiteral, false, T0)
         .is_some());
     assert!(Personal::import(&p.export(), CacheParams::DEFAULT, 0, u64::MAX).is_ok());
+}
+
+/// Reloaded on a clock behind the saved one, receipts keep their age: undoing an older commit
+/// takes exactly its share, not part of a newer one (from review).
+#[test]
+fn a_reload_behind_the_saved_clock_keeps_receipt_ages() {
+    let mut p = Personal::default();
+    let old = p
+        .learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0)
+        .unwrap();
+    p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0 + 14 * DAY);
+    let mut q = Personal::import(&p.export(), CacheParams::DEFAULT, 0, T0 + 9 * DAY).unwrap();
+    assert_eq!(q.clock, T0 + 9 * DAY);
+    assert_eq!(q.unlearn(old), Unlearn::Done);
+    let (t, h) = (q.clock, q.params.half_life);
+    let e = &q.words["মিতুল"];
+    assert!(
+        (e.count.at(t, h) - 1.0).abs() < 1e-12,
+        "{}",
+        e.count.at(t, h)
+    );
+    assert!((e.protection.at(t, PROTECT_HALF_LIFE) - PROTECT_WEAK).abs() < 1e-12);
+    let pair = q.contexts["আজ"].next["মিতুল"].count.at(t, h);
+    assert!((pair - 1.0).abs() < 1e-12);
+    q.check_invariants().unwrap();
+}
+
+/// Evidence stops at its stored bound; a receipt then keeps only what it added in full, so the
+/// store still saves and loads, and undo never takes another event's evidence (from review).
+#[test]
+fn evidence_stops_at_its_bound_and_undo_takes_only_what_was_added() {
+    let mut p = Personal::default();
+    assert!(p.restore_protection("রাফি", MAX_COUNT, T0, T0));
+    let keep = p
+        .learn("আজ ", "রাফি", Event::ExplicitKeep, false, T0)
+        .unwrap();
+    let bytes = p.export();
+    let mut q = Personal::import(&bytes, CacheParams::DEFAULT, 0, u64::MAX).unwrap();
+    assert_eq!(q.export(), bytes);
+    assert_eq!(q.unlearn(keep), Unlearn::Done);
+    let e = &q.words["রাফি"];
+    assert_eq!(
+        e.protection.value, MAX_COUNT,
+        "the migrated protection is untouched"
+    );
+    assert_eq!(
+        e.count.value, 0.0,
+        "the keep's count was added in full and is undone"
+    );
+    assert_eq!(q.n_pairs, 0);
+    // A count at its bound: the receipt gives up the count and the pair.
+    let h = p.params.half_life;
+    p.words.get_mut("রাফি").unwrap().count.value = MAX_COUNT - 0.5;
+    p.total = Decayed {
+        value: MAX_COUNT - 0.5,
+        at: T0,
+    };
+    p.contexts
+        .get_mut("আজ")
+        .unwrap()
+        .next
+        .get_mut("রাফি")
+        .unwrap()
+        .count
+        .value = MAX_COUNT - 0.5;
+    p.contexts.get_mut("আজ").unwrap().mass.value = MAX_COUNT - 0.5;
+    let r = p
+        .learn("আজ ", "রাফি", Event::TypedLiteral, false, T0)
+        .unwrap();
+    assert_eq!(p.words["রাফি"].count.at(T0, h), MAX_COUNT);
+    p.check_invariants().unwrap();
+    let mut q = Personal::import(&p.export(), CacheParams::DEFAULT, 0, u64::MAX).unwrap();
+    q.unlearn(r);
+    assert_eq!(q.words["রাফি"].count.value, MAX_COUNT);
+    assert_eq!(q.contexts["আজ"].next["রাফি"].count.value, MAX_COUNT);
+    q.check_invariants().unwrap();
 }

@@ -105,7 +105,9 @@ pub const RECEIPT_WINDOW: usize = 64;
 const MAX_WORD_BYTES: usize = 96;
 /// Evidence below this is none (event weights are of order 1).
 const EMPTY: f64 = 1e-9;
-/// Largest stored evidence (each event adds at most 4, and evidence decays).
+/// Largest stored evidence (each event adds at most 4, and evidence decays). Additions stop here,
+/// and a receipt then gives up the part it could not add, so undo never takes another event's
+/// evidence.
 const MAX_COUNT: f64 = 1e7;
 /// Counters stay far below overflow (and a receipt's counter within its 48 bits). A store whose
 /// counters reach this, after some billions of years of typing, learns nothing more.
@@ -188,6 +190,16 @@ struct Decayed {
 impl Decayed {
     fn at(&self, t: u64, half_life: f64) -> f64 {
         decay(self.value, self.at, t, half_life)
+    }
+
+    /// Add `delta >= 0` to a stored entry at time `t`, up to the stored bound [`MAX_COUNT`];
+    /// returns the actual change and whether all of `delta` was added.
+    fn add_capped(&mut self, delta: f64, t: u64, half_life: f64) -> (f64, bool) {
+        let old = self.at(t, half_life);
+        let whole = old + delta <= MAX_COUNT;
+        let new = (old + delta).min(MAX_COUNT);
+        *self = Self { value: new, at: t };
+        (new - old, whole)
     }
 
     /// Change the value by `delta` at time `t` (a result within rounding of zero is zero);
@@ -426,9 +438,11 @@ impl Personal {
 
         self.insert_word(&word);
         let e = self.words.get_mut(&word).expect("inserted above");
-        let added = e.count.adjust(count, t, h);
-        e.protection.adjust(protection, t, PROTECT_HALF_LIFE);
-        let (word_inc, prot_inc) = (e.inc, e.prot_inc);
+        let (added, whole_count) = e.count.add_capped(count, t, h);
+        let (_, whole_protection) = e.protection.add_capped(protection, t, PROTECT_HALF_LIFE);
+        // A receipt keeps only the parts that were added in full (0 matches no entry).
+        let word_inc = if whole_count { e.inc } else { 0 };
+        let prot_inc = if whole_protection { e.prot_inc } else { 0 };
         self.total.adjust(added, t, h);
 
         let pair = match previous {
@@ -449,7 +463,7 @@ impl Personal {
                     );
                 }
                 let pe = ctx.next.get_mut(&word).expect("inserted above");
-                let added = pe.count.adjust(count, t, h);
+                let (added, whole) = pe.count.add_capped(count, t, h);
                 let inc = pe.inc;
                 ctx.mass.adjust(added, t, h);
                 if fresh {
@@ -457,7 +471,7 @@ impl Personal {
                     self.bytes += pair_bytes(&p);
                     self.words.get_mut(&word).expect("present").pairs += 1;
                 }
-                Some((p, inc))
+                whole.then_some((p, inc))
             }
             _ => None,
         };
@@ -560,10 +574,12 @@ impl Personal {
         true
     }
 
-    /// The weight of the cache in the mixture at time `t`.
-    fn weight(&self, t: u64) -> f64 {
+    /// The weight of the cache in the mixture, `a = mix * C / (C + warmup)` for the decayed count
+    /// `C`; 0 when the store holds no live ranking evidence (empty, cleared or long unused).
+    pub fn weight(&self, now: u64) -> f64 {
+        let t = self.clock.max(now);
         let c = self.total.at(t, self.params.half_life);
-        if c <= 0.0 {
+        if c <= EMPTY {
             0.0
         } else {
             self.params.mix * c / (c + self.params.warmup)
@@ -633,7 +649,7 @@ impl Personal {
             .map(|(w, e)| (e.count.at(t, h), w.as_str()))
             .filter(|x| x.0 > 0.0)
             .collect();
-        let mut m = (limit + extra).min(by_count.len());
+        let mut m = limit.saturating_add(extra).min(by_count.len());
         loop {
             if m < by_count.len() {
                 by_count.select_nth_unstable_by(m - 1, better);
@@ -1109,37 +1125,44 @@ impl Personal {
         if offsets[0] != 0 || offsets[n_strings] != pool {
             return Err(ImportError::Corrupt);
         }
-        let mut strings: Vec<&str> = Vec::with_capacity(n_strings);
+        // Each string is validated once, for both roles; records use the flags.
+        struct Str<'a> {
+            s: &'a str,
+            word: bool,
+            hidden: bool,
+            context: bool,
+        }
+        let mut strings: Vec<Str> = Vec::with_capacity(n_strings);
         for i in 0..n_strings {
             let (a, b) = (offsets[i], offsets[i + 1]);
             if a > b || b > pool {
                 return Err(ImportError::Corrupt);
             }
             let s = std::str::from_utf8(&text[a..b]).map_err(|_| ImportError::Corrupt)?;
-            if !(is_word_form(s) || is_context_word(s)) || strings.last().is_some_and(|p| *p >= s) {
+            let (word, context) = (is_word_form(s), is_context_word(s));
+            if !(word || context) || strings.last().is_some_and(|p| p.s >= s) {
                 return Err(ImportError::Corrupt);
             }
-            strings.push(s);
+            let hidden = word && safety::is_suppressed(s);
+            strings.push(Str {
+                s,
+                word,
+                hidden,
+                context,
+            });
         }
-        let string = |i: u32| strings.get(i as usize).copied().ok_or(ImportError::Corrupt);
-        let word_string = |i: u32| {
-            let s = string(i)?;
-            if is_word_form(s) {
-                Ok(s)
-            } else {
-                Err(ImportError::Corrupt)
-            }
+        let string = |i: u32| strings.get(i as usize).ok_or(ImportError::Corrupt);
+        let word_string = |i: u32| match string(i)? {
+            x if x.word => Ok((x.s, x.hidden)),
+            _ => Err(ImportError::Corrupt),
         };
-        let context_string = |i: u32| {
-            let s = string(i)?;
-            if is_context_word(s) {
-                Ok(s)
-            } else {
-                Err(ImportError::Corrupt)
-            }
+        let context_string = |i: u32| match string(i)? {
+            x if x.context => Ok(x.s),
+            _ => Err(ImportError::Corrupt),
         };
 
-        // Values are as of the stored clock; a clock ahead of `now` is read as `now`.
+        // Values are as of the stored clock; a clock ahead of `now` is read as `now`, keeping
+        // every receipt's age.
         let clock = stored_clock.min(now);
         let mut p = Self::new(params);
         p.generation = generation;
@@ -1149,13 +1172,13 @@ impl Personal {
         let mut incs = HashSet::new();
         let mut inc_ok = |i: u64| i >= 1 && i < next_inc && incs.insert(i);
         for _ in 0..n_words {
-            let w = word_string(r.u32()?)?;
+            let (w, hidden) = word_string(r.u32()?)?;
             let (inc, prot_inc) = (r.u64()?, r.u64()?);
             let (count, protection) = (r.amount()?, r.amount()?);
             if !inc_ok(inc) || !inc_ok(prot_inc) || (count <= EMPTY && protection <= EMPTY) {
                 return Err(ImportError::Corrupt);
             }
-            if safety::is_suppressed(w) {
+            if hidden {
                 continue; // hidden since the store was saved
             }
             let at = |v: f64| Decayed {
@@ -1175,16 +1198,21 @@ impl Personal {
         }
         for _ in 0..n_pairs {
             let prev = context_string(r.u32()?)?;
-            let w = word_string(r.u32()?)?;
+            let (w, hidden) = word_string(r.u32()?)?;
             let inc = r.u64()?;
             let count = r.amount()?;
             if !inc_ok(inc) || count <= EMPTY {
                 return Err(ImportError::Corrupt);
             }
-            if safety::is_suppressed(w) || safety::is_suppressed_after(prev, w) {
+            if hidden || safety::is_suppressed_after(prev, w) {
                 continue; // hidden since the store was saved
             }
-            p.words.get_mut(w).ok_or(ImportError::Corrupt)?.pairs += 1;
+            // A save writes a pair only with its word's ranking count.
+            let e = p.words.get_mut(w).ok_or(ImportError::Corrupt)?;
+            if e.count.value == 0.0 {
+                return Err(ImportError::Corrupt);
+            }
+            e.pairs += 1;
             let ctx = p.contexts.entry(prev.to_string()).or_default();
             let entry = PairEntry {
                 inc,
@@ -1209,9 +1237,9 @@ impl Personal {
         let mut last = 0u64;
         for _ in 0..n_receipts {
             let id = r.u64()?;
-            let at = r.u64()?.min(clock);
+            let at = r.u64()?;
             let event = Event::from_code(r.u32()?).ok_or(ImportError::Corrupt)?;
-            let word = word_string(r.u32()?)?;
+            let (word, _) = word_string(r.u32()?)?;
             let (word_inc, prot_inc) = (r.u64()?, r.u64()?);
             let (count, protection) = (r.amount()?, r.amount()?);
             let (prev, pair_inc) = (r.u32()?, r.u64()?);
@@ -1219,9 +1247,10 @@ impl Personal {
             let ok = id > last
                 && id >> 48 == generation & 0xFFFF
                 && (1..next_receipt).contains(&counter)
+                && at <= stored_clock
                 && event.produces(count, protection)
-                && (1..next_inc).contains(&word_inc)
-                && (1..next_inc).contains(&prot_inc);
+                && word_inc < next_inc
+                && prot_inc < next_inc;
             if !ok {
                 return Err(ImportError::Corrupt);
             }
@@ -1233,6 +1262,10 @@ impl Personal {
                     Some((context_string(i)?.to_string(), pair_inc))
                 }
                 _ => return Err(ImportError::Corrupt),
+            };
+            // The same age at the store's time (a receipt older than the epoch allows is dropped).
+            let Some(at) = clock.checked_sub(stored_clock - at) else {
+                continue;
             };
             p.receipts.push_back(Receipt {
                 id,
