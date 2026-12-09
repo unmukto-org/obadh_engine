@@ -55,11 +55,14 @@ impl fmt::Display for NeuralLoadError {
 impl Error for NeuralLoadError {}
 
 /// An int8 matrix: `rows` rows of `cols` values, value = `q[r][c] * scale[r]`.
+/// A weight matrix: int8 rows with one f32 scale each (value = `q[r][c] * scale[r]`), or, for the
+/// few small matrices whose rounding flips near-tied words, plain f32 in `dense`.
 struct Q8<'a> {
     rows: usize,
     cols: usize,
     scale: Vec<f32>,
     q: &'a [u8],
+    dense: Vec<f32>,
 }
 
 impl Q8<'_> {
@@ -71,6 +74,12 @@ impl Q8<'_> {
     /// `out[r] = dot(row r, x)` for every row.
     fn matvec(&self, x: &[f32], out: &mut [f32]) {
         debug_assert_eq!(x.len(), self.cols);
+        if !self.dense.is_empty() {
+            for (o, row) in out.iter_mut().zip(self.dense.chunks_exact(self.cols)) {
+                *o = dot_f32(row, x);
+            }
+            return;
+        }
         for (r, o) in out.iter_mut().enumerate().take(self.rows) {
             *o = dot_q8(self.row(r), x) * self.scale[r];
         }
@@ -79,6 +88,14 @@ impl Q8<'_> {
     /// `out += sum_r x[r] * row r` (a row-vector times this matrix).
     fn vecmat_acc(&self, x: &[f32], out: &mut [f32]) {
         debug_assert_eq!(x.len(), self.rows);
+        if !self.dense.is_empty() {
+            for (&xr, row) in x.iter().zip(self.dense.chunks_exact(self.cols)) {
+                for (o, &w) in out.iter_mut().zip(row) {
+                    *o += xr * w;
+                }
+            }
+            return;
+        }
         for (r, &xr) in x.iter().enumerate() {
             let s = xr * self.scale[r];
             for (o, &q) in out.iter_mut().zip(self.row(r)) {
@@ -90,6 +107,24 @@ impl Q8<'_> {
 
 /// Sixteen independent lanes so the compiler can keep them in vector registers; a single
 /// running f32 sum cannot be vectorized, because reordering float additions changes the result.
+#[inline]
+fn dot_f32(w: &[f32], x: &[f32]) -> f32 {
+    const L: usize = 16;
+    let mut acc = [0.0f32; L];
+    let (wc, wr) = w.split_at(w.len() / L * L);
+    let (xc, xr) = x.split_at(wc.len());
+    for (ww, xx) in wc.chunks_exact(L).zip(xc.chunks_exact(L)) {
+        for k in 0..L {
+            acc[k] += ww[k] * xx[k];
+        }
+    }
+    let mut s: f32 = acc.iter().sum();
+    for (&a, &b) in wr.iter().zip(xr) {
+        s += a * b;
+    }
+    s
+}
+
 #[inline]
 fn dot_q8(q: &[u8], x: &[f32]) -> f32 {
     const L: usize = 16;
@@ -217,8 +252,18 @@ impl<'a> NeuralLm<'a> {
             let &(kind, r, c, off) = table
                 .get(name)
                 .ok_or_else(|| NeuralLoadError::MissingTensor(name.into()))?;
-            if kind != KIND_I8 || r != rows || c != cols {
+            if r != rows || c != cols || (kind != KIND_I8 && kind != KIND_F32) {
                 return Err(NeuralLoadError::TensorShape(name.into()));
+            }
+            if kind == KIND_F32 {
+                let dense = f32s(b, off, rows * cols, "tensor data")?;
+                return Ok(Q8 {
+                    rows,
+                    cols,
+                    scale: Vec::new(),
+                    q: &[],
+                    dense,
+                });
             }
             let scale = f32s(b, off, rows, "tensor data")?;
             let q = b
@@ -229,6 +274,7 @@ impl<'a> NeuralLm<'a> {
                 cols,
                 scale,
                 q,
+                dense: Vec::new(),
             })
         };
         let vecf = |name: &str, n: usize| -> Result<Vec<f32>, NeuralLoadError> {
@@ -245,7 +291,12 @@ impl<'a> NeuralLm<'a> {
         let mut proj = Vec::with_capacity(nb);
         for i in 0..nb {
             let di = u32_at(b, 72 + 4 * i, "header")? as usize;
-            emb.push(q8(&format!("emb.{i}"), edges[i + 1] - edges[i], di)?);
+            let e = q8(&format!("emb.{i}"), edges[i + 1] - edges[i], di)?;
+            if !e.dense.is_empty() {
+                // Word rows are read one at a time as int8; the tables must stay quantized.
+                return Err(NeuralLoadError::TensorShape(format!("emb.{i}")));
+            }
+            emb.push(e);
             proj.push(q8(&format!("proj.{i}"), di, dim)?);
         }
         let cluster = q8("cluster", nb - 1, dim)?;
