@@ -53,6 +53,7 @@ extern "C" {
 typedef struct ObadhEngine ObadhEngine;
 typedef struct ObadhAutocorrect ObadhAutocorrect;
 typedef struct ObadhAutosuggest ObadhAutosuggest;
+typedef struct ObadhNeural ObadhNeural;
 
 /* ----------------------------------------------------------------- version */
 
@@ -190,6 +191,30 @@ size_t  obadh_autosuggest_export_personal(const ObadhAutosuggest *autosuggest,
                                           uint8_t *out, size_t cap);
 int32_t obadh_autosuggest_import_personal(ObadhAutosuggest *autosuggest,
                                           const uint8_t *input, size_t input_len);
+
+/* ---- Neural word LM (OBNEURALLM_V1) ----------------------------------------
+ * One handle holds the memory-mapped model and the running sentence. Open
+ * returns null on failure; a new handle starts at the sentence start. */
+ObadhNeural *obadh_neural_open(const uint8_t *path, size_t path_len);
+void         obadh_neural_free(ObadhNeural *neural);
+
+/* Start a new sentence. */
+void obadh_neural_reset(ObadhNeural *neural);
+
+/* Append one committed Bengali word. Returns 1 when the model knows the word,
+ * 0 otherwise (it then enters as <unk>). */
+uint32_t obadh_neural_push(ObadhNeural *neural, const uint8_t *word, size_t word_len);
+
+/* Score candidate next words (packed string list, at most 256). The answer is
+ * [u32 count] then per candidate, in order: [f32 ln P(word | sentence)][u8 known].
+ * snprintf-style. */
+size_t obadh_neural_score(ObadhNeural *neural,
+                          const uint8_t *candidates, size_t candidates_len,
+                          uint8_t *out, size_t cap);
+
+/* The k (at most 32) most likely next words, most likely first, as a packed
+ * string list. snprintf-style. */
+size_t obadh_neural_next(const ObadhNeural *neural, uint32_t k, uint8_t *out, size_t cap);
 
 #ifdef __cplusplus
 } /* extern "C" */

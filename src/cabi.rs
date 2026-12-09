@@ -984,6 +984,161 @@ pub unsafe extern "C" fn obadh_autosuggest_import_personal(
     })
 }
 
+// ------------------------------------------------------------------- neural LM
+
+/// The on-device neural word LM with its running sentence. Owns the memory map
+/// the model borrows from: the map lives in a leaked allocation held as a raw
+/// pointer, and `Drop` ends the model's borrow before freeing it.
+pub struct ObadhNeural {
+    lm: std::mem::ManuallyDrop<crate::neural::NeuralLm<'static>>,
+    state: crate::neural::NeuralState,
+    map: std::ptr::NonNull<memmap2::Mmap>,
+}
+
+impl Drop for ObadhNeural {
+    fn drop(&mut self) {
+        // SAFETY: the model goes first, ending its borrow of the map; the map
+        // pointer came from `Box::leak` in `obadh_neural_open` and is freed once.
+        unsafe {
+            std::mem::ManuallyDrop::drop(&mut self.lm);
+            drop(Box::from_raw(self.map.as_ptr()));
+        }
+    }
+}
+
+/// Open a neural LM artifact (`OBNEURALLM_V1`) by path, memory-mapped. The
+/// sentence starts empty (as after [`obadh_neural_reset`]). Returns null on
+/// failure. Free with [`obadh_neural_free`].
+#[no_mangle]
+pub unsafe extern "C" fn obadh_neural_open(path: *const u8, path_len: usize) -> *mut ObadhNeural {
+    guard(std::ptr::null_mut(), || {
+        let Some(path) = input_str(path, path_len) else {
+            return std::ptr::null_mut();
+        };
+        let Ok(file) = File::open(Path::new(path)) else {
+            return std::ptr::null_mut();
+        };
+        // The mapping is read-only, and the returned Mmap owns the OS mapping.
+        let Ok(map) = memmap2::MmapOptions::new().map(&file) else {
+            return std::ptr::null_mut();
+        };
+        let map = std::ptr::NonNull::from(Box::leak(Box::new(map)));
+        // SAFETY: the allocation stays put and is freed only in `Drop`, after the model.
+        let bytes: &'static [u8] = &map.as_ref()[..];
+        match crate::neural::NeuralLm::from_bytes(bytes) {
+            Ok(lm) => {
+                let mut state = lm.new_state();
+                lm.push(&mut state, lm.bos);
+                Box::into_raw(Box::new(ObadhNeural {
+                    lm: std::mem::ManuallyDrop::new(lm),
+                    state,
+                    map,
+                }))
+            }
+            Err(_) => {
+                drop(Box::from_raw(map.as_ptr()));
+                std::ptr::null_mut()
+            }
+        }
+    })
+}
+
+/// Release a neural LM handle.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_neural_free(neural: *mut ObadhNeural) {
+    if !neural.is_null() {
+        drop(Box::from_raw(neural));
+    }
+}
+
+/// Start a new sentence (forget the words pushed so far).
+#[no_mangle]
+pub unsafe extern "C" fn obadh_neural_reset(neural: *mut ObadhNeural) {
+    guard((), || {
+        if let Some(n) = neural.as_mut() {
+            n.state.clear();
+            n.lm.push(&mut n.state, n.lm.bos);
+        }
+    })
+}
+
+/// Append one committed Bengali word to the sentence. Unknown words enter as
+/// `<unk>`. Returns 1 when the model knows the word, 0 otherwise.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_neural_push(
+    neural: *mut ObadhNeural,
+    word: *const u8,
+    word_len: usize,
+) -> u32 {
+    guard(0, || {
+        let (Some(n), Some(word)) = (neural.as_mut(), input_str(word, word_len)) else {
+            return 0;
+        };
+        let id = n.lm.id(word);
+        n.lm.push(&mut n.state, id);
+        u32::from(id != n.lm.unk)
+    })
+}
+
+/// How likely each candidate is as the next word of the sentence. `candidates`
+/// is a packed string list (module docs) of at most 256 words. The answer is
+/// `[u32 count]` then one 5-byte record per candidate, in order, little-endian:
+/// `[f32 ln P(word | sentence)][u8 known]`; `known` is 0 for words outside the
+/// model's vocabulary, whose log-probability is that of `<unk>`.
+/// snprintf-style.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_neural_score(
+    neural: *mut ObadhNeural,
+    candidates: *const u8,
+    candidates_len: usize,
+    out: *mut u8,
+    cap: usize,
+) -> usize {
+    guard(0, || {
+        let Some(n) = neural.as_mut() else {
+            return 0;
+        };
+        if candidates.is_null() || candidates_len < 4 {
+            return 0;
+        }
+        let bytes = slice::from_raw_parts(candidates, candidates_len);
+        let Some(words) = parse_input_str_list(bytes, SCORE_CANDIDATE_LIMIT) else {
+            return 0;
+        };
+        let ids: Vec<u32> = words.iter().map(|w| n.lm.id(w)).collect();
+        let lps = n.lm.log_probs_of(&mut n.state, &ids);
+        let mut packed = Vec::with_capacity(4 + 5 * ids.len());
+        packed.extend_from_slice(&(ids.len() as u32).to_le_bytes());
+        for (id, lp) in ids.iter().zip(lps) {
+            packed.extend_from_slice(&lp.to_le_bytes());
+            packed.push(u8::from(*id != n.lm.unk));
+        }
+        write_bytes(&packed, out, cap)
+    })
+}
+
+/// The `k` (at most 32) most likely next words of the sentence, as a packed
+/// string list, most likely first. snprintf-style.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_neural_next(
+    neural: *const ObadhNeural,
+    k: u32,
+    out: *mut u8,
+    cap: usize,
+) -> usize {
+    guard(0, || {
+        let Some(n) = neural.as_ref() else {
+            return 0;
+        };
+        let top = n.lm.top_k(&n.state, (k as usize).min(32));
+        let words: Vec<String> = top
+            .iter()
+            .filter_map(|(id, _)| n.lm.word(*id).map(str::to_string))
+            .collect();
+        write_str_list(&words, out, cap)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1075,6 +1230,7 @@ mod tests {
             "obadh_engine_free",
             "obadh_autocorrect_free",
             "obadh_autosuggest_free",
+            "obadh_neural_free",
         ];
         let source = include_str!("cabi.rs");
         let source = &source[..source.find("#[cfg(test)]").unwrap()];
@@ -2026,6 +2182,40 @@ mod tests {
         }
         unsafe { obadh_autosuggest_free(autosuggest) };
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn neural_handle_scores_and_predicts() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/neural/tiny.obnlm"
+        );
+        unsafe {
+            assert!(obadh_neural_open(b"/nonexistent".as_ptr(), 12).is_null());
+            let n = obadh_neural_open(path.as_ptr(), path.len());
+            assert!(!n.is_null());
+            assert_eq!(obadh_neural_push(n, b"w5".as_ptr(), 2), 1);
+            assert_eq!(obadh_neural_push(n, "অজানা".as_ptr(), "অজানা".len()), 0);
+            let mut list = 2u32.to_le_bytes().to_vec();
+            for w in ["w7", "nope"] {
+                list.extend_from_slice(&(w.len() as u32).to_le_bytes());
+                list.extend_from_slice(w.as_bytes());
+            }
+            let mut out = [0u8; 64];
+            let need =
+                obadh_neural_score(n, list.as_ptr(), list.len(), out.as_mut_ptr(), out.len());
+            assert_eq!(need, 4 + 2 * 5);
+            assert_eq!(u32::from_le_bytes(out[..4].try_into().unwrap()), 2);
+            let lp = f32::from_le_bytes(out[4..8].try_into().unwrap());
+            assert!(lp < 0.0 && lp.is_finite());
+            assert_eq!((out[8], out[13]), (1, 0));
+            let mut words = [0u8; 256];
+            let need = obadh_neural_next(n, 3, words.as_mut_ptr(), words.len());
+            assert!(need > 4 && need <= words.len());
+            assert_eq!(u32::from_le_bytes(words[..4].try_into().unwrap()), 3);
+            obadh_neural_reset(n);
+            obadh_neural_free(n);
+        }
     }
 
     /// Executable contract: the shipped C header must declare every exported
