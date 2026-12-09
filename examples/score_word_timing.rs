@@ -60,6 +60,29 @@ fn main() {
         }
     }
     let dt1 = t1.elapsed();
+    // Pruned against exact: how often pruning loses a word, and the largest score difference.
+    let (mut pairs, mut lost, mut gained, mut worst) = (0, 0, 0, 0.0f32);
+    let t2 = Instant::now();
+    for ws in &words {
+        for r in romans {
+            for w in ws {
+                pairs += 1;
+                match (
+                    t.score_word(r, w),
+                    t.score_word_with_margin(r, w, f32::INFINITY),
+                ) {
+                    (Some(a), Some(b)) => worst = worst.max((a - b).abs()),
+                    (None, Some(_)) => lost += 1,
+                    (Some(_), None) => gained += 1,
+                    (None, None) => {}
+                }
+            }
+        }
+    }
+    println!(
+        "pruned vs exact over {pairs} pairs: {lost} words lost, {gained} gained, max |diff| {worst:.2e} ({:.0} ms)",
+        t2.elapsed().as_secs_f64() * 1e3
+    );
     println!(
         "best_of over 200 words: {:.2} ms per query, {:.1} found",
         dt1.as_secs_f64() * 1e3 / queries as f64,

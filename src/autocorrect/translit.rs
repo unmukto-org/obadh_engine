@@ -462,10 +462,18 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
     /// Joint log-probability of `roman` (lowercase ASCII letters, as [`translit_channel_input`]
     /// gives it) and the Bangla `word`, summed over its segmentations into graphones: a forward
     /// pass over trigram histories, so any word can be scored, not only those the beam finds in
-    /// the lexicon. Paths more than [`FORCED_MARGIN`] below the best at their position are
-    /// dropped (their share of the sum is below e^-20). `None` if the channel cannot produce
-    /// `word` from `roman`, or for input it does not read.
+    /// the lexicon. A partial path more than [`FORCED_MARGIN`] below the best path that has read
+    /// the same Roman letters and written the same part of the word is dropped: such paths share
+    /// their whole future except the trigram history, so this bounds the work while staying close
+    /// to the exact sum (measured with [`TranslitModel::score_word_with_margin`]). `None` if the channel cannot produce `word`
+    /// from `roman` within that bound, or for input it does not read.
     pub fn score_word(&self, roman: &str, word: &str) -> Option<f32> {
+        self.score_word_with_margin(roman, word, FORCED_MARGIN)
+    }
+
+    /// [`TranslitModel::score_word`] with an explicit pruning margin (`f32::INFINITY` for the
+    /// exact sum over every segmentation).
+    pub fn score_word_with_margin(&self, roman: &str, word: &str, margin: f32) -> Option<f32> {
         use unicode_normalization::UnicodeNormalization;
 
         let input = roman.as_bytes();
@@ -491,7 +499,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         let mut inserted = Vec::new();
         for p in 0..=n {
             let mut layer = std::mem::take(&mut layers[p]);
-            merge_forward(&mut layer);
+            merge_forward(&mut layer, margin);
             // Roman-empty graphones (Bangla insertions), never two in a row.
             let empty = self.roman_range(&[]);
             inserted.clear();
@@ -513,7 +521,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
             }
             if !inserted.is_empty() {
                 layer.extend_from_slice(&inserted);
-                merge_forward(&mut layer);
+                merge_forward(&mut layer, margin);
             }
             for s in &layer {
                 if p == n && s.at as usize == target.len() {
@@ -538,7 +546,8 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
     }
 }
 
-/// How far below the best path at a Roman position a path may fall before it is dropped.
+/// How far below the best partial path at a Roman position a partial path may fall before it is
+/// dropped (a resource bound; its effect is measured, see `examples/score_word_timing.rs`).
 pub const FORCED_MARGIN: f32 = 20.0;
 
 #[derive(Debug, Clone, Copy)]
@@ -558,8 +567,9 @@ fn log_add(a: f32, b: f32) -> f32 {
     }
 }
 
-/// Sum paths that reached the same state and drop those far below the best.
-fn merge_forward(layer: &mut Vec<Forward>) {
+/// Sum paths that reached the same state, then drop those more than `margin` below the best path
+/// that has written the same part of the word.
+fn merge_forward(layer: &mut Vec<Forward>, margin: f32) {
     if layer.is_empty() {
         return;
     }
@@ -578,11 +588,12 @@ fn merge_forward(layer: &mut Vec<Forward>) {
         out += 1;
     }
     layer.truncate(out);
-    let best = layer
-        .iter()
-        .map(|s| s.score)
-        .fold(f32::NEG_INFINITY, f32::max);
-    layer.retain(|s| s.score >= best - FORCED_MARGIN);
+    let mut best = [f32::NEG_INFINITY; MAX_WORD_BYTES + 1];
+    for s in layer.iter() {
+        let b = &mut best[s.at as usize];
+        *b = b.max(s.score);
+    }
+    layer.retain(|s| s.score >= best[s.at as usize] - margin);
 }
 
 /// Beam width per Roman position. 16 keeps dev-split accuracy within 0.1
