@@ -11,11 +11,12 @@ policies, and the engine's `obadh-rank-features` scores every candidate in that 
   gold     every earlier word is the intended word: the user fixed everything. The ceiling.
 
 Pools: "aug" lets obadh-lm propose words; "base" switches proposals off before any input is
-computed. With "aug", the intended word goes to the tool for the proposal trace only.
+computed. With --diag, the intended word goes to the tool for the proposal trace only (where it
+stands with the model and the channel); the inputs never see it.
 
   build.py --run DIR --set NAME --ctx auto|literal|gold --pool base|aug --out FILE.jsonl.gz
 """
-import argparse, collections, gzip, json, os, subprocess, sys
+import argparse, collections, gzip, hashlib, json, os, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", "romanization"))
@@ -39,19 +40,27 @@ def main():
     ap.add_argument("--run", required=True); ap.add_argument("--set", required=True)
     ap.add_argument("--ctx", choices=["auto", "literal", "gold"], required=True)
     ap.add_argument("--pool", choices=["base", "aug"], required=True)
+    ap.add_argument("--draw", type=int, help="model words searched per query (aug; engine default if unset)")
+    ap.add_argument("--keep", type=int, help="proposals kept per query (aug; engine default if unset)")
+    ap.add_argument("--limit-sentences", type=int, help="first N sentences of the select part only (sweeps)")
+    ap.add_argument("--diag", action="store_true", help="trace where the intended word stands (slower)")
     ap.add_argument("--model", default=os.path.join(repo, "models", "obadh-lm.obnlm"))
     ap.add_argument("--translit", default=os.path.join(repo, "data", "autocorrect", "models", "translit.bin"),
                     help="transliteration channel ('' to rank without it)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     queries, meta = [], []
-    for rows in sentences(os.path.join(a.run, f"{a.set}.active.jsonl")):
+    sents = sentences(os.path.join(a.run, f"{a.set}.active.jsonl"))
+    if a.limit_sentences:  # the select part, as train.py splits it
+        sel = lambda rows: hashlib.sha256(f"{a.set}:{rows[0]['id'].split(':')[2]}".encode()).digest()[0] % 10 in (6, 7)
+        sents = [rows for rows in sents if sel(rows)][:a.limit_sentences]
+    for rows in sents:
         committed, correct = [], 0
         for r in rows:
             q = {"id": r["id"], "c": "".join(w + " " for w in committed), "roman": r["roman"],
                  "literal": r["baseline"], "literal_frequency": r["baseline_freq"],
                  "detailed": r["detailed"]}
-            if a.pool == "aug":
+            if a.diag:
                 q["gold"] = r["gold"]
             queries.append(json.dumps(q, ensure_ascii=False))
             bar, literal_commit, auto_commit = client_bar(r)
@@ -66,6 +75,9 @@ def main():
     cmd = [bin_, "--model", a.model] + (["--translit", a.translit] if a.translit else [])
     if a.pool == "base":
         cmd.append("--no-proposals")
+    for flag, v in (("--draw", a.draw), ("--keep", a.keep)):
+        if v is not None:
+            cmd += [flag, str(v)]
     out = subprocess.run(cmd, input="\n".join(queries) + "\n",
                          capture_output=True, text=True, check=True).stdout.splitlines()
     assert len(out) == len(meta)

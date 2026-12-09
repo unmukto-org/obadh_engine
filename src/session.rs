@@ -99,7 +99,8 @@ pub struct Session {
     start: Option<NeuralState>,
 }
 
-/// Most next-word candidates one request draws from the model before giving up on refilling.
+/// Fewest next-word candidates one request may draw from the model before giving up on refilling
+/// (a request may draw up to four times its limit).
 const MAX_DRAW: usize = 256;
 
 impl Session {
@@ -230,7 +231,8 @@ impl Session {
             Some(p) => !safety::is_suppressed_after(p, w),
             None => !safety::is_suppressed(w),
         };
-        let mut draw = (2 * limit).min(MAX_DRAW);
+        let cap = MAX_DRAW.max(4 * limit);
+        let mut draw = (2 * limit).min(cap);
         loop {
             let out: Vec<(String, f32)> = lm
                 .top_k(state, draw)
@@ -240,10 +242,10 @@ impl Session {
                 .take(limit)
                 .map(|(w, lp)| (w.to_string(), lp))
                 .collect();
-            if out.len() >= limit || draw >= MAX_DRAW {
+            if out.len() >= limit || draw >= cap {
                 return out;
             }
-            draw = (draw * 4).min(MAX_DRAW);
+            draw = (draw * 4).min(cap);
         }
     }
 }

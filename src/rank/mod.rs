@@ -78,12 +78,35 @@ pub const N_FEATURES: usize = FEATURES.len();
 
 /// Floor for log-probabilities, so every input is a finite number.
 const LP_FLOOR: f32 = -50.0;
-/// How many of the model's most likely next words are searched against the typing, how many
-/// matches the search returns, and how many of those may be added (resource bounds, not tuned to
-/// any test).
-const PROPOSE_DRAW: usize = 200;
-const PROPOSE_MATCHES: usize = 20;
-const PROPOSE_KEEP: usize = 3;
+/// How the model proposes words: how many of its most likely next words are searched against the
+/// typing, how many matches the search returns, and how many of those may be added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Proposals {
+    pub draw: usize,
+    pub matches: usize,
+    pub keep: usize,
+}
+
+impl Proposals {
+    /// Resource bounds, not tuned to any test.
+    pub const DEFAULT: Self = Self {
+        draw: 200,
+        matches: 20,
+        keep: 3,
+    };
+    /// No proposals: the generator's pool alone.
+    pub const OFF: Self = Self {
+        draw: 0,
+        matches: 0,
+        keep: 0,
+    };
+}
+
+impl Default for Proposals {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
 
 /// The transliteration channel for one typed input.
 pub trait Channel {
@@ -131,8 +154,7 @@ pub struct Query<'a> {
     /// letters and a given word, `None` when it cannot produce the word. Absent for input the
     /// channel does not read.
     pub channel: Option<&'a dyn Channel>,
-    /// Whether the model may propose words (off to measure the generator's pool alone).
-    pub propose: bool,
+    pub proposals: Proposals,
 }
 
 /// Where each of the model's proposals came from, for measuring the proposal path.
@@ -206,18 +228,19 @@ pub fn items_traced(
     // The model's proposals: its likely next words (filtered for safety after the previous word)
     // that the channel can produce from the typed letters. The channel finds the best matches;
     // the model's score then chooses among them.
-    if let (true, Some(channel)) = (q.propose, q.channel) {
+    let p = q.proposals;
+    if let (true, Some(channel)) = (p.draw > 0 && p.keep > 0, q.channel) {
         let next: Vec<(String, f32)> = session
-            .next_words(q.committed, PROPOSE_DRAW)
+            .next_words(q.committed, p.draw)
             .into_iter()
             .filter(|(w, _)| !entries.iter().any(|(t, _)| t == w))
             .collect();
         let words: Vec<&str> = next.iter().map(|(w, _)| w.as_str()).collect();
-        let found = channel.best(&words, PROPOSE_MATCHES);
+        let found = channel.best(&words, p.matches.max(p.keep));
         let mut proposals: Vec<(usize, f32)> =
             found.iter().map(|&(i, c)| (i, c + next[i].1)).collect();
         proposals.sort_by(|a, b| b.1.total_cmp(&a.1));
-        proposals.truncate(PROPOSE_KEEP);
+        proposals.truncate(p.keep);
         if let Some(t) = trace {
             let start = session.score_at_start(&words).unwrap_or_default();
             t.drawn = next
@@ -392,7 +415,7 @@ mod tests {
             candidates: &cands,
             committed: "",
             channel: None,
-            propose: true,
+            proposals: Proposals::DEFAULT,
         };
         let items = items(&mut s, &q);
         let texts: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
@@ -438,7 +461,7 @@ mod tests {
             candidates: &cands,
             committed: "",
             channel: None,
-            propose: true,
+            proposals: Proposals::DEFAULT,
         };
         assert!(items(&mut s, &base).iter().all(|i| !i.proposed));
         let with = items(
@@ -471,7 +494,7 @@ mod tests {
             &mut s,
             &Query {
                 channel: Some(&only_target),
-                propose: false,
+                proposals: Proposals::OFF,
                 ..base
             },
         );
@@ -495,7 +518,7 @@ mod tests {
                 candidates: c,
                 committed: "",
                 channel: None,
-                propose: false,
+                proposals: Proposals::OFF,
             }
         }
         let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
@@ -541,7 +564,7 @@ mod tests {
             candidates: &cands,
             committed: &committed,
             channel: None,
-            propose: true,
+            proposals: Proposals::DEFAULT,
         };
         let texts: Vec<String> = items(&mut s, &q).into_iter().map(|i| i.text).collect();
         assert_eq!(texts, ["আমী", "আমি"]);
@@ -560,7 +583,7 @@ mod tests {
             candidates: &cands,
             committed: "তুমি ",
             channel: None,
-            propose: true,
+            proposals: Proposals::DEFAULT,
         };
         let items = items(&mut s, &q);
         assert_eq!(items.len(), 2);
@@ -585,7 +608,7 @@ mod tests {
             candidates: &cands,
             committed: &committed,
             channel: None,
-            propose: true,
+            proposals: Proposals::DEFAULT,
         };
         let mut long = Session::new(Some(model.clone()));
         let _ = items(&mut long, &Query { committed: "", ..q });

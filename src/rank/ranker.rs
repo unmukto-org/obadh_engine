@@ -9,12 +9,15 @@
 //! [u64 fingerprint: obadh-lm][u64 translit][u64 lexicon][u64 loanwords]
 //! [f32 temperature][f32 none_score]
 //! trees x [u32 root node]
-//! nodes x [u16 feature, 0xFFFF for a leaf][u16 0][f32 threshold or leaf value][u32 left][u32 right]
+//! nodes x split [u16 feature][u16 0][f32 threshold][u32 left][u32 right]
+//!         or leaf [u16 0xFFFF][u16 0][u32 0][f64 value]
 //! [u64 FNV-1a of every byte before it]
 //! ```
 //!
 //! A split sends `x[feature] <= threshold` left. Children always have larger indices than their
-//! parent, so evaluation ends within `nodes` steps on any accepted file.
+//! parent, so evaluation ends within `nodes` steps on any accepted file. Leaves keep the trainer's
+//! double-precision values and are summed in tree order, as the trainer sums them, so scores
+//! match the trainer's bit for bit.
 //!
 //! Probabilities: `p_i = exp(s_i / T) / (exp(none) + sum_j exp(s_j / T))`, and "none of these"
 //! gets `exp(none) / (...)`, where `s` are the tree scores, `T` the temperature and `none` the
@@ -169,18 +172,27 @@ impl<D: AsRef<[u8]>> Ranker<D> {
             }
         }
         for i in 0..nodes {
-            let (feature, value, left, right) = ranker.node(i);
-            if !value.is_finite() {
-                return Err(RankerError::Invalid("node value"));
-            }
-            if feature != LEAF
-                && ((feature as usize) >= N_FEATURES
-                    || left <= i
-                    || right <= i
-                    || left >= nodes
-                    || right >= nodes)
-            {
-                return Err(RankerError::Invalid("node links"));
+            match ranker.node(i) {
+                Node::Leaf(v) if !v.is_finite() => return Err(RankerError::Invalid("node value")),
+                Node::Leaf(_) => {}
+                Node::Split { threshold, .. } if threshold.is_nan() => {
+                    return Err(RankerError::Invalid("node value"))
+                }
+                Node::Split {
+                    feature,
+                    left,
+                    right,
+                    ..
+                } => {
+                    if feature >= N_FEATURES
+                        || left <= i
+                        || right <= i
+                        || left >= nodes
+                        || right >= nodes
+                    {
+                        return Err(RankerError::Invalid("node links"));
+                    }
+                }
             }
         }
         Ok(ranker)
@@ -194,15 +206,18 @@ impl<D: AsRef<[u8]>> Ranker<D> {
         u32_at(self.data.as_ref(), HEADER + 4 * t) as usize
     }
 
-    fn node(&self, i: usize) -> (u16, f32, usize, usize) {
+    fn node(&self, i: usize) -> Node {
         let b = self.data.as_ref();
         let o = HEADER + 4 * self.trees + NODE * i;
-        (
-            u16_at(b, o),
-            f32_at(b, o + 4),
-            u32_at(b, o + 8) as usize,
-            u32_at(b, o + 12) as usize,
-        )
+        match u16_at(b, o) {
+            LEAF => Node::Leaf(f64::from_bits(u64_at(b, o + 8))),
+            feature => Node::Split {
+                feature: feature as usize,
+                threshold: f32_at(b, o + 4),
+                left: u32_at(b, o + 8) as usize,
+                right: u32_at(b, o + 12) as usize,
+            },
+        }
     }
 
     /// The ensemble's score for one item (higher is more likely the intended word).
@@ -211,16 +226,18 @@ impl<D: AsRef<[u8]>> Ranker<D> {
         for t in 0..self.trees {
             let mut i = self.root(t);
             loop {
-                let (feature, value, left, right) = self.node(i);
-                if feature == LEAF {
-                    total += f64::from(value);
-                    break;
+                match self.node(i) {
+                    Node::Leaf(v) => {
+                        total += v;
+                        break;
+                    }
+                    Node::Split {
+                        feature,
+                        threshold,
+                        left,
+                        right,
+                    } => i = if x[feature] <= threshold { left } else { right },
                 }
-                i = if x[feature as usize] <= value {
-                    left
-                } else {
-                    right
-                };
             }
         }
         total
@@ -248,6 +265,16 @@ impl<D: AsRef<[u8]>> Ranker<D> {
     }
 }
 
+enum Node {
+    Split {
+        feature: usize,
+        threshold: f32,
+        left: usize,
+        right: usize,
+    },
+    Leaf(f64),
+}
+
 /// One node as the packing tool receives it from training (pre-order within its tree).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PackNode {
@@ -261,8 +288,9 @@ pub enum PackNode {
     Leaf(f64),
 }
 
-/// The largest f32 that is not above `t`. Inputs are f32, so `x <= t` and `x <= floor_f32(t)`
-/// agree for every input: the packed split decides exactly as the trainer's.
+/// The largest f32 that is not above `t` (infinite beyond the f32 range). Inputs are f32, so
+/// `x <= t` and `x <= floor_f32(t)` agree for every input: the packed split decides exactly as
+/// the trainer's.
 pub fn floor_f32(t: f64) -> f32 {
     let mut v = t as f32;
     if f64::from(v) > t {
@@ -318,7 +346,7 @@ pub fn pack(
     let mut base = 0usize;
     for tree in trees {
         for node in tree {
-            let (feature, value, left, right) = match *node {
+            match *node {
                 PackNode::Split {
                     feature,
                     threshold,
@@ -328,16 +356,18 @@ pub fn pack(
                     if feature >= N_FEATURES || left >= tree.len() || right >= tree.len() {
                         return Err(RankerError::Invalid("node links"));
                     }
-                    let t = floor_f32(threshold.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)));
-                    (feature as u16, t, base + left, base + right)
+                    out.extend_from_slice(&(feature as u16).to_le_bytes());
+                    out.extend_from_slice(&0u16.to_le_bytes());
+                    out.extend_from_slice(&floor_f32(threshold).to_le_bytes());
+                    out.extend_from_slice(&((base + left) as u32).to_le_bytes());
+                    out.extend_from_slice(&((base + right) as u32).to_le_bytes());
                 }
-                PackNode::Leaf(v) => (LEAF, v as f32, 0, 0),
-            };
-            out.extend_from_slice(&feature.to_le_bytes());
-            out.extend_from_slice(&0u16.to_le_bytes());
-            out.extend_from_slice(&value.to_le_bytes());
-            out.extend_from_slice(&(left as u32).to_le_bytes());
-            out.extend_from_slice(&(right as u32).to_le_bytes());
+                PackNode::Leaf(v) => {
+                    out.extend_from_slice(&LEAF.to_le_bytes());
+                    out.extend_from_slice(&[0; 6]);
+                    out.extend_from_slice(&v.to_le_bytes());
+                }
+            }
         }
         base += tree.len();
     }
@@ -419,6 +449,19 @@ mod tests {
             r.score(&x(&[(0, f32::from_bits(above.to_bits() - 1))])),
             1.0
         );
+        assert_eq!(floor_f32(1e300), f32::MAX);
+        assert_eq!(floor_f32(-1e300), f32::NEG_INFINITY);
+        let exact = Ranker::from_bytes(
+            pack(
+                &[stump(0, 1e300, 1.0, -1.0), stump(1, -1e300, 0.5, 0.25)],
+                Binding::default(),
+                1.0,
+                0.0,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(exact.score(&x(&[(0, f32::MAX), (1, -f32::MAX)])), 1.25);
         for t in [0.0, -0.0, 1e-50, -1e-50, -0.1, 3.4e38, -3.4e38, 7.0] {
             let f = floor_f32(t);
             assert!(f64::from(f) <= t, "{t}");
