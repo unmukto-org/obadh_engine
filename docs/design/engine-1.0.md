@@ -191,8 +191,8 @@ if, on every schedule, the lower 95% bound of its bar2 and bar5 change from cold
 knows is at least -0.10 points, and it pushes the next word out of the cold bar at no more than 0.5%
 of positions, at width 2 and at width 5. Among eligible ones, the best worst-schedule bar2 change
 wins if that gain is resolved (interval above 0) on every schedule; otherwise the engine ships
-cold. Among configurations not resolved worse than the winner, the one that takes the fewest bar
-slots is chosen. It is then evaluated once, on the eval writers under the same schedules, reported
+cold. Among eligible configurations whose own gain is resolved on every schedule and that are not
+resolved worse than the winner, the one that takes the fewest bar slots is chosen. It is then evaluated once, on the eval writers under the same schedules, reported
 weighted by words and by writers with position and writer counts, for writers known by author
 and writers that are a single document, and on these slices: known words, repeated unknown words,
 early use, the first field after an hour without typing, and the first fields after a topic

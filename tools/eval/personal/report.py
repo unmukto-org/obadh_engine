@@ -104,12 +104,30 @@ def describe(r, c):
                   f"bar5 {fmt(r.delta(c, s, 'bar5'))}")
 
 
+def frontier(runs):
+    """Every configuration on every schedule: gain, and what it rescues and loses at both widths,
+    per 1,000 positions and per 100 positions the cold bar got right."""
+    print("\nconfig                   sched   bar2 change            per 1,000 positions: rescued/lost at 2, at 5   "
+          "lost per 100 cold hits at 2, at 5   pass")
+    for c in sorted(runs[0].configs, key=lambda c: -min(r.delta(c, "all", "bar2")[0] for r in runs)):
+        for i, r in enumerate(runs):
+            cold = r.t("cold", "all")
+            hits2, hits5 = cold[:, 2].sum(), cold[:, 4].sum()
+            res, dis = r.t(c, "rescued").sum(0), r.t(c, "displaced").sum(0)
+            n = r.n()
+            print(f"{c if i == 0 else '':24} {i:5}   {fmt(r.delta(c, 'all', 'bar2')):22} "
+                  f"{1000 * res[0] / n:5.1f}/{1000 * dis[0] / n:5.1f}  {1000 * res[1] / n:5.1f}/{1000 * dis[1] / n:5.1f}"
+                  f"                     {100 * dis[0] / max(hits2, 1):5.2f}  {100 * dis[1] / max(hits5, 1):5.2f}"
+                  f"                   {'yes' if r.passes(c) else 'no'}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("counts", nargs="+")
     ap.add_argument("--top", type=int, default=15)
     ap.add_argument("--sort", default="bar2", choices=sorted(KS))
     ap.add_argument("--select", action="store_true")
+    ap.add_argument("--frontier", action="store_true", help="with --select: every configuration's trade-off")
     a = ap.parse_args()
     runs = [Run(p) for p in a.counts]
     for p, r in zip(a.counts, runs):
@@ -121,10 +139,12 @@ def main():
         for c in sorted(r.configs, key=lambda c: -r.rate(c, "all", a.sort))[: a.top]:
             describe(r, c)
         return
+    if a.frontier:
+        frontier(runs)
     # Selection: pass the guardrails on every schedule; among those, the highest worst-schedule
     # bar2 change. If its gain is not resolved on every schedule (interval reaching 0), cold. Then,
-    # among passing configurations not resolved worse than the best on any schedule, the one with
-    # the fewest new slots at 2.
+    # among passing configurations whose own gain is resolved on every schedule and that are not
+    # resolved worse than the best on any schedule, the one with the fewest new slots at 2.
     configs = [c for c in runs[0].configs if all(r.passes(c) for r in runs)]
     print(f"\n{len(configs)} of {len(runs[0].configs)} configurations pass the guardrails on every schedule")
     if not configs:
@@ -132,9 +152,12 @@ def main():
         return
     worst = {c: min(r.delta(c, "all", "bar2")[0] for r in runs) for c in configs}
     best = max(configs, key=worst.get)
-    resolved = all(r.delta(best, "all", "bar2")[1] > 0 for r in runs)
-    print(f"best worst-schedule bar2 change: {best} {worst[best]:+.2f}; resolved on every schedule: {resolved}")
-    if not resolved:
+
+    def gain(c):
+        return all(r.delta(c, "all", "bar2")[1] > 0 for r in runs)
+
+    print(f"best worst-schedule bar2 change: {best} {worst[best]:+.2f}; resolved on every schedule: {gain(best)}")
+    if not gain(best):
         print("selected: cold")
         return
 
@@ -147,7 +170,7 @@ def main():
                 return False
         return True
 
-    ties = [c for c in configs if not_worse(c)]
+    ties = [c for c in configs if gain(c) and not_worse(c)]
     pick = min(ties, key=lambda c: sum(r.t(c, "new_slots")[:, 0].sum() for r in runs))
     print(f"{len(ties)} not resolved worse than the best; selected (fewest new slots at 2): {pick}")
     for r in runs:
