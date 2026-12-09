@@ -499,7 +499,7 @@ impl<'a> NeuralLm<'a> {
                 sin[t * half + j] = a.sin() as f32;
             }
         }
-        Ok(Self {
+        let lm = Self {
             vocab_size: vocab,
             dim,
             layers_n,
@@ -517,7 +517,17 @@ impl<'a> NeuralLm<'a> {
             vocab: view,
             bos,
             unk,
-        })
+        };
+        // Finite weights can still overflow in use. One step from the sentence start must give a
+        // finite hidden vector and finite head scores, or the file is not a usable model.
+        let mut st = lm.new_state();
+        lm.step(&mut st, lm.bos);
+        if !st.hidden.iter().all(|v| v.is_finite())
+            || !lm.head(&st.hidden).iter().all(|v| v.is_finite())
+        {
+            return Err(NeuralLoadError::InvalidHeader("numerics"));
+        }
+        Ok(lm)
     }
 
     pub fn word(&self, id: u32) -> Option<&'a str> {
@@ -712,6 +722,12 @@ impl<'a> NeuralLm<'a> {
             let logit = e.row_dot(row, zb);
             out.push(head[n0 + band - 1] + logit - st.lse_tail[band].unwrap_or(0.0));
         }
+        // A score that is not a number is reported as impossible, never as NaN.
+        for v in &mut out {
+            if v.is_nan() {
+                *v = f32::NEG_INFINITY;
+            }
+        }
         Some(out)
     }
 
@@ -725,7 +741,7 @@ impl<'a> NeuralLm<'a> {
         let n0 = self.edges[1];
         let (bos, unk) = (self.bos, self.unk);
         let best = |mut v: Vec<(u32, f32)>, k: usize| {
-            v.retain(|&(id, _)| id != bos && id != unk);
+            v.retain(|&(id, l)| id != bos && id != unk && l.is_finite());
             let k = k.min(v.len());
             if k > 0 {
                 v.select_nth_unstable_by(k - 1, |a, b| b.1.total_cmp(&a.1));
@@ -997,6 +1013,32 @@ mod tests {
             score_t / n * 1e3,
             top_t / n * 1e3
         );
+    }
+
+    /// Files the fuzzer once broke the runtime with: each must now be refused, or load and give
+    /// finite (or impossible) scores without panicking.
+    #[test]
+    fn fuzz_regressions_stay_fixed() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/neural/fuzz-regressions"
+        );
+        let mut seen = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+            seen += 1;
+            let Ok(lm) = NeuralLm::from_bytes(&bytes) else {
+                continue;
+            };
+            let mut st = lm.new_state();
+            for id in [lm.bos, 0, 1, u32::MAX] {
+                lm.push(&mut st, id);
+                let lp = lm.log_probs_of(&mut st, &[0, 1, lm.unk]).unwrap();
+                assert!(lp.iter().all(|l| !l.is_nan() && *l <= 1e-3));
+                assert!(lm.top_k(&st, 4).iter().all(|w| w.1.is_finite()));
+            }
+        }
+        assert!(seen > 0);
     }
 
     #[test]

@@ -1,0 +1,29 @@
+[package]
+name = "obadh_engine-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+obadh_engine = { path = "..", features = ["cabi"] }
+
+[[bin]]
+name = "neural_load"
+path = "fuzz_targets/neural_load.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "neural_abi"
+path = "fuzz_targets/neural_abi.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

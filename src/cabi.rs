@@ -1062,8 +1062,11 @@ pub unsafe extern "C" fn obadh_neural_reset(neural: *mut ObadhNeural) {
     })
 }
 
-/// Append one committed Bengali word to the sentence. Unknown words enter as
-/// `<unk>`. Returns 1 when the model knows the word, 0 otherwise.
+/// Append committed text to the sentence, split into model words exactly as
+/// the model's training text was (`neural_text::words`: NFC, joiners removed,
+/// anything outside the Bangla block separates words and is otherwise
+/// dropped). Unknown words enter as `<unk>`. Returns 1 when the text held at
+/// least one word and the model knows every one, 0 otherwise.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_neural_push(
     neural: *mut ObadhNeural,
@@ -1074,9 +1077,14 @@ pub unsafe extern "C" fn obadh_neural_push(
         let (Some(n), Some(word)) = (neural.as_mut(), input_str(word, word_len)) else {
             return 0;
         };
-        let id = n.lm.id(word);
-        n.lm.push(&mut n.state, id);
-        u32::from(id != n.lm.unk)
+        let words = crate::neural_text::words(word);
+        let mut known = !words.is_empty();
+        for w in &words {
+            let id = n.lm.id(w);
+            known &= id != n.lm.unk;
+            n.lm.push(&mut n.state, id);
+        }
+        u32::from(known)
     })
 }
 
@@ -1105,7 +1113,11 @@ pub unsafe extern "C" fn obadh_neural_score(
         let Some(words) = parse_input_str_list(bytes, SCORE_CANDIDATE_LIMIT) else {
             return 0;
         };
-        let ids: Vec<u32> = words.iter().map(|w| n.lm.id(w)).collect();
+        // A candidate is one model word in model form; anything else scores as `<unk>`.
+        let ids: Vec<u32> = words
+            .iter()
+            .map(|w| crate::neural_text::model_word(w).map_or(n.lm.unk, |m| n.lm.id(&m)))
+            .collect();
         let Some(lps) = n.lm.log_probs_of(&mut n.state, &ids) else {
             return 0;
         };
@@ -2196,10 +2208,15 @@ mod tests {
             assert!(obadh_neural_open(b"/nonexistent".as_ptr(), 12).is_null());
             let n = obadh_neural_open(path.as_ptr(), path.len());
             assert!(!n.is_null());
-            assert_eq!(obadh_neural_push(n, b"w5".as_ptr(), 2), 1);
+            assert_eq!(obadh_neural_push(n, "শব্দ৫".as_ptr(), "শব্দ৫".len()), 1);
             assert_eq!(obadh_neural_push(n, "অজানা".as_ptr(), "অজানা".len()), 0);
+            // Latin text is not a model word: nothing is pushed and it is not "known".
+            assert_eq!(obadh_neural_push(n, b"hello".as_ptr(), 5), 0);
+            // Joiners and punctuation are removed exactly as in training: two known words.
+            let two = "শব\u{200D}্দ৭, শব্দ৮।";
+            assert_eq!(obadh_neural_push(n, two.as_ptr(), two.len()), 1);
             let mut list = 2u32.to_le_bytes().to_vec();
-            for w in ["w7", "nope"] {
+            for w in ["শব্দ৭", "nope"] {
                 list.extend_from_slice(&(w.len() as u32).to_le_bytes());
                 list.extend_from_slice(w.as_bytes());
             }
