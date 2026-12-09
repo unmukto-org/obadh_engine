@@ -32,6 +32,7 @@ pub mod fingerprint;
 pub mod neural;
 pub mod neural_text;
 pub mod safety;
+pub mod session;
 #[cfg(feature = "wasm")]
 pub mod wasm;
 

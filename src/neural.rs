@@ -543,6 +543,15 @@ impl<'a> NeuralLm<'a> {
         self.vocab.lookup(word).is_some()
     }
 
+    /// Up to `max` ids of vocabulary words that start with `prefix` (model form), in byte order of
+    /// the words. An empty prefix matches nothing.
+    pub fn ids_with_prefix(&self, prefix: &str, max: usize) -> Vec<u32> {
+        if prefix.is_empty() {
+            return Vec::new();
+        }
+        self.vocab.with_prefix(prefix.as_bytes(), max)
+    }
+
     fn band_of(&self, id: usize) -> usize {
         (0..self.edges.len() - 1)
             .find(|&i| id < self.edges[i + 1])
@@ -565,7 +574,9 @@ impl<'a> NeuralLm<'a> {
     /// Whether `st` has the shape this model writes (it was made by a model of this shape).
     fn owns(&self, st: &NeuralState) -> bool {
         let kvd = self.kv_heads * (self.dim / self.heads);
-        st.hidden.len() == self.dim && st.k.len() == self.layers_n * self.ctx * kvd
+        st.hidden.len() == self.dim
+            && st.hiddens.len() == self.ctx * self.dim
+            && st.k.len() == self.layers_n * self.ctx * kvd
     }
 
     pub fn new_state(&self) -> NeuralState {
@@ -575,6 +586,7 @@ impl<'a> NeuralLm<'a> {
             k: vec![0.0; self.layers_n * self.ctx * kvd],
             v: vec![0.0; self.layers_n * self.ctx * kvd],
             hidden: vec![0.0; self.dim],
+            hiddens: vec![0.0; self.ctx * self.dim],
             has_hidden: false,
             lse_tail: Vec::new(),
         }
@@ -664,6 +676,7 @@ impl<'a> NeuralLm<'a> {
             x.iter_mut().zip(&tmp).for_each(|(a, b)| *a += b);
         }
         rms(&x, &self.norm, &mut st.hidden);
+        st.hiddens[pos * d..(pos + 1) * d].copy_from_slice(&st.hidden);
         st.has_hidden = true;
         st.lse_tail.clear();
     }
@@ -797,6 +810,25 @@ impl<'a> VocabView<'a> {
         u32::from_le_bytes(self.sorted[4 * i..4 * i + 4].try_into().unwrap())
     }
 
+    /// Ids whose words start with `p`: the sorted index puts them in one run, found by a binary
+    /// search for its first element.
+    fn with_prefix(&self, p: &[u8], max: usize) -> Vec<u32> {
+        let (mut lo, mut hi) = (0usize, self.n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.word(self.sorted_id(mid) as usize).as_bytes() < p {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        (lo..self.n)
+            .map(|i| self.sorted_id(i))
+            .take_while(|&id| self.word(id as usize).as_bytes().starts_with(p))
+            .take(max)
+            .collect()
+    }
+
     fn lookup(&self, w: &str) -> Option<u32> {
         let (mut lo, mut hi) = (0usize, self.n);
         while lo < hi {
@@ -812,12 +844,14 @@ impl<'a> VocabView<'a> {
     }
 }
 
-/// The words seen so far, with their cached attention keys and values.
+/// The words seen so far, with their cached attention keys and values and the hidden vector of
+/// every position, so dropping the last words is exact and costs nothing.
 pub struct NeuralState {
     tokens: Vec<u32>,
     k: Vec<f32>,
     v: Vec<f32>,
     hidden: Vec<f32>,
+    hiddens: Vec<f32>,
     has_hidden: bool,
     lse_tail: Vec<Option<f32>>,
 }
@@ -832,9 +866,30 @@ impl NeuralState {
     }
 
     pub fn clear(&mut self) {
-        self.tokens.clear();
-        self.has_hidden = false;
+        self.truncate(0);
+    }
+
+    /// The word ids the state holds, oldest first.
+    pub fn tokens(&self) -> &[u32] {
+        &self.tokens
+    }
+
+    /// Keep only the first `n` positions. The state is then exactly what feeding those `n` ids
+    /// from empty would give (keys, values and the hidden vector of position `n - 1` are kept).
+    pub fn truncate(&mut self, n: usize) {
+        if n >= self.tokens.len() {
+            return;
+        }
+        self.tokens.truncate(n);
         self.lse_tail.clear();
+        if n == 0 {
+            self.has_hidden = false;
+        } else {
+            let d = self.hidden.len();
+            self.hidden
+                .copy_from_slice(&self.hiddens[(n - 1) * d..n * d]);
+            self.has_hidden = true;
+        }
     }
 }
 
@@ -1039,6 +1094,59 @@ mod tests {
             }
         }
         assert!(seen > 0);
+    }
+
+    #[test]
+    fn prefix_search_finds_exactly_the_matching_words() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        for prefix in ["শব্দ১", "শব্দ২৯", "শ", "শব্দ২৯৭", "শব্দ২৯৮", "x", ""]
+        {
+            let got: Vec<&str> = lm
+                .ids_with_prefix(prefix, 1000)
+                .iter()
+                .map(|&i| lm.word(i).unwrap())
+                .collect();
+            let mut want: Vec<&str> = (0..lm.vocab_size as u32)
+                .map(|i| lm.word(i).unwrap())
+                .filter(|w| !prefix.is_empty() && w.starts_with(prefix))
+                .collect();
+            want.sort();
+            assert_eq!(got, want, "prefix {prefix:?}");
+        }
+        assert_eq!(lm.ids_with_prefix("শ", 3).len(), 3);
+    }
+
+    #[test]
+    fn truncation_equals_a_fresh_state() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let ids = [lm.bos, 5, 9, 33, 120, 250, 7];
+        let probe: Vec<u32> = (0..lm.vocab_size as u32).collect();
+        let mut long = lm.new_state();
+        for &id in &ids {
+            lm.push(&mut long, id);
+        }
+        for n in (1..ids.len()).rev() {
+            long.truncate(n);
+            let mut fresh = lm.new_state();
+            for &id in &ids[..n] {
+                lm.push(&mut fresh, id);
+            }
+            let a = lm.log_probs_of(&mut long, &probe).unwrap();
+            let b = lm.log_probs_of(&mut fresh, &probe).unwrap();
+            assert!(
+                a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()),
+                "after truncating to {n}"
+            );
+            // And growing again from the truncated state is also identical.
+            lm.push(&mut long, 77);
+            lm.push(&mut fresh, 77);
+            let a = lm.log_probs_of(&mut long, &probe).unwrap();
+            let b = lm.log_probs_of(&mut fresh, &probe).unwrap();
+            assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()));
+            long.truncate(n);
+        }
+        long.truncate(0);
+        assert!(lm.top_k(&long, 3).is_empty());
     }
 
     #[test]

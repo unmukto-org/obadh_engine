@@ -144,8 +144,7 @@ fn is_boundary(chars: &[char], i: usize) -> bool {
 }
 
 /// Sentences of `text` (split as training was), each as its model words. Sentences with no Bangla
-/// word are dropped, as in training. The last entry is the sentence still being written, if the
-/// text does not end at a boundary; [`ends_sentence`] tells which.
+/// word are dropped, as in training.
 pub fn sentences(text: &str) -> Vec<Vec<String>> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
@@ -166,18 +165,19 @@ pub fn sentences(text: &str) -> Vec<Vec<String>> {
     out
 }
 
-/// Whether the next word typed after `text` starts a new sentence: the text has no Bangla word yet,
-/// or its last non-space character ends a sentence.
-pub fn ends_sentence(text: &str) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    let Some(last) = chars
-        .iter()
-        .rposition(|c| !c.is_whitespace() || *c == '\n' || *c == '\r')
-    else {
-        return true;
-    };
-    // The full stop's "followed by a digit" test cannot see the future; at the end it is a boundary.
-    is_boundary(&chars[..=last], last) || words(text).is_empty()
+/// The words of the current sentence of `committed` (the committed text before the cursor, without
+/// any composition in progress), oldest first, in model form. The sentence starts after the last
+/// sentence boundary; text that ends at a boundary gives no words.
+///
+/// The host passes the composition (the Roman letters being typed) separately, so nothing here
+/// guesses which trailing letters are still being typed.
+pub fn sentence_context(committed: &str) -> Vec<String> {
+    let chars: Vec<char> = committed.chars().collect();
+    let start = (0..chars.len())
+        .rev()
+        .find(|&i| is_boundary(&chars, i))
+        .map_or(0, |i| i + 1);
+    words(&chars[start..].iter().collect::<String>())
 }
 
 #[cfg(test)]
@@ -210,6 +210,22 @@ mod tests {
             bad.len(),
             bad.first().map_or("", |s| s.as_str())
         );
+    }
+
+    #[test]
+    fn context_is_the_current_sentence_of_the_committed_text() {
+        let c = |t: &str| sentence_context(t);
+        assert_eq!(c(""), Vec::<String>::new());
+        assert_eq!(c("আমি"), vec!["আমি"]);
+        assert_eq!(c("আমি "), vec!["আমি"]);
+        assert_eq!(c("আগে। আমি "), vec!["আমি"]);
+        assert_eq!(c("আগে। "), Vec::<String>::new());
+        assert_eq!(c("আগে।"), Vec::<String>::new());
+        assert_eq!(c("আমি,"), vec!["আমি"]);
+        assert_eq!(c("ok আমি hello "), vec!["আমি"]);
+        assert_eq!(c("দাম ১.৫ টাকা "), vec!["দাম", "১", "৫", "টাকা"]);
+        assert_eq!(c("শেষ.\nনতুন "), vec!["নতুন"]);
+        assert_eq!(c("এটা র\u{200D}্যাব "), vec!["এটা", "র্যাব"]);
     }
 
     #[test]
@@ -246,11 +262,5 @@ mod tests {
                 vec!["লাইন"]
             ]
         );
-        assert!(ends_sentence(""));
-        assert!(ends_sentence("hello "));
-        assert!(ends_sentence("আমি যাব। "));
-        assert!(ends_sentence("আমি যাব\n"));
-        assert!(!ends_sentence("আমি যাব "));
-        assert!(!ends_sentence("আমি যাব, "));
     }
 }

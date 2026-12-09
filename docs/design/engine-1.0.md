@@ -1,484 +1,431 @@
 # Engine 1.0: design
 
-Status: revision 2, after an adversarial review (appendix A maps every finding to its resolution).
-Branch `feature/engine-1.0`.
+Status: revision 3. Revision 2 answered an adversarial review (appendix A). Revision 3 records
+the design discussion with Codex (appendix B) and the owner's constraints below. Branch
+`feature/engine-1.0`.
 
-Engine 1.0 replaces the n-gram with obadh-lm, a neural word language model, and makes it the single
-source of context for every feature that ranks words: next-word suggestions, mid-word suggestions,
-autocorrect, swipe typing and personal learning. It also moves the autocorrect decision, today
-copied into each app, into the engine.
+Engine 1.0 replaces the n-gram with obadh-lm, a neural word language model, and makes it the source
+of context for every feature that ranks words: next-word suggestions, suggestions while a word is
+typed, autocorrect, swipe and personal learning. It also gives every platform one autocorrect
+decision computed in the engine.
 
-Order of work (owner, 2026-12-09): the engine and the model are finished, tested, fuzzed and
-stable first; the apps adopt 1.0 only after that. obadh-lm is published only once the engine's own
-autocorrect decider is measured, so its paper reports numbers users actually get.
+## 0. Constraints from the owner
+
+- The engine will be used to write a whole language. Optimize for accuracy on real Bangla typing
+  in general; never tune for isolated test cases or for one benchmark.
+- No hand-written linguistic rules. What decides language behaviour is learned from data, or
+  copied exactly from what the model was trained on. Inherited engineered parts (the candidate
+  generator's channels and costs) stay fixed for 1.0 and are used only as inputs to learned
+  models; they are described as what they are.
+- Engine and model first: finished, tested, fuzzed and stable before any app adopts 1.0.
+- obadh-lm is published only once the engine's own autocorrect has been measured, so the paper
+  reports what users get.
+- The model runs on the best hardware block of each platform, chosen by measurement.
 
 ## 1. Goals and non-goals
 
 Goals
 
-1. One context model for all ranking: suggestions, autocorrect, swipe, personal learning.
-2. Autocorrect that uses sentence context, decided in one place (the engine) for every platform.
-3. Personal learning that works with the new model, including words outside its vocabulary, and
-   that later model updates never invalidate.
-4. Run the model on the best hardware each platform offers, chosen by measurement (section 9).
-5. The same decisions on every platform for the same input (section 9.3 defines "the same").
-6. No regression on any shipped metric: suggestion accuracy, autocorrect accuracy and
-   wrong-change rate, swipe accuracy, keystroke latency, memory.
+1. One context model for all ranking.
+2. An autocorrect decision learned from data and computed in the engine, used by every platform.
+3. Personal learning that works for words outside the model's vocabulary and that model updates
+   never invalidate.
+4. Accuracy gains on every feature, measured on data that represents real typing, with the
+   limits of that data stated.
+5. The CPU path is the reference; accelerated backends are accepted against it (section 9).
 
 Non-goals for 1.0
 
-- Training-time changes to obadh-lm (v1 weights are fixed).
-- Context across sentences (measured later; section 4.1).
-- Phrase or multi-word prediction.
-- Cloud anything. The keyboard never uses the network.
+- Changes to obadh-lm's weights or to the autocorrect candidate generator.
+- Context across sentences (measured later, 4.3).
+- Phrase prediction. Any use of the network.
 
 ## 2. Invariants
 
 Every invariant has a test (section 11).
 
-- I1. **Context is a pure function of the text before the cursor.** Given the same text, a session
-  that has been typing for an hour and a fresh session produce bit-identical outputs. The engine
-  keeps no history of commits; its cache only memoizes the function (section 4).
-- I2. **Learning is explicit.** Only `learn` and `unlearn` change personal state. Scoring,
-  suggesting and deciding never do.
-- I3. **No suppressed word is offered or inserted by the engine.** Suggestions, completions,
-  autocorrect decisions and swipe results are filtered after every source (model, personal) is
-  merged. One exemption, from the safety contract (`safety/mod.rs`): the user's own literal (the
-  deterministic transliteration of what they typed) is never hidden or changed because it is
-  listed.
-- I4. **No feature depends on the model being present.** If the model is missing, fails its hash,
-  fails to load or exceeds its memory budget, autocorrect still decides (no-context branch), swipe
-  uses the decoder alone, and next-word suggestions come from the personal store only. Apps must
-  not gate other features on it (Android `modelsReady` today).
-- I5. **One reference.** The Rust int8 CPU path is the reference: the decider is calibrated on it,
-  golden tests are written against it, and any accelerated backend is accepted only by its
-  agreement with it (section 9.3).
-- I6. **Personal data is never silently lost.** A store that cannot be read is moved aside under a
-  quarantine name and reported, never deleted and never overwritten (section 5.4).
-- I7. **One word rule per purpose.** The model sees words only through `neural_text` (the exact
-  port of its training rule: sentence split, NFC, joiners removed, non-Bangla separates; verified
-  against the training code on 4,000 random mixed strings). Storage and safety use
-  `safety::canonical_word`. Nothing else turns text into model words.
-- I8. **Untrusted bytes never crash the engine.** Model files, personal stores, decider artifacts
-  and every ABI argument are validated; malformed input is refused with an error, never a panic, an
-  out-of-bounds read or an unbounded allocation. Every parser has a fuzz target.
+- I1. **Determinism.** Outputs are a pure function of (committed text before the cursor, the
+  composition, model, policy artifact, personal state). A session that has been typing for an hour
+  and a fresh one give bit-identical results on the CPU reference.
+- I2. **Learning is explicit.** Only learning events change personal state; scoring, suggesting and
+  deciding never do.
+- I3. **No suppressed word is offered or inserted.** Suggestions, completions, decisions and swipe
+  results are filtered after all sources are merged. Exemption from the safety contract: the
+  user's own literal is never hidden or changed because it is listed.
+- I4. **No feature depends on the model being present.** Without a model, the engine returns an
+  explicit `Unavailable` status for decisions, the decoder's result for swipe, and personal-only
+  suggestions. Apps never gate unrelated features on the model.
+- I5. **Keep is a decision, Unavailable is not.** A protected literal, an explicit keep and a
+  learned abstention are decisions and are final. Only `Unavailable` (no model, no policy, disabled,
+  deadline missed) lets an app fall back to its legacy gate, and explicit protection still applies
+  on that path.
+- I6. **Personal data is never silently lost or resurrected.** An unreadable store is moved aside
+  and reported; a clear is never undone by a running keyboard.
+- I7. **One word rule per purpose.** The model sees words only through `neural_text` (exact port of
+  the training rule, verified against the training code on 4,000 random strings). Storage and
+  safety use `safety::canonical_word`.
+- I8. **Untrusted bytes never crash the engine.** Every parser and every entry point is validated
+  and fuzzed; malformed input gives an error, never a panic, an out-of-bounds read or an unbounded
+  allocation.
 
 ## 3. Architecture
 
 ```
-apps (iOS, macOS, Android, web)   UI, field policy, file I/O of opaque bytes, platform trunk backend
-------------------------------------------------------------------------------------------- C ABI v4
-L3  features    suggest (next word, mid-word)   decide (autocorrect)   rescore (swipe)
-L2  session     context function + cache, personal scores, word protection, safety, combination
-L1  model       obadh-lm runtime: vocabulary, embeddings, softmax bands, scoring, top-k, prefix search
-L0  trunk       CPU (Rust, int8, reference)  |  native trunk (Core ML / LiteRT), registered by the app
-------------------------------------------------------------------------------------------- existing
-    autocorrect candidates (FST lexicon, loanwords, transliteration channel)   unchanged in 1.0
+apps            UI, field policy, file I/O of opaque bytes, legacy gate (fallback only)
+--------------------------------------------------------------------------------- C ABI v4 / wasm
+L3  features    suggest (next word, while typing)   decide (autocorrect)   rerank (swipe)
+L2  session     context window + cache, personal model, protection, safety, combination
+L1  model       obadh-lm: vocabulary, embeddings, softmax bands, scoring, top-k, prefix search
+L0  trunk       CPU int8 (reference)   |   accelerated trunk behind an internal seam (section 9)
+--------------------------------------------------------------------------------- existing, fixed
+    candidate generator (FST lexicon, loanwords, transliteration channel), provenance and costs
 ```
 
-- L0 computes the hidden vector for one position given the cache of earlier positions.
-- L1 owns the vocabulary, word tables and softmax, identical on every platform whatever L0 is.
-- L2 is the only layer that combines sources. L3 features (including the decider) read personal
-  counts and word protection only through L2.
-
-Handles (section 10): `ObadhModel` (immutable, shared across threads), `ObadhPersonal` (the user's
-store, internally locked, shared), `ObadhSession` (one per thread or input connection: the cache;
-cheap). This removes the two failure modes of a single handle: input blocked behind another
-thread's replay, and two copies of the personal store diverging.
+Handles: `ObadhModel` (immutable, shared), `ObadhPersonal` (the user's store; one writer process),
+`ObadhSession` (one thread at a time). L2 is the only layer that combines sources.
 
 ## 4. Context
 
-### 4.1 The context function
+### 4.1 Inputs
 
-For 1.0 the context is **the current sentence only**, the setting every published number was
-measured in and the one the decider is trained in:
+The host passes two things separately, so the engine never guesses which letters are still being
+typed:
 
-1. Take the text before the cursor. Remove the **current word**: the suffix after the last
-   whitespace or sentence boundary character. It is what is being typed (on iOS the in-progress
-   preview is already in the document), never context.
-2. Split the rest with `neural_text::sentences`. If the text ends at a sentence boundary, the
-   current sentence is empty; otherwise it is the last sentence.
-3. The model input is `<s>` followed by the current sentence's words from index `s`, where
-   `s = 32 * max(0, ceil((n - 63) / 32))` for a sentence of `n` words. Sentences of up to 63 words
-   are used whole; longer ones start at a multiple of 32, so the window moves once per 32 words,
-   not on every word. Training cut long sentences into pieces that each began with `<s>`, so a
-   piece starting with `<s>` matches training.
+- `committed`: the committed text before the cursor, without the composition (on iOS the
+  in-progress preview is removed from `documentContextBeforeInput`; on macOS the marked text is
+  already separate);
+- `preedit`: the raw Roman letters of the word being typed, possibly empty.
 
-Out-of-vocabulary words enter as `<unk>`. Text with no Bangla word contributes nothing.
+### 4.2 The window
 
-Context across sentences is a later experiment: the model was trained on windows that cross
-sentences, so it may help, but nothing has measured it yet.
+The model input is `<s>` followed by the words of the current sentence of `committed` (text after
+the last sentence boundary, split as in training), from index `s`, where for a sentence of `n`
+words `s = 32 * ceil((n - 63) / 32)` when `n > 63`, else 0. The start moves once per 32 words.
+The cost of that move (a context drop from 63 to 32 words and a 32-position replay) is measured on
+long held-out sentences; if it matters, the replacement window is built off the keystroke path.
 
-### 4.2 The cache
+The session caches keys, values and the hidden vector of every position of the last window, and
+reruns only the positions after the first difference (implemented: `src/session.rs`, with a
+600-step random-edit test showing bit-identical results against fresh sessions).
 
-A session caches, for the token sequence it last computed, the keys, values and **hidden vector of
-every position** (about 80 KB). For each request it computes the context function, finds the
-longest common prefix with its cached sequence, truncates to it and runs only the remaining
-positions. Truncation is now exact (the hidden vector of the new last position is kept), and
-because the window start is quantized, typing forward costs one position per word.
+### 4.3 Across sentences (measured, not shipped)
 
-The cost of a change is the number of positions after the first difference: deleting or editing
-the last word costs one or two positions, moving the cursor into another sentence costs that
-sentence's length. Apps call `obadh_session_sync(context)` from their engine queue when the
-selection or field changes, so the cost is paid before the next keystroke needs it (section 11
-budgets are per event class).
-
-### 4.3 Threading and lifetime
-
-A session is used by one thread at a time (documented; the Rust type is `Send`, not `Sync`).
-Models are `Send + Sync` and shared. The personal store is shared and locks internally; learning
-never blocks scoring for longer than one entry update.
+Compared later on held-out documents: current sentence only, against one and two previous
+sentences with `<s>` markers as in training; slices for sentence starts, chat turn changes,
+paragraphs, topic changes and field switches, at host-sized truncations. Missing host context is
+never filled from another field or app.
 
 ## 5. Personal learning
 
-### 5.1 What is learned
+### 5.1 Events
 
-A per-user store of decayed counts, keyed by `canonical_word` strings, never by model ids:
+Every learning event carries its provenance:
 
-- unigram entries (word);
-- context entries ((previous word, word) and (previous two words, word)), with the previous words
-  in model form, within the sentence, as the context function sees them;
-- counts decay with a half-life of 2,000 learned words (event time, not wall time, so learning is
-  deterministic and testable); entries below a floor are evicted, weakest first;
-- caps: 20,000 entries and 1 MiB serialized; a full store evicts before it grows.
+| event | ranking counts | protection evidence |
+|---|---|---|
+| typed literal committed (the user's own spelling, kept as typed) | yes | weak, only for words absent from the built-in lexicon |
+| automatic substitution kept | yes, own provenance | none |
+| suggestion tapped | yes, own provenance | none |
+| explicit keep (literal chosen over an offered correction) | yes | protects at once |
+| undo of an automatic correction | removes that event | protects the restored literal at once |
 
-### 5.2 Events (app responsibility to call; engine responsibility to apply)
+Apps never learn in secure or password fields, Android incognito or with personalization off, or
+from pasted or dictated text. A suppressed word is never learned. `learn` returns an opaque receipt;
+`unlearn(receipt)` removes that event's surviving contribution within a bounded window and reports
+a stale receipt explicitly.
 
-- `learn(context, word, kind)` with `kind` = commit (a word was typed and kept), keep (the user
-  rejected a correction: also teaches word protection, 5.5) or accept (the user tapped a
-  suggestion).
-- `unlearn(context, word)` when the user undoes a commit that was learned; exact inverse of the
-  last `learn` of that word in that context.
-- Apps skip learning in secure and password fields, in Android incognito or with personalization
-  off, for pasted text and dictated text (field policy stays in the apps; the ABI has no
-  "probably fine" path).
-- A word the safety list suppresses is never learned.
+### 5.2 Model
 
-### 5.3 Scoring
+An interpolated cache language model:
 
-For a word `w` after context `c`, all quantities natural-log:
+`P(w | c) = (1 - a) · P_LM(w | c) + a · Q(w | c)`
 
-`score(w | c) = lp_lm(w | c) + λ1 · ln(1 + n_ctx(c, w)) + λ2 · ln(1 + n_uni(w))`
+- `Q` is a decayed bigram cache (previous word, word) backed off to a decayed unigram cache with a
+  fitted shrinkage; a trigram level is added only if it lifts held-out results.
+- Words absent from the model get probability only from `Q`; the model's `<unk>` mass is not
+  given to them, so one learned name does not inherit all unknown-word mass.
+- Context keys are normalized strings; unfamiliar previous words keep their identity.
+- Counts decay with event time; the half-life, `a` and the shrinkage are fitted.
 
-- `lp_lm` is the model log-probability for a known word. For a word the model does not know,
-  `lp_lm = lp(<unk> | c) + ln((n_uni(w) + 1) / (N_oov + V_oov))`, where `N_oov` is the store's total
-  out-of-vocabulary count and `V_oov` its number of such words: the unknown-word mass split by how
-  often the user typed each one. A word that is neither in the model nor in the store gets no
-  model score at all (`known = 0` and a fixed floor in every consumer; section 7.2 uses the lab's
-  sentinel).
-- λ1 and λ2 are fitted offline on simulated users: each held-out book is a user; the first half is
-  learned, the second half scored. The objective is next-word top-3. Guards: no loss on a fresh
-  user (trivially zero contribution), and no more than 0.5 point loss when the second half is a
-  different book (topic switch).
-- Contract test: a learned word in a learned context reaches the top 3 suggestions after at most 3
-  commits, for 95% of words in the test.
+Fitting is prequential (each word is predicted before it is learned) on chronological episodes
+built from held-out text: repeated names, sparse learning, interleaved conversations, topic and
+name changes, long gaps, mislearned words, fresh fields. Reported: conditional recall and
+keystrokes saved in matching contexts, intrusion of stale names, fresh-user parity, harm after topic
+shifts. Larger mechanisms (nearest neighbours over hidden states, a per-user output bias) are
+considered only if this cache fails.
+
+### 5.3 Protection
+
+Protection is a user-control contract, separate from ranking. Today's shipped behaviour is kept,
+with tighter provenance: explicit keep or undo protects at once (even a lexicon word); weak evidence
+accumulates only from genuine typed-literal commits of words absent from the built-in lexicon
+(three close uses cross the threshold, with a 30-day half-life, as today). Existing protected words
+migrate with their score and timestamp, epoch converted. The engine never reads a clock; apps pass
+`now`.
 
 ### 5.4 Storage
 
-Format `OBPERSONAL_V4`: magic, version, byte length, generation counter, CRC-32, a UTF-8 string
-pool, fixed-size entries referencing it. No model ids, no model fingerprint.
+Format `OBPERSONAL_V4`: magic, version, length, generation, CRC-32, string pool, fixed entries; no
+model ids or fingerprints. Caps: 20,000 entries, 1 MiB.
 
-- `obadh_personal_import` returns a status: ok, corrupt (CRC, framing or bounds), newer version,
-  too large. On anything but ok the app renames the file to `<name>.unreadable-<timestamp>` before
-  it saves again (I6), and reports it in DEBUG logs.
-- The generation counter increases on every clear. An app process that finds a file with a higher
-  generation than its in-memory store reloads it before saving, so a clear in the containing app
-  cannot be undone by a running keyboard (apps also post a notification; app phase).
-- 0.x snapshots (owner, 2026-12-09): not migrated. A 1.0 app identifies a 0.x file by its magic
-  (`OBPERSUGLM_V1`), deletes it once, and uses a new file name for v4, so a v4 store can never be
-  mistaken for 0.x.
-
-### 5.5 Word protection
-
-`LearnedWordStore` (words the user insisted on) moves into the engine as part of the personal
-store: string-keyed, a 30-day half-life as today, with time passed in by the app (`now` seconds;
-the engine never reads a clock). It is exported and imported with the personal store. For 1.0 the
-apps migrate their existing protected words once by calling `protect(word, last_seen)` for each, so
-corrections the user already rejected stay rejected after the upgrade.
+- One writer process (the keyboard). The containing app requests a clear through a durable
+  generation marker; the writer applies it before its next save, invalidates queued learning from
+  older generations, and acknowledges. Where two processes could write, the check and the atomic
+  replace are serialized by an interprocess lock.
+- `import` returns ok, corrupt, newer version or too large; on anything but ok the app moves the
+  file to `<name>.unreadable-<timestamp>` before saving again.
+- 0.x snapshots (owner): not migrated; identified by magic, deleted once; v4 uses a new file name.
 
 ## 6. Suggestions
 
-### 6.1 Next word (cursor after a space)
+### 6.1 Next word
 
-1. Model top-k (k = 16) after the context; personal context and unigram candidates.
-2. Score every candidate with 5.3; drop suppressed words and suppressed pairs after the previous
-   word (I3); drop words equal to one of the last three words of the sentence (repetition guard).
-3. Return the best `limit` (at most 8).
-
-macOS does not show this list (owner decision): the Mac candidate window has no place for it.
+Candidates: the model's top words, drawn as a beam and filtered for safety while drawing, refilled
+until the visible slots are full; plus personal candidates. Ranked by 5.2. No repetition rule
+(Bangla repeats words on purpose: না না, ধীরে ধীরে); only duplicates in the list are removed.
+macOS does not show this list (owner).
 
 ### 6.2 While a word is typed
 
-The bar shows, in this order:
+- Candidates: a bounded union of a Roman-prefix index over observed Roman spellings of words (from
+  aligned romanization data), the literal, the generator's correction candidates, and personal
+  words matching the preedit. Shortlisted by input compatibility and a frequency prior with a
+  stable order; the loss from the cap (oracle recall) is measured.
+- Score: fitted input compatibility plus the contextual score of 5.2, trained listwise on keystroke
+  replays at every prefix length, on writers and sources disjoint from evaluation.
+- The bar keeps the pinned literal and shows the auto-insert target if any; metrics are computed
+  on the visible slots. Space never inserts a completion.
 
-1. the literal transliteration, pinned as today;
-2. the decider's choice for the word if it differs (what space will insert);
-3. completions: vocabulary words with the leading candidate's Bangla text as a prefix, found by a
-   prefix range in the sorted vocabulary index (capped at 64 scanned, best 8 by 5.3), plus personal
-   words with that prefix.
+## 7. Autocorrect
 
-Space inserts the decider's choice, never a completion. A completion is inserted only when tapped.
+### 7.1 Inputs (production allowlist)
 
-## 7. Autocorrect decision
+Only what the engine computes: candidate provenance, per-channel input and repair costs with
+missing flags, calibrated transliteration confidence, literal and candidate log frequencies, input
+length and edit count, the model's log-probability of each candidate in the committed context,
+its rank within the candidate set, margins to the literal and to the runner-up, the contextual lift
+against `<s>`, known flags (no model margin when either side is unknown), personal evidence as a
+separate feature, protection. Excluded: the lab's character and word n-grams, synthetic touch
+features, and every feature computed from hand-written phonetic keys (`sounds_same`,
+`sounds_near`, `skel_sim`, `vowel_dist`). No source-name feature.
 
-### 7.1 Inputs, all computed by the engine
+### 7.2 Models and training
 
-- the candidate list for the typed word, with provenance (existing generator, unchanged);
-- the context (4.1) and the model score of each candidate (`lp`, `known`);
-- lexicon frequency and the literal's frequency;
-- personal counts and word protection (5.5).
+- Stage 1, a ranker over the literal and the alternatives (small boosted trees).
+- Stage 2, a keep head over the proposed change: help, harm or neither, trained on every row
+  where a non-literal action is proposed, both-wrong and both-acceptable rows included. A
+  regularized logistic head and a small boosted-tree head are compared; the smallest that meets the
+  risk curve ships. Calibration is inspected near the operating point.
+- Both stages are retrained on the allowlist; features are written by the engine itself; context is
+  the committed text (out-of-fold rollouts for synthetic training data); one operating point is
+  chosen on dev under a predeclared breakage budget and evaluated once on the frozen test.
+- The policy artifact is bound to its feature version, the candidate generator and lexicon
+  fingerprints and the model fingerprint; on any mismatch the engine returns `Unavailable`.
 
-No input comes from the lab that the engine cannot compute. In particular the lab decider's
-character n-gram gain, its word 5-gram features and its synthetic touch features are excluded:
-clients measure no touch evidence today, and 1.0 has no n-gram. Touch evidence may come later as a
-new, separately measured input.
+### 7.3 Measurement
 
-### 7.2 Model and training
+Reported with raw counts and paired confidence intervals clustered by source sentence or
+conversation, over all commits:
 
-A candidate scorer and a keep-or-change classifier (LightGBM in the lab), evaluated in the engine by
-a small tree-ensemble evaluator. The artifact `decider-v1.bin` is small (hundreds of kilobytes) and
-is versioned with the features, so it lives in the engine repository as a plain-git file, embedded
-at build time; it is validated like every other untrusted input (I8).
+- words ending correct; acceptance rate;
+- breakage: an initially correct literal changed to something wrong;
+- wrong substitutions per 1,000 commits and per accepted change;
+- unperturbed human romanizations separately from synthetic keystroke noise (c6, s6, s9), with
+  sentences shared across noise variants grouped, not counted as independent;
+- a blinded content audit of the cases where the new policy and the legacy gate disagree.
 
-Training must see exactly what the engine will see:
+### 7.4 Dialect and standardization
 
-- features are produced by the engine itself: a Rust tool runs the replay sets through the real
-  candidate generator, context function and int8 model and writes feature rows; the lab only trains
-  on those rows;
-- context is the committed text (what the user would have on screen), not the gold words;
-- thresholds are chosen on the dev split and reported on the test split, both by replay.
+A change from a dialect or casual spelling to a standard form (করসেন to করছেন or করেছেন) can change
+tense or register, and standard-form labels alone cannot show that harm. Such changes are applied
+automatically only after a native-reader review set (held-out text; meaning preservation and
+desired standardization judged separately; top-confidence and random samples) shows the operating
+point within a predeclared harm limit. Until then the standard form is offered in the bar for a tap.
+If these changes cannot be isolated reliably, the legacy gate stays the default overall.
 
-Gate before porting: this engine-faithful decider must end with more words correct than the shipped
-client gate on every replay set, at no higher wrong-change rate. If it cannot, 1.0 ships a port of
-the client gate into the engine (one rule for every platform, with context added only as a
-tie-break), and the decider waits.
+### 7.5 Shipping default
 
-Definitions used everywhere: a word is **correct** if the final text equals the gold word; a
-**wrong change** is a word the engine changed whose result is not the gold word, counted per
-eligible word (a word with at least one candidate other than the literal).
-
-### 7.3 Policy outside the model
-
-- secure and password fields: no autocorrect (app field policy);
-- explicit keep (tap on the literal): never changed, and protection is learned;
-- suppressed words are never inserted (I3);
-- an undo of an autocorrection calls `unlearn` and `protect`.
-
-### 7.4 Rollout in the apps
-
-The engine decision first runs in DEBUG builds next to the app's existing gate, logging both. An
-app switches when, on its own replay of the test sets through the app's code path, the engine
-decision meets the gate of 7.2. Platform differences that exist today (macOS trusted loanwords,
-Android exact-loanword bypass) become explicit engine policies or are dropped, each with a recorded
-measurement.
+The engine always computes its decision. Whether it replaces an app's legacy gate by default is a
+separate, evidence-based decision: it needs a useful gain on human romanizations, no demonstrated
+increase in breakage on the predeclared slices, and, for a default replacement of silent commits, a
+small multi-writer prompted typing replay (chat, short and edited words, code-switching,
+deliberate variants, iOS and Mac). Without that, 1.0 ships the engine and the new suggestions with
+the legacy gate as the default and the engine decision advisory. The owner's own typing is an
+app-path check, not evidence for a global default.
 
 ## 8. Swipe
 
-The iOS rescorer's n-gram features (cost, order, unlisted, backoff) are replaced by the session's
-score of each decoder candidate: `lp`, `known`, personal score, suppression. The weights are
-refitted with `Tools/Swipe/fit_context.py` on the same swiped-sentence set; swipe top-1 must not
-regress, and swipe outputs are covered by I3.
+An engine-owned reranker over the decoder's n-best: geometry score and rank kept, plus the model's
+margin or rank, known flag, context lift and bounded personal evidence; fitted separately from
+taps; interactions with path length and top-two margin only if dev shows they help. The decoder's
+result is used if the model misses its deadline. Replacing the default swipe commit needs prompted
+gestures from several people; synthetic gestures and the owner's gestures support an advisory path.
 
-## 9. Hardware backends
+## 9. Hardware
 
-### 9.1 The seam
+1. The CPU int8 path, the feature schema and the decision semantics are frozen first.
+2. Accelerated trunks (Core ML on Apple, LiteRT on Android) sit behind an internal seam; a public
+   registration ABI is defined only if a shipping backend needs one.
+3. A backend ships on a device class only if it improves the whole app workflow there: energy per
+   fixed replay and end-to-end p95/p99 including cold start and compile, transfers, softmax,
+   contention and a forced fallback, with the Release app and the exact model. CPU stays wherever
+   acceleration loses on load or memory.
+4. Acceptance against the CPU reference is by final outcomes: identical suggestion order and
+   auto-insert actions, with keep-to-change flips and their damage reported, including cases near
+   the operating point. On failure the session replays the same committed prefix on the CPU, so a
+   cache never mixes backends. No key waits for an optional backend.
 
-L0 can run outside Rust. The interface is one call per position:
-
-```
-step(embedding[d], rope_cos[dh/2], rope_sin[dh/2], mask[ctx], k_cache[L][ctx][dh], v_cache[L][ctx][dh])
-  -> hidden[d], k_new[L][dh], v_new[L][dh]
-```
-
-- The engine owns the cache (f32); a backend converts to its own precision.
-- Registration: `obadh_session_set_trunk(session, const ObadhTrunk *)`, where `ObadhTrunk` begins
-  with its own size and version and carries a context pointer and a destroy hook. It applies to the
-  session's next sync and causes a full replay, so a cache never mixes backends.
-- A backend that fails a step makes the session fall back to the CPU trunk and replay. Loading is
-  the app's job and happens off the keyboard's critical path; a backend is registered only once it
-  is loaded, so a slow compile is never a hang.
-- On Android the LiteRT C API is called from Rust directly, not through a Kotlin callback, so the
-  caches never cross JNI.
-
-### 9.2 Measured so far (M3 Max, Python harness, obadh-lm `tools/coreml_trunk.py`)
-
-| backend | per word | load | placement |
-|---|---:|---:|---|
-| Rust, int8, CPU | 1.08 ms | 13 ms | CPU |
-| Core ML, stateful cache | 0.57 to 0.88 ms | 0.3 to 0.6 s | all 775 ops on CPU (Neural Engine rejects it) |
-| Core ML, stateless, conv layout | 1.16 ms (p90 1.24) | about 3 s per new process | all 717 ops on the Neural Engine |
-| Core ML, same model, GPU | 5.3 ms | 0.6 s | GPU |
-
-The per-word floor is call overhead, not compute. A float16 Core ML trunk adds about 26 MB of
-weights to a keyboard that measures 44 to 51 MB in Release, so its footprint must be measured
-before anything else; a palettized (int8 or smaller) Core ML trunk is the likely requirement.
-
-### 9.3 Choosing and accepting a backend
-
-Measured per platform inside the real keyboard process on device: cold and warm load, per-word
-latency (p50, p99), footprint, energy per 1,000 words. A backend ships only if it wins on energy or
-latency without losing on load or memory, and agrees with the reference (I5): top-1 next word
-identical on at least 99.5% of positions and autocorrect decisions identical on at least 99.9% of
-words of the replay sets. Outputs of a non-reference backend are deterministic for a given device,
-OS build and backend only.
+Measured so far (M3 Max, Python harness): Rust int8 CPU 1.08 ms per word and 13 ms load; Core ML
+on the Neural Engine 1.16 ms per word with about 3 s compile-load per new process. A float16 Core ML
+trunk adds about 26 MB to a keyboard measuring 44 to 51 MB, so a smaller-precision trunk is the
+likely requirement.
 
 ## 10. C ABI v4
 
-Version 4. Removed: every `obadh_autosuggest_*` function. Kept: engine, transliteration,
-autocorrect candidates, compose, and the existing conventions (UTF-8 in, packed little-endian
-records out, snprintf-style sizing: a call returns the bytes it needs and writes nothing if `cap` is
-smaller). New:
+Removed: every `obadh_autosuggest_*` function. Kept: engine, transliteration, candidates, compose,
+and the existing conventions (UTF-8 in, packed little-endian records out, snprintf-style sizing
+with documented maximum output sizes so a client allocates once).
 
 ```c
 typedef struct ObadhModel    ObadhModel;     /* immutable, thread-safe */
-typedef struct ObadhPersonal ObadhPersonal;  /* the user's store, internally locked */
+typedef struct ObadhPersonal ObadhPersonal;  /* the user's store */
 typedef struct ObadhSession  ObadhSession;   /* one thread at a time */
 
-ObadhModel   *obadh_model_open(const uint8_t *path, size_t len, uint32_t *status_out);
-void          obadh_model_free(ObadhModel *m);
-uint64_t      obadh_model_fingerprint(const ObadhModel *m);
+ObadhModel    *obadh_model_open(const uint8_t *path, size_t len, uint32_t *status);
+void           obadh_model_free(ObadhModel *m);
+uint64_t       obadh_model_fingerprint(const ObadhModel *m);
 
 ObadhPersonal *obadh_personal_new(void);
 void           obadh_personal_free(ObadhPersonal *p);
-uint32_t       obadh_personal_import(ObadhPersonal *p, const uint8_t *bytes, size_t len); /* status */
+uint32_t       obadh_personal_import(ObadhPersonal *p, const uint8_t *bytes, size_t len);
 size_t         obadh_personal_export(const ObadhPersonal *p, uint8_t *out, size_t cap);
 uint64_t       obadh_personal_generation(const ObadhPersonal *p);
-void           obadh_personal_clear(ObadhPersonal *p);
-uint32_t       obadh_personal_learn(ObadhPersonal *p, const ObadhModel *m, const uint8_t *context,
-                                    size_t clen, const uint8_t *word, size_t wlen, uint32_t kind);
-uint32_t       obadh_personal_unlearn(ObadhPersonal *p, const ObadhModel *m, const uint8_t *context,
-                                      size_t clen, const uint8_t *word, size_t wlen);
-uint32_t       obadh_personal_protect(ObadhPersonal *p, const uint8_t *word, size_t wlen,
-                                      uint64_t now_seconds);
+void           obadh_personal_clear(ObadhPersonal *p, uint64_t generation);
+uint64_t       obadh_personal_learn(ObadhPersonal *p, const uint8_t *committed, size_t clen,
+                                    const uint8_t *word, size_t wlen, uint32_t event,
+                                    uint64_t now_seconds);                 /* returns a receipt */
+uint32_t       obadh_personal_unlearn(ObadhPersonal *p, uint64_t receipt);
+uint32_t       obadh_personal_restore_protection(ObadhPersonal *p, const uint8_t *word, size_t wlen,
+                                                 double score, uint64_t updated_seconds);
 
-/* model and personal may be NULL: the session then works without them (I4) */
-ObadhSession *obadh_session_new(const ObadhModel *m, ObadhPersonal *p);
-void          obadh_session_free(ObadhSession *s);
-uint32_t      obadh_session_sync(ObadhSession *s, const uint8_t *before_cursor, size_t len);
-size_t        obadh_session_suggest(ObadhSession *s, const uint8_t *before_cursor, size_t len,
-                                    uint32_t limit, uint8_t *out, size_t cap);
-size_t        obadh_session_score(ObadhSession *s, const uint8_t *before_cursor, size_t len,
-                                  const uint8_t *words, size_t wlen, uint8_t *out, size_t cap);
-size_t        obadh_session_decide(ObadhSession *s, const ObadhAutocorrect *a,
-                                   const uint8_t *before_cursor, size_t len,
-                                   const uint8_t *typed, size_t tlen, uint64_t now_seconds,
-                                   uint8_t *out, size_t cap);
-uint32_t      obadh_session_set_trunk(ObadhSession *s, const ObadhTrunk *trunk);
+ObadhSession  *obadh_session_new(const ObadhModel *m, ObadhPersonal *p);   /* either may be NULL */
+void           obadh_session_free(ObadhSession *s);
+uint32_t       obadh_session_sync(ObadhSession *s, const uint8_t *committed, size_t len);
+size_t         obadh_session_suggest(ObadhSession *s, const uint8_t *committed, size_t clen,
+                                     const uint8_t *preedit, size_t plen, uint32_t limit,
+                                     uint8_t *out, size_t cap);
+size_t         obadh_session_score(ObadhSession *s, const uint8_t *committed, size_t clen,
+                                   const uint8_t *words, size_t wlen, uint8_t *out, size_t cap);
+size_t         obadh_session_decide(ObadhSession *s, const ObadhAutocorrect *a,
+                                    const uint8_t *committed, size_t clen,
+                                    const uint8_t *preedit, size_t plen, uint64_t now_seconds,
+                                    uint8_t *out, size_t cap);
 ```
 
-- `before_cursor` is the raw text before the cursor; the engine applies 4.1 (including removing the
-  current word). For `suggest` the current word, if any, selects mid-word mode (6.2).
-- Every output has a documented maximum size (`OBADH_MAX_SUGGEST_BYTES` and so on), so a client
-  allocates once and never calls twice; the sizing convention remains as a safety net.
-- `decide` returns one record: chosen text, the index of the chosen candidate, an action code (keep
-  literal, change, no candidates) and a reason code for logging.
-- Status codes are a shared enum (`OBADH_OK`, `OBADH_ERR_CORRUPT`, `OBADH_ERR_VERSION`,
-  `OBADH_ERR_TOO_LARGE`, `OBADH_ERR_IO`, `OBADH_ERR_INVALID_ARG`, ...).
-- Every function accepts NULL handles and returns its documented empty result. Panics are caught
-  at the boundary on native targets; the code is written and fuzzed to have none, because the web
-  build aborts on panic.
+- `decide` returns one record: a status (`Change`, `Keep`, `Unavailable`), the chosen text, the
+  index of the chosen candidate and a reason code. `Keep` is final (I5).
+- Status codes are one shared enum. Every function accepts NULL handles and returns its documented
+  empty result. Panics are caught at the native boundary, and the code is fuzzed to have none,
+  because the web build aborts on panic. The web build exposes the same operations through
+  `wasm-bindgen`.
 
-The web build exposes the same operations through `wasm-bindgen` (the C ABI is native-only).
-
-## 11. Acceptance tests (release gates)
+## 11. Acceptance tests
 
 Engine phase (before any app adopts 1.0):
 
-1. **Tokenizer parity** with the training code (done: 4,000 random strings).
-2. **Context function:** incremental and fresh sessions give bit-identical outputs over random
-   edit scripts (type, delete, move cursor, paste, cross sentence boundaries, sentences over 63
-   words).
-3. **Golden vectors:** model outputs (done), decider features and decisions written by the engine
-   feature tool and re-read, personal-store round trips.
-4. **Replay through the engine:** the romanization replay sets run through the Rust engine reproduce
-   the engine-faithful lab numbers exactly (same features, same decisions), and meet the 7.2 gate.
-5. **Next-word accuracy through the engine** equals the README numbers for the int8 model, within
-   0.1 point, and is not below the 0.12 n-gram on any of the four tests.
-6. **Fuzzing:** a fuzz target for the model loader (done), the neural ABI (done), the tokenizer and
-   context function, personal import, the decider artifact, and every v4 entry point; at least
-   1 hour per target with no finding before release, and every finding kept as a regression test.
-7. **Invariant tests:** I1 (item 2), I3 (no suppressed word in any output over a large random set of
-   contexts, literal exemption included), I4 (every entry point without a model and without a
-   personal store), I6 (corrupt, truncated and future-version stores), I8 (fuzzing).
-8. **Soak:** 100,000 simulated keystrokes per session with random edits: no growth in memory, no
-   change in latency.
-9. **Builds:** native targets, wasm32, `cargo clippy -D warnings`, Miri on the pure-Rust modules,
-   and AddressSanitizer through the fuzz builds.
+1. Tokenizer parity with the training code (done).
+2. Determinism: incremental against fresh sessions over random edit scripts (done for scoring and
+   next words; extended to every feature), including 63/64 and 95/96 word sentences.
+3. Golden vectors: model outputs (done), decision features and decisions written by the engine and
+   reproduced by the lab, personal-store round trips, protection migration.
+4. Autocorrect through the engine: the measurements of 7.3 on dev and frozen test, against the
+   legacy gate on the same candidates.
+5. Next-word and while-typing accuracy through the engine, as the bar shows it, reported separately
+   from model-only accuracy; no regression against 0.12.
+6. Personal learning: the prequential results of 5.2; clear while the keyboard is absent, a stale
+   in-flight save across a clear, kill during save, undo across eviction, repeated name, repeated
+   automatic substitutions, repeated taps, decay around the threshold.
+7. Fuzzing: model loader and neural ABI (done), tokenizer and context, personal import, policy
+   artifact, every v4 entry point; at least one hour per target with no finding before release;
+   every finding kept as a regression test.
+8. Invariants I1 to I8 as stated.
+9. Soak: 100,000 simulated keystrokes with random edits per session, flat memory and latency.
+10. Builds: native, wasm32, clippy with warnings as errors, Miri on the pure modules, AddressSanitizer
+    through the fuzz builds.
 
-App phase (per app, after the engine phase):
+App phase (per app):
 
-10. Device budgets on the oldest supported device of each platform, per event class: letter
-    (suggest) p99 at most 8 ms; space (decide, learn, next suggestions) p99 at most 16 ms; sync after
-    a cursor move runs on the engine queue and must finish before the next keystroke at a typing
-    speed of 10 keys per second; cold open at most 150 ms on CPU; footprint growth at most 20 MB.
-11. A host matrix for the text before the cursor (iOS: Messages, WhatsApp, Safari and WebKit fields,
-    Chrome, Notes; macOS: native, Electron, Terminal; Android: Chrome, WhatsApp, Gmail), including
-    the first word of a field and the word after a newline, a danda and a full stop.
-12. Learning and clearing across app and extension, Full Access on and off, a locked device, and a
-    kill during save.
-13. The decider on real typing logs from the owner's devices, not only synthetic noise.
+11. Budgets on the oldest supported device per event class: letter p99 at most 8 ms; space (decide,
+    learn, next words) p99 at most 16 ms; sync after a cursor move finishes before the next key at
+    10 keys per second; cold open at most 150 ms on CPU; footprint growth at most 20 MB.
+12. A host matrix for the committed text before the cursor, including field starts and the word
+    after a newline, a danda and a full stop.
+13. Learning and clearing across app and keyboard, Full Access on and off, locked device.
 
 ## 12. Rollout
 
-1. Engine phase: everything in 11.1 to 11.9 on this branch; then obadh-lm is published with its
-   autocorrect section measured through the engine, and `models.lock` pins its Hugging Face
-   revision.
-2. iOS: context from `documentContextBeforeInput` (4.1), the three handles, decide advisory then
-   switched, swipe refit, protected-word migration, 0.x snapshot removal; app-phase gates.
-3. macOS: context read through `IMKTextInput` (`attributedSubstring(from:)` before the marked
-   range, up to 512 characters); when a client returns nothing, the session runs without context
-   (I4). The decision and mid-word suggestions only (no next-word list). The model adds 31 MB to the
-   app bundle.
-4. Android: `getTextBeforeCursor(512)` replaces the 40-character read and the bridge's own context
-   deque; `modelsReady` is decoupled first; after its Play gate.
-5. Web: every feature through `wasm-bindgen`, built with SIMD128. The model is stored with the
-   Cache API and checked against its SHA-256 on load; personal bytes are stored in IndexedDB.
-6. 0.x n-gram code is deleted from the engine in 1.0; apps on 0.x keep their pinned 0.x engine
-   until they adopt 1.0.
+1. Engine phase: section 11.1 to 11.10. Then obadh-lm is published with its autocorrect section
+   measured through the engine, and `models.lock` pins its revision.
+2. iOS, then macOS (decision and while-typing suggestions only; context from `IMKTextInput`, none if
+   the client gives none), then Android (`getTextBeforeCursor(512)`, `modelsReady` decoupled, after
+   its Play gate), then the web playground (every feature; model in the Cache API with its SHA-256
+   checked; personal bytes in IndexedDB).
+3. Each app adopts the engine decision as advisory first; the default changes only under 7.5.
+4. 0.x n-gram code is deleted from the engine in 1.0.
 
 ## 13. Decisions
 
-Owner, 2026-12-09:
+Owner, 2026-12-09: no 0.x snapshot migration (protected words are migrated); no next-word list on
+macOS; the web gets every feature; publish obadh-lm after the engine's decision is measured; no
+hand-written linguistic rules; accuracy for the whole language, not for test cases.
 
-- No migration of 0.x personal snapshots (5.4); protected words are migrated (5.5).
-- macOS: no next-word suggestions; context-ranked suggestions once a word is started.
-- Web: every feature.
-- obadh-lm is published after the engine's decider is measured.
+Agreed with Codex (appendix B): everything in sections 4 to 10 of this revision.
 
-Technical, this revision:
+Waiting on the owner:
 
-- Context is within the current sentence for 1.0 (4.1); across sentences is a later experiment.
-- The Rust int8 CPU path is the reference (I5).
-- The decider artifact lives in the engine repository (7.2).
-- The decider uses only engine-computed inputs, and has a fallback if it cannot beat the gate (7.2).
+- D1. A native-reader review set for dialect and standardization changes (7.4): a few hundred
+  held-out cases judged for meaning preservation and desired standardization. Without it, these
+  changes stay tap-only.
+- D2. Whether to promote the engine decision to the default (7.5), which needs a small prompted
+  typing replay from several writers. Without it, 1.0 ships with the legacy gate as default.
 
-Open, decided by measurement:
+Decided by measurement: the hardware per device class (9); the personal parameters (5.2); the
+window move (4.2); cross-sentence context (4.3).
 
-- The hardware backend per platform (9.3).
-- λ1 and λ2 (5.3).
-
-## Appendix A. Review findings and resolutions
+## Appendix A. Review findings (revision 2) and resolutions
 
 | finding | resolution |
 |---|---|
-| B1 context sync replays every word past 48 words; rollover text wrong; truncation not exact | 4.1 window with a quantized start; 4.2 per-position hidden cache; test 11.2 |
-| B2 tokenization differs from training (joiners, non-Bangla, NFC) | `neural_text` (I7), already in the C ABI; parity test 11.1 |
-| B3 decider trained on gold context and float scores | 7.2: engine-produced features, committed context, int8 reference |
-| B4 decider uses inputs the engine cannot compute | 7.1 excludes them; 7.2 gate and fallback |
-| B5 out-of-vocabulary scoring undefined | 5.3 rule; `known` flag in every score record |
-| B6 int8 fails the 99.5% float agreement | I5: int8 is the reference, other backends are measured against it |
-| B7 macOS has no context source | 12.3: IMKTextInput read, no-context fallback, bundle size stated |
-| B8 context includes the word being typed | 4.1 step 1 |
-| B9 unreadable store overwritten; clear race; word protection | 5.4 quarantine rename and generation; 5.5 protection in the engine |
-| B10 latency unproven, replays on the keystroke path | 4.2 sync off the keystroke path; 11.10 per event class on the oldest devices |
-| S1 text contradicted the no-migration decision | goals, I6, 11 and 12 rewritten |
-| S2 single handle; outputs, statuses, records unspecified | 3 and 10: three handles, maximum sizes, decide record, status enum |
-| S3 trunk lifetime, fallback, footprint | 9.1 and 9.2 |
-| S4 learning semantics | 5.2 and 5.3 |
-| S5 safety literal exemption | I3 |
-| S6 mid-word order contradicted the pinned literal | 6.2 |
-| S7 rollout criteria, wrong-change definition | 7.2 definitions, 7.4 |
-| S8 Android context | 12.4 |
-| S9 web storage and panics | 10 and 12.5 |
-| S10 missing tests | 11 |
-| nits | models.lock pins by hash until publication; cache dtype in 9.1; L2/L3 rule in 3; context measured setting in 4.1 |
+| B1 context sync and window | 4.2: quantized start, per-position cache; determinism test |
+| B2 tokenization differs from training | `neural_text` (I7), parity test |
+| B3 decider trained on gold context and float scores | 7.2 |
+| B4 inputs the engine cannot compute | 7.1 allowlist |
+| B5 out-of-vocabulary scoring | 5.2 (personal mass only), known flags in 7.1 |
+| B6 int8 against float agreement | 9: CPU int8 is the reference |
+| B7 macOS context source | 12 |
+| B8 context included the word being typed | 4.1: committed text and preedit are separate inputs |
+| B9 persistence and protection | 5.3, 5.4 |
+| B10 latency | 4.2, 11.11 |
+| S1 to S10 | sections 5 to 11 |
+
+## Appendix B. Design discussion with Codex (2026-12-09)
+
+Codex reviewed revision 2, the lab decider and the exp8 result. Changes it brought, all adopted:
+
+- The lab's "broke" counts damage to a correct literal over all rows, which differs from the
+  design's "wrong change"; both are reported now, with acceptance rate and raw counts (7.3).
+- The lab keep model dropped both-wrong rows, so its threshold was not a calibrated probability of
+  helping; the keep head now trains on every proposed change with help, harm and neither (7.2).
+- The fallback is the untouched legacy gate, not a ported gate with a context tie-break, which would
+  have been a third unmeasured baseline; `Keep` and `Unavailable` are distinct (I5).
+- Personal learning: interpolation instead of a log-linear bonus, `<unk>` mass not given to learned
+  words, prequential fitting on realistic episodes, receipts for undo, one writer (5).
+- While typing: the Bangla prefix of the leading candidate loses valid words (k is ক while kh is
+  খ); candidates come from Roman-prefix coverage and a fitted score (6.2).
+- The "last three words" repetition rule would have blocked না না and ধীরে ধীরে; removed (6.1).
+- Dialect standardization needs native-reader evidence before it is automatic (7.4); a default
+  replacement of the legacy gate needs prompted typing from several writers (7.5).
+- Features computed from hand-written phonetic keys, including `vowel_dist`, are excluded, and both
+  stages are retrained on the allowlist so no excluded rule is carried in indirectly (7.1).
+- The accelerator is measured within 1.0 behind an internal seam, after the CPU reference is frozen
+  (9).
