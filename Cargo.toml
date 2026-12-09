@@ -57,6 +57,12 @@ bench = false
 required-features = ["cli"]
 
 [[bin]]
+name = "obadh-personal-replay"
+path = "src/bin/obadh-personal-replay.rs"
+bench = false
+required-features = ["cli"]
+
+[[bin]]
 name = "obadh-autosuggest"
 path = "src/bin/obadh-autosuggest.rs"
 bench = false

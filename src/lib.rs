@@ -35,6 +35,7 @@ pub mod personal;
 pub mod rank;
 pub mod safety;
 pub mod session;
+pub mod suggest;
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
