@@ -63,6 +63,12 @@ bench = false
 required-features = ["cli"]
 
 [[bin]]
+name = "obadh-typing-oracle"
+path = "src/bin/obadh-typing-oracle.rs"
+bench = false
+required-features = ["cli", "cabi"]
+
+[[bin]]
 name = "obadh-autosuggest"
 path = "src/bin/obadh-autosuggest.rs"
 bench = false
