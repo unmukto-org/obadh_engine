@@ -46,16 +46,16 @@ tools/eval/romanization/run.sh dev       # tune against this split only
 `run.sh` prepares the TSVs, builds the harness, runs every set and writes
 `report.md`, `report.json` and `failures.tsv` to
 `$OBADH_EVAL_DATA/runs/<commit>-<split>/`. It reads `bn.fst`,
-`en_bn_loanwords.fst`, `translit.bin` and `autosuggest-ngram-c64.bin` from this
-checkout's `data/`. Set `OBADH_DATA` to use another checkout's resolved data,
-and `OBADH_TRANSLIT=` (empty) to measure without the transliteration channel.
-A full test run takes about five minutes on an M-series Mac.
+`en_bn_loanwords.fst` and `translit.bin` from this checkout's `data/` and
+`obadh-lm.obnlm` from `models/` (`tools/fetch-models.sh`). Set `OBADH_DATA` to
+use another checkout's data, `OBADH_LM` for another model, and
+`OBADH_TRANSLIT=` (empty) to measure without the transliteration channel.
 
 ## What is measured
 
-Each row is a (roman, gold) word pair. The harness lowercases the roman word,
-applies the client's khanda-ta rewrite, and calls `obadh_transliterate`,
-`obadh_autocorrect_suggest_detailed` and `obadh_autocorrect_word_frequency`.
+Each row is a (roman, gold) word pair, lowercased by `prepare.py`. The harness
+passes the keys as typed to `obadh_transliterate_keys`, `obadh_model_detailed`
+and `obadh_model_frequency`; the engine applies the khanda-ta escape itself.
 `score.py` then builds the strip the way `KeyboardComposer` does: the
 deterministic baseline first, then the corrections, with an exact English
 loanword moved to the front.
@@ -70,17 +70,17 @@ loanword moved to the front.
 - Frequency bands rank the gold word within bn.fst.
 - Misses are classified by aligning baseline and gold over orthographic units
   (`score.py`, `classify_miss`). A miss can carry several classes.
-- Next word: `obadh_autosuggest_suggest_for_context` on the gold prefix of each
-  sentence, model only, from the second word on.
+- Next word: `obadh_session_suggest` on the gold prefix of each sentence, with
+  no personal store, from the second word on.
 
 Both sides are compared after NFC with ZWJ and ZWNJ removed. NFC decomposes
 ড় ঢ় য় into base plus nukta, which matches what the engine emits and bn.fst
 stores.
 
-## Baseline
+## Reference results
 
-Engine 0.11.0 (`bn.fst` fingerprint `e38a2b18aab9c595`, `translit.bin`
-`5a2ee5ad2b64f3a6`, n-gram `952995078c1319ca`), test split:
+The candidate generator on `bn.fst` fingerprint `e38a2b18aab9c595` and
+`translit.bin` `5a2ee5ad2b64f3a6`, test split:
 
 | set | n | det-exact | top-1 | top-3 | top-5 | commit (auto-insert on) | gold in bn.fst |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -89,15 +89,13 @@ Engine 0.11.0 (`bn.fst` fingerprint `e38a2b18aab9c595`, `translit.bin`
 | dakshina-lex | 9,228 | 11.8 | 12.5 | 83.8 | 88.8 | 57.5 | 100.0 |
 | aksharantar-freq | 1,136 | 2.7 | 2.6 | 57.7 | 59.6 | 45.5 | 62.3 |
 
-Next word, top-1/top-3: dakshina-sent 10.9/18.5, banglatlit 9.0/16.2.
-
-Engine 0.10.0 without the transliteration channel (`OBADH_TRANSLIT=`) had
-top-3 of 67.6, 59.4, 43.7 and 29.4.
+The next-word baseline obadh-lm is compared against (an n-gram, `952995078c1319ca`),
+top-1/top-3: dakshina-sent 10.9/18.5, banglatlit 9.0/16.2.
 
 ## Caveats
 
-- Dakshina text comes from Wikipedia, which is also one source of bn.fst and
-  the n-gram corpus. Its coverage and next-word numbers are likely optimistic.
+- Dakshina text comes from Wikipedia, which is also one source of bn.fst. Its
+  coverage numbers are likely optimistic.
 - BanglaTLit sentences whose token counts differ between the two sides are
   skipped (about a third). The remaining sentences favor one-to-one spellings.
 - BanglaTLit gold spellings were produced with a Google-assisted tool, so they

@@ -5,8 +5,10 @@
 #
 # Environment:
 #   OBADH_EVAL_DATA  dataset root (default ~/Dev/obadh-romanization-data)
-#   OBADH_DATA       engine data root holding autocorrect/ and autosuggest/
+#   OBADH_DATA       engine data root holding autocorrect/
 #                    (default: this checkout's data/, which needs ./init.sh)
+#   OBADH_LM         obadh-lm (default: this checkout's models/obadh-lm.obnlm,
+#                    from tools/fetch-models.sh)
 #   OBADH_EVAL_OUT   output directory (default $OBADH_EVAL_DATA/runs/<commit>-<split>)
 #   OBADH_TRANSLIT   transliteration artifact (default: translit.bin under
 #                    OBADH_DATA; set it empty to measure without the channel)
@@ -24,11 +26,11 @@ out="${OBADH_EVAL_OUT:-$data_root/runs/$commit-$split}"
 
 fst="$engine_data/autocorrect/models/bn.fst"
 loanwords="$engine_data/autocorrect/models/en_bn_loanwords.fst"
-ngram="$engine_data/autosuggest/models/ngram/autosuggest-ngram-c64.bin"
+lm="${OBADH_LM:-$repo/models/obadh-lm.obnlm}"
 translit="${OBADH_TRANSLIT-$engine_data/autocorrect/models/translit.bin}"
-for f in "$fst" "$loanwords" "$ngram" ${translit:+"$translit"}; do
-    if [ ! -s "$f" ] || head -c 100 "$f" | grep -q 'git-lfs'; then
-        echo "missing or unresolved LFS artifact: $f (run ./init.sh or set OBADH_DATA)" >&2
+for f in "$fst" "$loanwords" "$lm" ${translit:+"$translit"}; do
+    if [ ! -s "$f" ]; then
+        echo "missing artifact: $f (run ./init.sh and tools/fetch-models.sh, or set OBADH_DATA)" >&2
         exit 1
     fi
 done
@@ -47,7 +49,7 @@ for set in dakshina-lex dakshina-sent banglatlit aksharantar-freq; do
 done
 for set in dakshina-sent banglatlit; do
     echo "next: $set.$split" >&2
-    "$bin" next --ngram "$ngram" \
+    "$bin" next --fst "$fst" --lm "$lm" \
         <"$prepared/$set-next.$split.tsv" >"$out/$set.next.jsonl" 2>"$out/$set.next.log"
 done
 

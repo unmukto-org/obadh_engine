@@ -1,36 +1,120 @@
 //! Romanization evaluation harness.
 //!
-//! Drives the engine through its C ABI exactly as the iOS keyboard does, so the
-//! numbers describe the shipped active-word and next-word paths rather than a
-//! re-derived approximation. Scoring lives in `../score.py`; this binary only
-//! records what the engine returns and how long each call takes.
+//! Drives the engine through its C ABI exactly as the apps do, so the numbers describe the apps'
+//! active-word and next-word paths rather than a re-derived approximation. Scoring lives in
+//! `../score.py`; this binary only records what the engine returns and how long each call takes.
+//!
+//! `active` and `next` open a model directory with `obadh_model_open`: either `--data DIR` (the
+//! fixed file names the apps bundle) or single files (`--fst`, `--loanwords`, `--translit`,
+//! `--lm`), which the harness links under those names in a private temporary directory. An empty
+//! path leaves that part out.
 //!
 //! Modes (all read TSV on stdin and write JSON lines on stdout):
 //!
-//! - `active --fst P --loanwords P`: input `id<TAB>roman<TAB>gold`. Per row it
-//!   calls `obadh_transliterate` (the inline preview), then
-//!   `obadh_autocorrect_suggest_detailed` and `obadh_autocorrect_word_frequency`
-//!   (the client's one async query per keystroke), and looks up the gold word's
-//!   lexicon frequency.
-//! - `next --ngram P`: input `id<TAB>context<TAB>gold`. Calls
-//!   `obadh_autosuggest_suggest_for_context`, the client's context lookup.
-//! - `bands --fst P`: prints the lexicon size and the frequency found at fixed
-//!   ranks, so scoring can bucket gold words by how common they are.
-//! - `dump --fst P`: writes every lexicon entry as `word<TAB>frequency`, for
-//!   offline probes that need the whole word list.
+//! - `active`: input `id<TAB>roman<TAB>gold`. Per row it calls `obadh_transliterate_keys` (the
+//!   inline preview), then `obadh_model_detailed` (the generator's list the apps' gates read) and
+//!   `obadh_model_frequency` for the literal, and looks up the gold word's lexicon frequency.
+//! - `next` (needs obadh-lm): input `id<TAB>context<TAB>gold`. Calls `obadh_session_suggest` with
+//!   the context as committed text and no keys, on one session without a personal store.
+//! - `bands --fst P`: prints the lexicon size and the frequency found at fixed ranks, so scoring
+//!   can bucket gold words by how common they are.
+//! - `dump --fst P`: writes every lexicon entry as `word<TAB>frequency`, for offline probes that
+//!   need the whole word list.
+//! - `channel --fst P --model P [--beam N]`: the transliteration channel's top words per row.
 
 use std::env;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, BufRead, BufWriter, Write};
+use std::path::PathBuf;
+use std::ptr;
 use std::time::Instant;
 
 use obadh_engine::cabi::*;
 use serde_json::{json, Value};
 
-/// The engine clamps detailed and context lists to these; asking for the cap
-/// returns the same ranked prefix the client's shorter request would.
-const ACTIVE_LIMIT: usize = 8;
-const NEXT_LIMIT: usize = 16;
+/// The engine clamps both lists to 8; asking for the cap returns the same ranked prefix an app's
+/// shorter request would.
+const ACTIVE_LIMIT: u32 = 8;
+const NEXT_LIMIT: u32 = 8;
+
+/// The single-file flags and the names `obadh_model_open` reads them under.
+const PARTS: [(&str, &str); 4] = [
+    ("--fst", "bn.fst"),
+    ("--loanwords", "en_bn_loanwords.fst"),
+    ("--translit", "translit.bin"),
+    ("--lm", "obadh-lm.obnlm"),
+];
+
+/// The model directory a mode opens; a temporary one is removed when this drops.
+struct ModelDir {
+    path: PathBuf,
+    temporary: bool,
+}
+
+impl ModelDir {
+    fn from_args(args: &[String]) -> Self {
+        if let Some(dir) = arg(args, "--data") {
+            return Self {
+                path: dir.into(),
+                temporary: false,
+            };
+        }
+        let path = env::temp_dir().join(format!("obadh-eval-{}", std::process::id()));
+        fs::create_dir_all(&path).expect("create a temporary model directory");
+        let dir = Self {
+            path,
+            temporary: true,
+        };
+        for (flag, name) in PARTS {
+            if let Some(file) = arg(args, flag).filter(|f| !f.is_empty()) {
+                let file =
+                    fs::canonicalize(&file).unwrap_or_else(|e| fail(&format!("{file}: {e}")));
+                std::os::unix::fs::symlink(file, dir.path.join(name)).expect("link a model part");
+            }
+        }
+        dir
+    }
+
+    /// Open the directory, insisting that every part it was given loaded.
+    fn open(&self, args: &[String]) -> *mut ObadhModel {
+        let path = self.path.to_str().expect("UTF-8 model path");
+        let (mut status, mut parts) = (0u32, 0u32);
+        let model = unsafe { obadh_model_open(path.as_ptr(), path.len(), &mut status, &mut parts) };
+        if model.is_null() {
+            fail(&format!(
+                "cannot open the model directory {path}: status {status}"
+            ));
+        }
+        for (part, flag) in ["--loanwords", "--translit", "--lm"].iter().enumerate() {
+            let given = arg(args, flag).is_some_and(|f| !f.is_empty())
+                || (self.path.join(PARTS[part + 1].1).exists() && !self.temporary);
+            let status = unsafe { obadh_model_part_status(model, part as u32) };
+            if given && status != 0 {
+                fail(&format!(
+                    "{} did not load: status {status}",
+                    PARTS[part + 1].1
+                ));
+            }
+        }
+        eprintln!("model fingerprint {:016x}, parts {parts:#06x}", unsafe {
+            obadh_model_fingerprint(model)
+        });
+        model
+    }
+}
+
+impl Drop for ModelDir {
+    fn drop(&mut self) {
+        if self.temporary {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("{message}");
+    std::process::exit(1)
+}
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -67,7 +151,8 @@ fn u64_at(b: &[u8], o: usize) -> u64 {
     u64::from_le_bytes(b[o..o + 8].try_into().unwrap())
 }
 
-fn parse_str_list(b: &[u8]) -> Vec<String> {
+/// `suggest`'s record: `[u32 count]`, then `[str text][u8 flags][f32 score]` per entry.
+fn parse_suggestions(b: &[u8]) -> Vec<String> {
     if b.len() < 4 {
         return Vec::new();
     }
@@ -78,7 +163,7 @@ fn parse_str_list(b: &[u8]) -> Vec<String> {
         let len = u32_at(b, o);
         o += 4;
         out.push(String::from_utf8_lossy(&b[o..o + len]).into_owned());
-        o += len;
+        o += len + 1 + 4;
     }
     out
 }
@@ -135,78 +220,60 @@ fn micros(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1e6
 }
 
-/// The iOS composer rewrites `t`/`T` + a single `q` to the khanda-ta escape
-/// before every engine call (`KeyboardComposer.engineInput`).
-fn client_engine_input(input: &str) -> String {
-    let keys: Vec<char> = input.chars().collect();
-    let mut out = String::with_capacity(input.len() + 2);
-    let mut i = 0;
-    while i < keys.len() {
-        if (keys[i] == 't' || keys[i] == 'T')
-            && i + 1 < keys.len()
-            && keys[i + 1] == 'q'
-            && (i + 2 == keys.len() || keys[i + 2] != 'q')
-        {
-            out.push(keys[i]);
-            out.push_str("``");
-            i += 2;
-        } else {
-            out.push(keys[i]);
-            i += 1;
-        }
-    }
-    out
+fn rows() -> impl Iterator<Item = Vec<String>> {
+    io::stdin()
+        .lock()
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|line| {
+            let fields: Vec<String> = line.split('\t').map(str::to_owned).collect();
+            (fields.len() >= 3).then_some(fields)
+        })
 }
 
-fn rows() -> impl Iterator<Item = Vec<String>> {
-    io::stdin().lock().lines().map_while(Result::ok).filter_map(|line| {
-        let fields: Vec<String> = line.split('\t').map(str::to_owned).collect();
-        (fields.len() >= 3).then_some(fields)
-    })
+fn preview(keys: &str) -> String {
+    String::from_utf8_lossy(&call_sized(|o, c| unsafe {
+        obadh_transliterate_keys(keys.as_ptr(), keys.len(), o, c, ptr::null_mut())
+    }))
+    .into_owned()
 }
 
 fn run_active(args: &[String]) {
-    let fst = required(args, "--fst");
-    let loan = arg(args, "--loanwords").unwrap_or_default();
-    let engine = obadh_engine_new();
-    let ac = unsafe { obadh_autocorrect_open(fst.as_ptr(), fst.len(), loan.as_ptr(), loan.len()) };
-    if ac.is_null() {
-        eprintln!("failed to open autocorrect artifacts");
-        std::process::exit(1);
+    if arg(args, "--data").is_none() {
+        required(args, "--fst");
     }
-    let fingerprint = unsafe { obadh_autocorrect_fingerprint(ac) };
-    eprintln!("autocorrect fingerprint {fingerprint:016x}");
-    if let Some(model) = arg(args, "--translit").filter(|p| !p.is_empty()) {
-        let ok = unsafe { obadh_autocorrect_load_transliteration(ac, model.as_ptr(), model.len()) };
-        assert!(ok, "failed to load transliteration model {model}");
-        let fp = unsafe { obadh_autocorrect_transliteration_fingerprint(ac) };
-        eprintln!("transliteration fingerprint {fp:016x}");
-    }
-    let freq = |w: &str| unsafe { obadh_autocorrect_word_frequency(ac, w.as_ptr(), w.len()) };
+    let dir = ModelDir::from_args(args);
+    let model = dir.open(args);
+    let freq = |w: &str| unsafe { obadh_model_frequency(model, w.as_ptr(), w.len()) };
+    let detailed = |keys: &str| {
+        call_sized(|o, c| unsafe {
+            obadh_model_detailed(
+                model,
+                keys.as_ptr(),
+                keys.len(),
+                ACTIVE_LIMIT,
+                o,
+                c,
+                ptr::null_mut(),
+            )
+        })
+    };
 
     // Warm the mapping and caches so the first rows do not carry page faults.
     for warm in ["ami", "tumi", "bangla", "kemon"] {
-        let _ = call_sized(|o, c| unsafe {
-            obadh_autocorrect_suggest_detailed(ac, warm.as_ptr(), warm.len(), ACTIVE_LIMIT, o, c)
-        });
+        let _ = detailed(warm);
     }
 
     let mut out = BufWriter::new(io::stdout().lock());
     for fields in rows() {
         let (id, roman, gold) = (&fields[0], &fields[1], &fields[2]);
-        let input = client_engine_input(roman);
 
         let t = Instant::now();
-        let baseline = String::from_utf8_lossy(&call_sized(|o, c| unsafe {
-            obadh_transliterate(engine, input.as_ptr(), input.len(), o, c)
-        }))
-        .into_owned();
+        let baseline = preview(roman);
         let t_translit = micros(t);
 
         let t = Instant::now();
-        let detailed = parse_detailed(&call_sized(|o, c| unsafe {
-            obadh_autocorrect_suggest_detailed(ac, input.as_ptr(), input.len(), ACTIVE_LIMIT, o, c)
-        }));
+        let list = parse_detailed(&detailed(roman));
         let t_detailed = micros(t);
 
         let t = Instant::now();
@@ -234,41 +301,43 @@ fn run_active(args: &[String]) {
             "gold_freq": gold_freq,
             "baseline": baseline,
             "baseline_freq": baseline_freq,
-            "detailed": detailed,
+            "detailed": list,
             "us": { "translit": t_translit, "detailed": t_detailed, "word_frequency": t_freq },
         });
         serde_json::to_writer(&mut out, &row).unwrap();
         out.write_all(b"\n").unwrap();
     }
     out.flush().unwrap();
-    unsafe {
-        obadh_autocorrect_free(ac);
-        obadh_engine_free(engine);
-    }
+    unsafe { obadh_model_free(model) };
 }
 
 fn run_next(args: &[String]) {
-    let path = required(args, "--ngram");
-    let handle = unsafe { obadh_autosuggest_open(path.as_ptr(), path.len()) };
-    if handle.is_null() {
-        eprintln!("failed to open autosuggest artifact");
-        std::process::exit(1);
+    if arg(args, "--data").is_none() {
+        required(args, "--fst");
+        required(args, "--lm");
     }
-    eprintln!("autosuggest fingerprint {:016x}", unsafe {
-        obadh_autosuggest_fingerprint(handle)
-    });
+    let dir = ModelDir::from_args(args);
+    let model = dir.open(args);
+    if unsafe { obadh_model_part_status(model, 2) } != 0 {
+        fail("next words need obadh-lm.obnlm");
+    }
+    let session = unsafe { obadh_session_new(model, ptr::null_mut()) };
     let mut out = BufWriter::new(io::stdout().lock());
     for fields in rows() {
         let (id, context, gold) = (&fields[0], &fields[1], &fields[2]);
         let t = Instant::now();
-        let candidates = parse_str_list(&call_sized(|o, c| unsafe {
-            obadh_autosuggest_suggest_for_context(
-                handle,
+        let candidates = parse_suggestions(&call_sized(|o, c| unsafe {
+            obadh_session_suggest(
+                session,
                 context.as_ptr(),
                 context.len(),
+                ptr::null(),
+                0,
                 NEXT_LIMIT,
+                0,
                 o,
                 c,
+                ptr::null_mut(),
             )
         }));
         let us = micros(t);
@@ -277,21 +346,26 @@ fn run_next(args: &[String]) {
         out.write_all(b"\n").unwrap();
     }
     out.flush().unwrap();
-    unsafe { obadh_autosuggest_free(handle) };
+    unsafe {
+        obadh_session_free(session);
+        obadh_model_free(model);
+    }
 }
 
-/// `channel --fst P --model P [--beam N]`: input `id<TAB>roman<TAB>gold`. Per row,
-/// the transliteration channel's top words with channel log-probability and
-/// lexicon frequency, for offline tuning of how the channel is ranked.
+/// `channel --fst P --model P [--beam N]`: input `id<TAB>roman<TAB>gold`. Per row, the
+/// transliteration channel's top words with channel log-probability and lexicon frequency, for
+/// offline tuning of how the channel is ranked.
 fn run_channel(args: &[String]) {
     let fst = required(args, "--fst");
     let model_path = required(args, "--model");
-    let beam: usize = arg(args, "--beam").map(|b| b.parse().unwrap()).unwrap_or(64);
+    let beam: usize = arg(args, "--beam")
+        .map(|b| b.parse().unwrap())
+        .unwrap_or(64);
     let file = File::open(&fst).unwrap();
     let mmap = unsafe { memmap2::Mmap::map(&file).unwrap() };
     let map = fst::Map::new(mmap).unwrap();
-    let model = obadh_engine::TranslitModel::from_data(std::fs::read(&model_path).unwrap()).unwrap();
-    let engine = obadh_engine::ObadhEngine::new();
+    let model =
+        obadh_engine::TranslitModel::from_data(std::fs::read(&model_path).unwrap()).unwrap();
     let mut out = BufWriter::new(io::stdout().lock());
     for fields in rows() {
         let (id, roman, gold) = (&fields[0], &fields[1], &fields[2]);
@@ -299,7 +373,7 @@ fn run_channel(args: &[String]) {
         let t = Instant::now();
         let words = model.decode(&map, &lower, beam, 16);
         let us = micros(t);
-        let baseline = engine.transliterate(&client_engine_input(roman));
+        let baseline = preview(roman);
         let cands: Vec<Value> = words
             .iter()
             .map(|w| json!({"text": w.text, "lp": w.channel_logp, "f": w.frequency}))
@@ -362,7 +436,7 @@ fn main() {
         Some("dump") => run_dump(&args),
         Some("channel") => run_channel(&args),
         _ => {
-            eprintln!("usage: obadh_romanization_eval active|next|bands|dump|channel [--fst P] [--model P] [--loanwords P] [--ngram P]");
+            eprintln!("usage: obadh_romanization_eval active|next|bands|dump|channel [--data DIR] [--fst P] [--loanwords P] [--translit P] [--lm P] [--model P]");
             std::process::exit(2);
         }
     }
