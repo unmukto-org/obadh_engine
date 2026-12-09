@@ -91,11 +91,12 @@ impl Q8<'_> {
     fn row_dot(&self, r: usize, x: &[f32]) -> f32 {
         if !self.half.is_empty() {
             let row = &self.half[2 * r * self.cols..2 * (r + 1) * self.cols];
+            // In column order from -0.0, as `matvec` sums every row.
             return row
                 .chunks_exact(2)
                 .zip(x)
-                .map(|(h, &v)| f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v)
-                .sum();
+                .map(|(h, &v)| finite_f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v)
+                .fold(-0.0, |s, p| s + p);
         }
         if !self.dense.is_empty() {
             return dot_f32(&self.dense[r * self.cols..(r + 1) * self.cols], x);
@@ -124,8 +125,18 @@ impl Q8<'_> {
     fn matvec(&self, x: &[f32], out: &mut [f32]) {
         debug_assert_eq!(x.len(), self.cols);
         if !self.half.is_empty() {
-            for (r, o) in out.iter_mut().enumerate().take(self.rows) {
-                *o = self.row_dot(r, x);
+            // Products first, a row at a time (they vectorize), then the row summed in column
+            // order from -0.0, as `row_dot` sums it: the same bits.
+            let mut p = vec![0.0f32; self.cols];
+            for (o, row) in out
+                .iter_mut()
+                .zip(self.half.chunks_exact(2 * self.cols))
+                .take(self.rows)
+            {
+                for ((pc, h), &v) in p.iter_mut().zip(row.chunks_exact(2)).zip(x) {
+                    *pc = finite_f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v;
+                }
+                *o = p.iter().fold(-0.0, |s, v| s + v);
             }
             return;
         }
@@ -194,6 +205,23 @@ fn f16_to_f32(h: u16) -> f32 {
         (e, m) => sign | ((e + 112) << 23) | (m << 13),
     };
     f32::from_bits(bits)
+}
+
+/// [`f16_to_f32`] for finite values (the loader refuses infinities and NaNs), without branches,
+/// so it vectorizes: the exponent is rebased by integer addition, and a subnormal is rebuilt by
+/// subtracting the implicit bit as a normal float, so flush-to-zero modes cannot change it.
+#[inline(always)]
+fn finite_f16_to_f32(h: u16) -> f32 {
+    let h = u32::from(h);
+    let o = (h & 0x7fff) << 13;
+    let normal = f32::from_bits(o + (112 << 23));
+    let subnormal = f32::from_bits(o + (113 << 23)) - f32::from_bits(113 << 23);
+    let v = if o & 0x0f80_0000 == 0 {
+        subnormal
+    } else {
+        normal
+    };
+    f32::from_bits(v.to_bits() | ((h & 0x8000) << 16))
 }
 
 #[inline]
@@ -1028,6 +1056,16 @@ mod tests {
             assert_eq!(f16_to_f32(h), want, "half {h:#06x}");
         }
         assert!(f16_to_f32(0x7c00).is_infinite() && f16_to_f32(0x7e00).is_nan());
+        // The branchless form gives the same bits for every finite half.
+        for h in 0..=u16::MAX {
+            if h & 0x7c00 != 0x7c00 {
+                assert_eq!(
+                    finite_f16_to_f32(h).to_bits(),
+                    f16_to_f32(h).to_bits(),
+                    "{h:#06x}"
+                );
+            }
+        }
     }
 
     #[test]
