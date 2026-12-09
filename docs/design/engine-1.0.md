@@ -263,6 +263,13 @@ macOS does not show this list (owner).
   replays at every prefix length, on writers and sources disjoint from evaluation.
 - The bar keeps the pinned literal and shows the auto-insert target if any; metrics are computed
   on the visible slots. Space never inserts a completion.
+- A learned spelling retrieval source, tested at its step and not before: a small character-level
+  encoder that maps Roman keys and Bangla words to one vector space, searched for the nearest
+  words, as one more candidate source beside the lexicon search (never in its place: the edit
+  search is exact within its radius and carries the frequencies the gates read). It is built
+  only if the 6.2 oracle shows a material share of misses that are many edits from the literal
+  yet close in sound (`kmn` for কেমন), and adopted only if it raises pool recall on dev within
+  the keyboard extension's memory and the per-keystroke latency budget, measured on device.
 
 ## 7. Correction candidates
 
