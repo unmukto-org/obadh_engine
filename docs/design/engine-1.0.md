@@ -427,7 +427,10 @@ ObadhModel    *obadh_model_open(const uint8_t *dir, size_t len,       /* every a
 void           obadh_model_free(ObadhModel *m);
 uint64_t       obadh_model_fingerprint(const ObadhModel *m);
 size_t         obadh_model_detailed(const ObadhModel *m, const uint8_t *keys, size_t klen,
-                                    uint8_t *out, size_t cap, uint32_t *status); /* app gates */
+                                    uint32_t limit, uint8_t *out, size_t cap,
+                                    uint32_t *status);                         /* app gates */
+size_t         obadh_model_alternatives(const ObadhModel *m, const uint8_t *word, size_t wlen,
+                                        uint32_t limit, uint8_t *out, size_t cap);
 uint64_t       obadh_model_frequency(const ObadhModel *m, const uint8_t *word, size_t wlen);
 
 ObadhPersonal *obadh_personal_new(void);
@@ -451,8 +454,8 @@ uint32_t       obadh_personal_is_protected(const ObadhPersonal *p, const uint8_t
 ObadhSession  *obadh_session_new(const ObadhModel *m, ObadhPersonal *p);   /* p may be NULL */
 void           obadh_session_free(ObadhSession *s);
 uint32_t       obadh_session_sync(ObadhSession *s, const uint8_t *committed, size_t len);
-size_t         obadh_session_preview(const uint8_t *keys, size_t klen,
-                                     uint8_t *out, size_t cap, uint32_t *status);
+size_t         obadh_transliterate_keys(const uint8_t *keys, size_t klen,
+                                        uint8_t *out, size_t cap, uint32_t *status);
 size_t         obadh_session_suggest(ObadhSession *s, const uint8_t *committed, size_t clen,
                                      const uint8_t *keys, size_t klen, uint32_t limit,
                                      uint64_t now_seconds, uint8_t *out, size_t cap,
@@ -462,6 +465,7 @@ size_t         obadh_session_score(ObadhSession *s, const uint8_t *committed, si
                                    uint32_t *status);
 size_t         obadh_session_rank(ObadhSession *s, const uint8_t *committed, size_t clen,
                                   const uint8_t *keys, size_t klen, uint64_t now_seconds,
+                                  uint32_t mode, uint32_t gate_limit,
                                   uint8_t *out, size_t cap, uint32_t *status);
 ```
 
@@ -491,6 +495,19 @@ ranker (below). The web build opens the same files from bytes through the same R
 `ObadhAutocorrect` handle and its per-call binding check are gone; `rank`, `learn` and the
 generator's own detailed list (for the apps' existing auto-insert gate) take the model handle.
 
+**Packaging.** Native clients pass a versioned directory of fixed names (explicit paths or buffers
+sit below it, for tools and tests); the web passes the same named byte inputs; both reach one Rust
+loader. An app bundles its directory read-only, or for downloads stages a new versioned directory,
+validates it (open succeeds and `parts` has the intended components), and switches one
+current-generation reference atomically; open resolves that reference once and reads every file
+from it; sessions keep the handle they opened; old directories are removed only after their
+readers are gone. A new obadh-lm ships with the ranker trained on it, or with none (then
+ranking falls back), never with a stale one. The web assembles one generation from a manifest of
+versioned URLs. `obadh_model_fingerprint` identifies the whole opened set: a hash of every part's
+fingerprint and the `parts` mask, not the bytes of one file. Diagnostics report every optional part
+that was missing or invalid, because a fallback changes what the generator offers and therefore
+what the apps' gates see.
+
 **Ownership and threads.** A session retains its model (shared ownership) and borrows its
 personal store: the store must outlive every session attached to it, and learn, unlearn, import,
 clear, export and free must not run concurrently with those sessions (the app's keyboard queue).
@@ -501,8 +518,9 @@ snapshot older than the clear marker gives an empty store; every path reports a 
 The engine prepares them once: the escaped input (today the khanda-ta escape, `t` or `T` followed
 by a single lower-case `q`, whose `q` becomes two backticks; `tqq` and `Q` are unchanged) goes to
 the literal and the generator; the raw keys go to the Roman-length input and to the
-transliteration channel. The deterministic preview (`obadh_session_preview`) uses the same path,
-so the marked text and the literal `rank` returns cannot disagree. iOS, Android
+transliteration channel. The deterministic preview (`obadh_transliterate_keys`, sessionless, so it
+works before a model is open) uses the same path, so the marked text and the literal `rank` returns
+cannot disagree. iOS, Android
 (`RomanInputRules.kt`) and macOS (`CompositionSession.swift`) move their preview and ranking to
 it together; the low-level transliterate call keeps its contract for callers that send escapes on
 purpose. Composition behaviour stays in the apps: emoticons, literal mode, the single-quote
@@ -548,12 +566,22 @@ clipped tail with sentence punctuation.
 with a short or null buffer, which writes nothing) and takes an optional `uint32_t *status`.
 Records are little-endian, floats IEEE 754 binary32, strings `[u32 byte_len][utf8]`, and a clean
 empty result is `[u32 0]` (plus the fixed header where a record has one).
-- `preview`: the literal as raw UTF-8 (no framing); a clean empty result is zero bytes.
+- `transliterate_keys`: the literal as raw UTF-8 (no framing); a clean empty result is zero bytes.
+- `model_detailed`: the generator's corrections in its own order, cut to the caller's `limit` after
+  generation (as the 0.x call did), with provenance as in `rank`; the apps' gates read this list,
+  including exact loanwords, at the limit they use today.
+- `model_alternatives`: other spellings for a committed Bangla word (the re-correction menu iOS and
+  Android show for the word at the cursor), lexicon only, as a string list.
 - `suggest`: `[u32 count]`, then per entry `[str text][u8 flags][f32 score]`. Flags bit 0: personal
   evidence supplied score (Q > 0); bit 1: the model's list offered it. `score` orders the list
   (5.2) and is not a probability. `limit` is clamped to 8. An empty preedit gives next words (6.1);
   a non-empty one returns status "unsupported" and `[u32 0]` until 6.2 ships, and apps fall back.
-- `rank`: `[u32 count][u32 flags][f32 none]`, then per item `[str text][u8 item_flags]
+- `rank` is the one call per keystroke while a word is typed: the ranked display list plus, when
+  the caller asks with `GATE` in `mode`, the generator's original list at the caller's `gate_limit`,
+  appended as a second section, computed from the same generation (before contextual filtering,
+  deduplication or proposals), so the gate needs no second call. Next words stay a separate call
+  at the commit boundary; `score` stays separate for swipe and batches. Layout of the first section:
+  `[u32 count][u32 flags][f32 none]`, then per item `[str text][u8 item_flags]
   [u32 generator_index][u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency]
   [u16 confidence][f32 probability]`, best first. Flags bit 0: probabilities present; bit 1:
   ranker bound to other files; bit 2: no ranker; bit 3: no obadh-lm. item_flags bit 0: the literal; bit
