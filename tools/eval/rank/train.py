@@ -17,6 +17,9 @@ any other item; an intended word missing from the items is a miss. Paired differ
 today come with 95% intervals from a bootstrap over sentences.
 
   train.py --feat DIR [--out DIR]
+  train.py --feat DIR --final ROUNDS --out DIR   # the release ranker: augmented pool, every
+                                                 # input, trained on train + select; calibrated
+                                                 # (linear none) on calib
 """
 import argparse, collections, gzip, hashlib, json, os
 import numpy as np
@@ -132,6 +135,7 @@ def fit(train, mask, names, rounds=300):
 
 # Calibration: turn one query's scores into probabilities for each item and for "none of these".
 QUERY_INPUTS = ["n_items", "roman_len", "literal_in_lexicon", "ctx_words", "ctx_unk_lp"]
+QUERY_COL = {}
 
 
 def query_features(w, s, col):
@@ -160,8 +164,44 @@ def probs_two_part(params, s, q):
     return np.append(p_in * e / e.sum(), 1 - p_in)
 
 
-def fit_calibrators(words, scores, col):
+def fit_linear_none(words, scores, col):
+    """The release calibration: a temperature, and a score for "none of these" linear in the
+    query inputs (QUERY_INPUTS, read from the first item, as the engine does). Fitted in
+    standardized inputs and returned in raw ones: {"temperature", "none", "none_terms"}."""
     from scipy.optimize import minimize
+    width = max(len(s) for s in scores)
+    S = np.full((len(words), width), -np.inf)
+    for i, s in enumerate(scores):
+        S[i, :len(s)] = s
+    t = np.array([target(w) if target(w) < len(w["texts"]) else width for w in words])
+    Q = np.array([[w["x"][0, col[k]] for k in QUERY_INPUTS] for w in words], dtype=np.float64)
+    mu, sd = Q.mean(0), Q.std(0); sd[sd == 0] = 1
+    Z = (Q - mu) / sd
+
+    def nll(p):
+        z = np.concatenate([S / p[0], (p[1] + Z @ p[2:])[:, None]], 1)
+        m = z.max(1, keepdims=True)
+        lse = m[:, 0] + np.log(np.exp(z - m).sum(1))
+        return -np.mean(z[np.arange(len(t)), t] - lse)
+    p = minimize(nll, [1.0, 0.0] + [0.0] * len(QUERY_INPUTS), method="L-BFGS-B",
+                 bounds=[(0.05, 20.0)] + [(None, None)] * (1 + len(QUERY_INPUTS))).x
+    w = p[2:] / sd
+    return {"temperature": float(p[0]), "none": float(p[1] - w @ mu),
+            "none_terms": {k: float(v) for k, v in zip(QUERY_INPUTS, w)}}
+
+
+def probs_linear_none(cal, w, s):
+    none = cal["none"] + sum(v * float(w["x"][0, QUERY_COL[k]]) for k, v in cal["none_terms"].items())
+    z = np.append(s / cal["temperature"], none); z -= z.max(); e = np.exp(z)
+    return e / e.sum()
+
+
+def fit_calibrators(words, scores, col):
+    """The release calibration (linear none) and two to compare it with: a constant score for
+    none, and a two-part gate (a logistic "in the list" over query features, then a softmax)."""
+    from scipy.optimize import minimize
+    global QUERY_COL
+    QUERY_COL = col
     ts = [target(w) for w in words]
     qs = [query_features(w, s, col) for w, s in zip(words, scores)]
     mu = np.mean(qs, 0); sd = np.std(qs, 0); mu[0], sd[0] = 0, 1; sd[sd == 0] = 1
@@ -178,8 +218,11 @@ def fit_calibrators(words, scores, col):
             return 1e9
         return -np.mean([np.log(max(probs_two_part(p, s, q)[t], 1e-12)) for s, q, t in zip(scores, qs, ts)])
     two = minimize(nll_two, np.concatenate([[1.0], np.zeros(len(qs[0]))]), method="L-BFGS-B").x
-    return {"constant": lambda w, s: probs_constant(const, s),
-            "two-part": lambda w, s: probs_two_part(two, s, (query_features(w, s, col) - mu) / sd)}, const, two
+    linear = fit_linear_none(words, scores, col)
+    return {"linear none": lambda w, s: probs_linear_none(linear, w, s),
+            "constant": lambda w, s: probs_constant(const, s),
+            "two-part": lambda w, s: probs_two_part(two, s, (query_features(w, s, col) - mu) / sd)}, \
+        {"linear none": linear, "constant": [float(v) for v in const], "two-part": [float(v) for v in two]}
 
 
 def calibration_report(words, scores, calibrators):
@@ -220,9 +263,27 @@ def table(title, rows):
         print(f"{name:34}" + "".join(f"{r[c]:9.2f}" for c in cols))
 
 
+def final(a, data, names, full):
+    """Train the release ranker (augmented pool, every input) on train + select, calibrate it on
+    the calibration part, and save the model and its calibration."""
+    fit_on = [w for (v, s, c, p), ws in data.items() if p == "aug" and c in ("auto", "gold")
+              for w in ws if w["part"] in ("train", "select")]
+    model = fit(fit_on, full, names, a.final)
+    col = {n: i for i, n in enumerate(names)}
+    calib = [w for (v, s, c, p), ws in data.items() if p == "aug" and c == "auto" for w in ws if w["part"] == "calib"]
+    cal = fit_linear_none(calib, predict(model, full, calib), col)
+    os.makedirs(a.out, exist_ok=True)
+    model.save_model(os.path.join(a.out, "ranker.txt"))
+    json.dump(names, open(os.path.join(a.out, "names.json"), "w"))
+    json.dump({"rounds": a.final, "trained_on": len(fit_on), "calibrated_on": len(calib), **cal},
+              open(os.path.join(a.out, "calibration.json"), "w"), indent=1)
+    print(f"final: {a.final} trees on {len(fit_on)} words; calibration {json.dumps(cal)}")
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--feat", required=True)
     ap.add_argument("--out"); ap.add_argument("--variants", default=",".join(VARIANTS))
+    ap.add_argument("--final", type=int, metavar="ROUNDS")
     a = ap.parse_args()
     variants = a.variants.split(",")
     names = json.loads(os.popen(os.path.join(here, "..", "..", "..", "target", "release",
@@ -237,6 +298,8 @@ def main():
             for c in ["auto", "gold"] + (["literal"] if v == "clean" else []):
                 for p in ["base", "aug"]:
                     data[(v, s, c, p)] = load(a.feat, v, s, c, p)
+    if a.final:
+        return final(a, data, names, full)
     train = {p: [w for (v, s, c, pp), ws in data.items() if pp == p and c in ("auto", "gold")
                  for w in ws if w["part"] == "train"] for p in ["base", "aug"]}
     print(f"train words: base {len(train['base'])}, aug {len(train['aug'])} (auto + gold contexts); inputs {len(names)}", flush=True)
@@ -321,9 +384,10 @@ def main():
     col = {n: i for i, n in enumerate(names)}
     calib = [w for (v, s, c, p), ws in data.items() if p == "aug" and c == "auto" for w in ws if w["part"] == "calib"]
     cal_s = predict(m, full, calib)
-    cals, const, two = fit_calibrators(calib, cal_s, col)
-    print(f"constant: T {const[0]:.3f}, none {const[1]:.3f}; two-part: T {two[0]:.3f}")
-    report["calibration"] = {"constant": list(map(float, const)), "two_part": list(map(float, two))}
+    cals, params = fit_calibrators(calib, cal_s, col)
+    print(f"linear none: {json.dumps(params['linear none'])}; constant: T {params['constant'][0]:.3f},"
+          f" none {params['constant'][1]:.3f}; two-part: T {params['two-part'][0]:.3f}")
+    report["calibration"] = {"params": params}
     slices = {"all": lambda v, w: True, "clean": lambda v, w: v == "clean", "noisy": lambda v, w: v != "clean",
               "literal not in lexicon": lambda v, w: w["x"][0, col["literal_in_lexicon"]] == 0,
               "pool <= 4": lambda v, w: len(w["texts"]) <= 4, "pool > 8": lambda v, w: len(w["texts"]) > 8}

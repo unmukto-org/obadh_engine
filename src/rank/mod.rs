@@ -13,7 +13,8 @@
 mod ranker;
 
 pub use ranker::{
-    floor_f32, pack, Binding, PackNode, Ranked, Ranker, RankerError, MAX_NODES, MAX_TREES,
+    floor_f32, pack, Binding, Calibration, PackNode, Ranked, Ranker, RankerError, MAX_NODES,
+    MAX_TREES,
 };
 
 use crate::autocorrect::FstCandidate;
@@ -528,8 +529,10 @@ mod tests {
             stump(col("src_context"), 5.0),
             stump(col("generator_rank"), 1.0),
         ];
-        let ranker =
-            Ranker::from_bytes(pack(&trees, Binding::default(), 1.0, 0.0).unwrap()).unwrap();
+        let ranker = Ranker::from_bytes(
+            pack(&trees, Binding::default(), &Calibration::constant(1.0, 0.0)).unwrap(),
+        )
+        .unwrap();
         let r = rank(&mut s, Some(&ranker), &q);
         let proposed: Vec<usize> = (0..r.items.len())
             .filter(|&i| r.items[i].proposed)

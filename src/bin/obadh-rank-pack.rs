@@ -1,7 +1,7 @@
 //! Pack a trained ranker into the engine's artifact, or check an artifact against the trainer.
 //!
 //!   obadh-rank-pack --trees trees.json --model obadh-lm.obnlm --translit translit.bin
-//!       --lexicon bn.fst --loanwords en_bn_loanwords.fst --temperature T --none B --out FILE
+//!       --lexicon bn.fst --loanwords en_bn_loanwords.fst --calibration calibration.json --out FILE
 //!   obadh-rank-pack --check FILE --golden golden.jsonl
 //!
 //! trees.json comes from tools/eval/rank/export.py: {"feature_version", "features": [names],
@@ -9,13 +9,19 @@
 //! or {"v": leaf value}, every number given as the bits of a double (JSON numbers are not
 //! exact). The input names must be the engine's, in its order.
 //!
-//! A golden line is {"x": [[inputs of each item]], "s": [bits of the trainer's score per item]};
-//! --check requires every score to match bit for bit.
+//! calibration.json comes from tools/eval/rank/train.py --final: {"temperature": T, "none": B,
+//! "none_terms": {input name: weight}}.
+//!
+//! A golden line is {"x": [[inputs of each item]], "s": [bits of the trainer's score per item],
+//! "none": the trainer's probability of none of these (optional)}; --check requires every score
+//! to match bit for bit and every probability of none to within 1e-6.
 
 use std::io::{BufRead, BufReader};
 
 use obadh_engine::artifact_fingerprint;
-use obadh_engine::rank::{self, pack, Binding, PackNode, Ranker, FEATURE_VERSION, N_FEATURES};
+use obadh_engine::rank::{
+    self, pack, Binding, Calibration, PackNode, Ranker, FEATURE_VERSION, N_FEATURES,
+};
 use serde_json::Value;
 
 fn fail(msg: String) -> ! {
@@ -75,6 +81,38 @@ fn read_trees(path: &str) -> Vec<Vec<PackNode>> {
         .collect()
 }
 
+fn read_calibration(path: &str) -> Calibration {
+    let doc: Value = serde_json::from_slice(
+        &std::fs::read(path).unwrap_or_else(|e| fail(format!("{path}: {e}"))),
+    )
+    .unwrap_or_else(|e| fail(format!("{path}: {e}")));
+    let number = |v: &Value, what: &str| {
+        v.as_f64()
+            .unwrap_or_else(|| fail(format!("{path}: {what} is not a number"))) as f32
+    };
+    let mut none_terms: Vec<(usize, f32)> = doc["none_terms"]
+        .as_object()
+        .map(|terms| {
+            terms
+                .iter()
+                .map(|(name, w)| {
+                    let f = rank::FEATURES
+                        .iter()
+                        .position(|n| n == name)
+                        .unwrap_or_else(|| fail(format!("{path}: no input {name}")));
+                    (f, number(w, name))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    none_terms.sort_by_key(|t| t.0);
+    Calibration {
+        temperature: number(&doc["temperature"], "temperature"),
+        none_bias: number(&doc["none"], "none"),
+        none_terms,
+    }
+}
+
 fn fingerprint(path: &str) -> u64 {
     artifact_fingerprint(&std::fs::read(path).unwrap_or_else(|e| fail(format!("{path}: {e}"))))
 }
@@ -83,7 +121,7 @@ fn check(path: &str, golden: &str) {
     let bytes = std::fs::read(path).unwrap_or_else(|e| fail(format!("{path}: {e}")));
     let ranker = Ranker::from_bytes(bytes).unwrap_or_else(|e| fail(format!("{path}: {e}")));
     let file = std::fs::File::open(golden).unwrap_or_else(|e| fail(format!("{golden}: {e}")));
-    let (mut queries, mut items) = (0usize, 0usize);
+    let (mut queries, mut items, mut nones) = (0usize, 0usize, 0usize);
     for (n, line) in BufReader::new(file).lines().enumerate() {
         let line = line.unwrap_or_else(|e| fail(format!("{golden}: {e}")));
         let v: Value =
@@ -97,6 +135,7 @@ fn check(path: &str, golden: &str) {
         if xs.len() != ss.len() {
             fail(format!("line {n}: {} items, {} scores", xs.len(), ss.len()));
         }
+        let mut inputs = Vec::with_capacity(xs.len());
         for (x, s) in xs.iter().zip(ss) {
             let mut input = [0.0f32; N_FEATURES];
             let row = x
@@ -115,11 +154,22 @@ fn check(path: &str, golden: &str) {
             if got.to_bits() != want.to_bits() {
                 fail(format!("line {n}: score {got:e}, trainer {want:e}"));
             }
+            inputs.push(input);
             items += 1;
+        }
+        if let Some(want) = v.get("none").and_then(Value::as_f64) {
+            let (_, got) = ranker.rank(&inputs);
+            if (f64::from(got) - want).abs() > 1e-6 {
+                fail(format!("line {n}: none {got}, trainer {want}"));
+            }
+            nones += 1;
         }
         queries += 1;
     }
-    println!("{path}: {items} scores in {queries} queries match the trainer bit for bit");
+    println!(
+        "{path}: {items} scores in {queries} queries match the trainer bit for bit, \
+         {nones} probabilities of none to 1e-6"
+    );
 }
 
 fn main() {
@@ -135,11 +185,6 @@ fn main() {
     if let Some(path) = arg("--check") {
         return check(&path, &need("--golden"));
     }
-    let number = |name: &str| -> f32 {
-        need(name)
-            .parse()
-            .unwrap_or_else(|_| fail(format!("{name} needs a number")))
-    };
     let binding = Binding {
         model: fingerprint(&need("--model")),
         translit: fingerprint(&need("--translit")),
@@ -148,8 +193,8 @@ fn main() {
     };
     let trees = read_trees(&need("--trees"));
     let nodes: usize = trees.iter().map(Vec::len).sum();
-    let bytes = pack(&trees, binding, number("--temperature"), number("--none"))
-        .unwrap_or_else(|e| fail(e.to_string()));
+    let calibration = read_calibration(&need("--calibration"));
+    let bytes = pack(&trees, binding, &calibration).unwrap_or_else(|e| fail(e.to_string()));
     let out = need("--out");
     std::fs::write(&out, &bytes).unwrap_or_else(|e| fail(format!("{out}: {e}")));
     println!(

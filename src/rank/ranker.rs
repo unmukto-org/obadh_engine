@@ -5,9 +5,10 @@
 //!
 //! ```text
 //! [8]  magic "OBRANK01"
-//! [u32 version][u32 feature_version][u32 features][u32 trees][u32 nodes][u32 reserved]
+//! [u32 version][u32 feature_version][u32 features][u32 trees][u32 nodes][u32 none terms]
 //! [u64 fingerprint: obadh-lm][u64 translit][u64 lexicon][u64 loanwords]
-//! [f32 temperature][f32 none_score]
+//! [f32 temperature][f32 none bias]
+//! none terms x [u16 input][u16 0][f32 weight]   (inputs strictly increasing)
 //! trees x [u32 root node]
 //! nodes x split [u16 feature][u16 0][f32 threshold][u32 left][u32 right]
 //!         or leaf [u16 0xFFFF][u16 0][u32 0][f64 value]
@@ -21,7 +22,10 @@
 //!
 //! Probabilities: `p_i = exp(s_i / T) / (exp(none) + sum_j exp(s_j / T))`, and "none of these"
 //! gets `exp(none) / (...)`, where `s` are the tree scores, `T` the temperature and `none` the
-//! learned score of the intended word being absent. Both are fitted on held-out data.
+//! score of the intended word being absent: the bias plus each term's weight times that input
+//! of the first item. The terms use inputs that describe the query, the same for every item
+//! (how many items, whether the literal is a lexicon word, how much context there is). All of
+//! it is fitted on held-out data.
 
 use std::fmt;
 
@@ -41,6 +45,7 @@ pub const MAX_NODES: usize = 1 << 20;
 const MAX_LEAF: f64 = 1e3;
 const TEMPERATURE: std::ops::RangeInclusive<f32> = 1e-2..=1e2;
 const MAX_NONE: f32 = 1e4;
+const TERM: usize = 8;
 
 /// The artifacts a ranker was trained with; it is only valid together with them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -85,13 +90,63 @@ impl fmt::Display for RankerError {
 
 impl std::error::Error for RankerError {}
 
+/// How scores become probabilities (see the module documentation).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Calibration {
+    pub temperature: f32,
+    pub none_bias: f32,
+    /// (input, weight), inputs strictly increasing.
+    pub none_terms: Vec<(usize, f32)>,
+}
+
+impl Calibration {
+    /// A fixed score for "none of these".
+    pub fn constant(temperature: f32, none: f32) -> Self {
+        Self {
+            temperature,
+            none_bias: none,
+            none_terms: Vec::new(),
+        }
+    }
+
+    fn valid(&self) -> bool {
+        let finite = |v: f32| v.abs() <= MAX_NONE; // false for NaN
+        TEMPERATURE.contains(&self.temperature)
+            && finite(self.none_bias)
+            && self.none_terms.len() <= N_FEATURES
+            && self
+                .none_terms
+                .iter()
+                .all(|&(f, w)| f < N_FEATURES && finite(w))
+            && self.none_terms.windows(2).all(|p| p[0].0 < p[1].0)
+    }
+
+    /// The score of "none of these" for a query whose first item has inputs `x`.
+    fn none(&self, x: Option<&[f32; N_FEATURES]>) -> f64 {
+        let bias = f64::from(self.none_bias);
+        let Some(x) = x else {
+            return bias;
+        };
+        let v = self
+            .none_terms
+            .iter()
+            .fold(bias, |acc, &(f, w)| acc + f64::from(w) * f64::from(x[f]));
+        if v.is_finite() {
+            v
+        } else {
+            bias
+        }
+    }
+}
+
 /// A loaded ranker. Reads its tables in place from the bytes it owns or borrows.
 pub struct Ranker<D: AsRef<[u8]> = Vec<u8>> {
     data: D,
     trees: usize,
+    /// Where the tree roots start.
+    tables: usize,
     binding: Binding,
-    temperature: f32,
-    none_score: f32,
+    calibration: Calibration,
 }
 
 /// One item's place in the ranking.
@@ -142,12 +197,14 @@ impl<D: AsRef<[u8]>> Ranker<D> {
         }
         let trees = u32_at(b, 20) as usize;
         let nodes = u32_at(b, 24) as usize;
-        if trees == 0 || trees > MAX_TREES || nodes == 0 || nodes > MAX_NODES || u32_at(b, 28) != 0
+        let terms = u32_at(b, 28) as usize;
+        if trees == 0 || trees > MAX_TREES || nodes == 0 || nodes > MAX_NODES || terms > N_FEATURES
         {
             return Err(RankerError::Invalid("table sizes"));
         }
+        let tables = HEADER + TERM * terms;
         // Sizes are bounded above, so this cannot overflow.
-        if b.len() != HEADER + 4 * trees + NODE * nodes + 8 {
+        if b.len() != tables + 4 * trees + NODE * nodes + 8 {
             return Err(RankerError::Truncated);
         }
         let body = b.len() - 8;
@@ -160,16 +217,26 @@ impl<D: AsRef<[u8]>> Ranker<D> {
             lexicon: u64_at(b, 48),
             loanwords: u64_at(b, 56),
         };
-        let (temperature, none_score) = (f32_at(b, 64), f32_at(b, 68));
-        if !(TEMPERATURE.contains(&temperature) && none_score.abs() <= MAX_NONE) {
+        let calibration = Calibration {
+            temperature: f32_at(b, 64),
+            none_bias: f32_at(b, 68),
+            none_terms: (0..terms)
+                .map(|k| {
+                    let o = HEADER + TERM * k;
+                    (u16_at(b, o) as usize, u16_at(b, o + 2), f32_at(b, o + 4))
+                })
+                .map(|(f, pad, w)| (if pad == 0 { f } else { usize::MAX }, w))
+                .collect(),
+        };
+        if !calibration.valid() {
             return Err(RankerError::Invalid("calibration"));
         }
         let ranker = Self {
             data,
             trees,
+            tables,
             binding,
-            temperature,
-            none_score,
+            calibration,
         };
         for t in 0..trees {
             if ranker.root(t) >= nodes {
@@ -209,13 +276,17 @@ impl<D: AsRef<[u8]>> Ranker<D> {
         self.binding
     }
 
+    pub fn calibration(&self) -> &Calibration {
+        &self.calibration
+    }
+
     fn root(&self, t: usize) -> usize {
-        u32_at(self.data.as_ref(), HEADER + 4 * t) as usize
+        u32_at(self.data.as_ref(), self.tables + 4 * t) as usize
     }
 
     fn node(&self, i: usize) -> Node {
         let b = self.data.as_ref();
-        let o = HEADER + 4 * self.trees + NODE * i;
+        let o = self.tables + 4 * self.trees + NODE * i;
         match u16_at(b, o) {
             LEAF => Node::Leaf(f64::from_bits(u64_at(b, o + 8))),
             feature => Node::Split {
@@ -254,8 +325,8 @@ impl<D: AsRef<[u8]>> Ranker<D> {
     /// returns the probability that the intended word is none of them. Ties keep the given order.
     pub fn rank(&self, inputs: &[[f32; N_FEATURES]]) -> (Vec<Ranked>, f32) {
         let scores: Vec<f64> = inputs.iter().map(|x| self.score(x)).collect();
-        let t = f64::from(self.temperature);
-        let none = f64::from(self.none_score);
+        let t = f64::from(self.calibration.temperature);
+        let none = self.calibration.none(inputs.first());
         let top = scores.iter().map(|s| s / t).fold(none, f64::max);
         let denom = (none - top).exp() + scores.iter().map(|s| (s / t - top).exp()).sum::<f64>();
         let mut ranked: Vec<Ranked> = scores
@@ -316,14 +387,18 @@ pub fn floor_f32(t: f64) -> f32 {
 pub fn pack(
     trees: &[Vec<PackNode>],
     binding: Binding,
-    temperature: f32,
-    none_score: f32,
+    calibration: &Calibration,
 ) -> Result<Vec<u8>, RankerError> {
     let total: usize = trees.iter().map(Vec::len).sum();
     if trees.is_empty() || trees.len() > MAX_TREES || total == 0 || total > MAX_NODES {
         return Err(RankerError::Invalid("table sizes"));
     }
-    let mut out = Vec::with_capacity(HEADER + 4 * trees.len() + NODE * total + 8);
+    if !calibration.valid() {
+        return Err(RankerError::Invalid("calibration"));
+    }
+    let terms = &calibration.none_terms;
+    let mut out =
+        Vec::with_capacity(HEADER + TERM * terms.len() + 4 * trees.len() + NODE * total + 8);
     out.extend_from_slice(MAGIC);
     for v in [
         VERSION,
@@ -331,7 +406,7 @@ pub fn pack(
         N_FEATURES as u32,
         trees.len() as u32,
         total as u32,
-        0,
+        terms.len() as u32,
     ] {
         out.extend_from_slice(&v.to_le_bytes());
     }
@@ -343,8 +418,13 @@ pub fn pack(
     ] {
         out.extend_from_slice(&v.to_le_bytes());
     }
-    out.extend_from_slice(&temperature.to_le_bytes());
-    out.extend_from_slice(&none_score.to_le_bytes());
+    out.extend_from_slice(&calibration.temperature.to_le_bytes());
+    out.extend_from_slice(&calibration.none_bias.to_le_bytes());
+    for &(f, w) in terms {
+        out.extend_from_slice(&(f as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&w.to_le_bytes());
+    }
     let mut base = 0usize;
     for tree in trees {
         out.extend_from_slice(&(base as u32).to_le_bytes());
@@ -421,8 +501,7 @@ mod tests {
         let bytes = pack(
             &[stump(0, 0.5, -1.0, 2.0), stump(3, 1.5, 0.25, -0.5)],
             binding,
-            1.0,
-            0.0,
+            &Calibration::constant(1.0, 0.0),
         )
         .unwrap();
         let r = Ranker::from_bytes(bytes.as_slice()).unwrap();
@@ -448,7 +527,12 @@ mod tests {
         let above = 0.1f32; // the nearest f32, which is greater than 0.1
         assert!(f64::from(above) > t);
         let r = Ranker::from_bytes(
-            pack(&[stump(0, t, 1.0, -1.0)], Binding::default(), 1.0, 0.0).unwrap(),
+            pack(
+                &[stump(0, t, 1.0, -1.0)],
+                Binding::default(),
+                &Calibration::constant(1.0, 0.0),
+            )
+            .unwrap(),
         )
         .unwrap();
         assert_eq!(r.score(&x(&[(0, above)])), -1.0);
@@ -462,8 +546,7 @@ mod tests {
             pack(
                 &[stump(0, 1e300, 1.0, -1.0), stump(1, -1e300, 0.5, 0.25)],
                 Binding::default(),
-                1.0,
-                0.0,
+                &Calibration::constant(1.0, 0.0),
             )
             .unwrap(),
         )
@@ -477,7 +560,12 @@ mod tests {
 
     #[test]
     fn malformed_artifacts_are_rejected() {
-        let good = pack(&[stump(0, 0.5, 1.0, -1.0)], Binding::default(), 1.0, 0.0).unwrap();
+        let good = pack(
+            &[stump(0, 0.5, 1.0, -1.0)],
+            Binding::default(),
+            &Calibration::constant(1.0, 0.0),
+        )
+        .unwrap();
         assert!(Ranker::from_bytes(good.as_slice()).is_ok());
         for cut in [0, 7, HEADER, good.len() - 1] {
             assert!(Ranker::from_bytes(&good[..cut]).is_err(), "cut {cut}");
@@ -513,35 +601,117 @@ mod tests {
             Some(RankerError::Invalid("node links"))
         );
 
-        assert!(pack(&[], Binding::default(), 1.0, 0.0).is_err());
+        assert!(pack(&[], Binding::default(), &Calibration::constant(1.0, 0.0)).is_err());
         assert!(pack(
             &[stump(N_FEATURES, 0.5, 1.0, -1.0)],
             Binding::default(),
-            1.0,
-            0.0
+            &Calibration::constant(1.0, 0.0)
         )
         .is_err());
-        assert!(pack(&[stump(0, 0.5, 1.0, -1.0)], Binding::default(), 0.0, 0.0).is_err());
-        assert!(pack(&[stump(0, 0.5, 1.0, -1.0)], Binding::default(), 1e-3, 0.0).is_err());
         assert!(pack(
             &[stump(0, 0.5, 1.0, -1.0)],
             Binding::default(),
-            1.0,
-            f32::NAN
+            &Calibration::constant(0.0, 0.0)
         )
         .is_err());
-        assert!(pack(&[stump(0, 0.5, 1e4, -1.0)], Binding::default(), 1.0, 0.0).is_err());
+        assert!(pack(
+            &[stump(0, 0.5, 1.0, -1.0)],
+            Binding::default(),
+            &Calibration::constant(1e-3, 0.0)
+        )
+        .is_err());
+        assert!(pack(
+            &[stump(0, 0.5, 1.0, -1.0)],
+            Binding::default(),
+            &Calibration::constant(1.0, f32::NAN)
+        )
+        .is_err());
+        assert!(pack(
+            &[stump(0, 0.5, 1e4, -1.0)],
+            Binding::default(),
+            &Calibration::constant(1.0, 0.0)
+        )
+        .is_err());
         // The largest accepted values still give finite probabilities.
         let wide: Vec<Vec<PackNode>> = (0..MAX_TREES).map(|_| stump(0, 0.5, 1e3, -1e3)).collect();
-        let r = Ranker::from_bytes(pack(&wide, Binding::default(), 1e-2, -1e4).unwrap()).unwrap();
+        let r = Ranker::from_bytes(
+            pack(
+                &wide,
+                Binding::default(),
+                &Calibration::constant(1e-2, -1e4),
+            )
+            .unwrap(),
+        )
+        .unwrap();
         let (ranked, none) = r.rank(&[x(&[]), x(&[(0, 1.0)])]);
         assert!(ranked.iter().all(|r| r.probability.is_finite()) && none.is_finite());
         assert!(pack(
             &[stump(0, 0.5, f64::NAN, -1.0)],
             Binding::default(),
-            1.0,
-            0.0
+            &Calibration::constant(1.0, 0.0)
         )
         .is_err());
+    }
+
+    #[test]
+    fn the_none_score_follows_the_first_items_query_inputs() {
+        let calibration = Calibration {
+            temperature: 2.0,
+            none_bias: -1.0,
+            none_terms: vec![(1, 0.5), (4, -2.0)],
+        };
+        let bytes = pack(
+            &[stump(0, 0.5, -1.0, 2.0)],
+            Binding::default(),
+            &calibration,
+        )
+        .unwrap();
+        let r = Ranker::from_bytes(bytes.as_slice()).unwrap();
+        assert_eq!(r.calibration(), &calibration);
+        // The query inputs come from the first item; the others' are ignored.
+        let first = x(&[(1, 3.0), (4, 0.25)]);
+        let (ranked, none) = r.rank(&[first, x(&[(0, 1.0), (1, 99.0)])]);
+        let b: f64 = -1.0 + 0.5 * 3.0 - 2.0 * 0.25;
+        let denom = b.exp() + (-0.5f64).exp() + 1.0f64.exp();
+        assert!((f64::from(none) - b.exp() / denom).abs() < 1e-7);
+        assert!((f64::from(ranked[0].probability) - 1.0f64.exp() / denom).abs() < 1e-7);
+        // An input that would make the score infinite falls back to the bias.
+        let (_, none) = r.rank(&[x(&[(1, f32::INFINITY)])]);
+        assert!(none.is_finite());
+        // A constant calibration is the layout without terms.
+        let plain = pack(
+            &[stump(0, 0.5, -1.0, 2.0)],
+            Binding::default(),
+            &Calibration::constant(2.0, -1.0),
+        )
+        .unwrap();
+        assert_eq!(bytes.len(), plain.len() + 2 * TERM);
+
+        for terms in [
+            vec![(4, 1.0), (1, 1.0)],
+            vec![(1, 1.0), (1, 1.0)],
+            vec![(N_FEATURES, 1.0)],
+            vec![(1, f32::NAN)],
+            vec![(1, 1e5)],
+        ] {
+            let bad = Calibration {
+                none_terms: terms.clone(),
+                ..calibration.clone()
+            };
+            assert!(
+                pack(&[stump(0, 0.5, 1.0, -1.0)], Binding::default(), &bad).is_err(),
+                "{terms:?}"
+            );
+        }
+        // A nonzero pad is refused even with a valid checksum.
+        let mut padded = bytes.clone();
+        padded[HEADER + 2] = 1;
+        let body = padded.len() - 8;
+        let sum = artifact_fingerprint(&padded[..body]);
+        padded[body..].copy_from_slice(&sum.to_le_bytes());
+        assert_eq!(
+            Ranker::from_bytes(padded.as_slice()).err(),
+            Some(RankerError::Invalid("calibration"))
+        );
     }
 }

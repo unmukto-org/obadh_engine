@@ -292,10 +292,17 @@ The artifact (`OBRANK01`, `src/rank/ranker.rs`) holds the trees with split thres
 to f32 (inputs are f32, so every split decides as in training) and leaves as the trainer's doubles
 summed in tree order, so the engine's scores equal the trainer's bit for bit;
 `obadh-rank-pack --check` verifies that against golden scores written at export. The loader checks
-sizes, checksum, forward-only links (evaluation always ends) and calibration values. Calibration
-is chosen by measurement on the calibration part: a temperature with a constant "none" score, or a
-two-part form (a logistic probability that the intended word is among the items, times a
-temperature softmax over them), by NLL, Brier and reliability on held-out rows.
+sizes, checksum, forward-only links (evaluation always ends) and calibration values.
+
+Calibration is a temperature softmax over the items and "none of these", whose score is a bias plus
+weights on inputs that describe the query (item count, Roman length, whether the literal is a
+lexicon word, words of context, the context's unknown-word probability), read from the first item.
+It was chosen on the calibration part against a constant "none" score and a two-part form (a
+logistic probability that the intended word is among the items, times a softmax): on held-out
+rows its NLL is 0.414 (constant 0.420, two-part 0.410), and it is the best calibrated on "none" (ECE
+0.003; predicted none rate 10.7% where 10.8% happened when the literal is not a lexicon word, 2.0%
+for 2.1% when it is; the constant form said 9.1% and 3.0%). The two-part form's small NLL gain
+would need query features the engine does not otherwise compute.
 
 ### 7.4 Measurement
 
