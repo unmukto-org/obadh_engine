@@ -142,6 +142,7 @@ impl From<&FstCandidate> for Evidence {
 }
 
 /// What is being ranked: the word being typed and the text committed before it.
+#[derive(Clone, Copy)]
 pub struct Query<'a> {
     pub roman: &'a str,
     pub literal: &'a str,
@@ -182,6 +183,55 @@ pub struct Item {
 
 fn log_freq(f: u64) -> f32 {
     (f as f64).ln_1p() as f32
+}
+
+/// The candidates for the bar, best first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ranking {
+    /// The items in their own order: the literal, the generator's candidates, the proposals.
+    pub items: Vec<Item>,
+    /// Indices into `items`, best first.
+    pub order: Vec<usize>,
+    /// Per item (in `items` order), the probability that it is the intended word; `None` without
+    /// a ranker.
+    pub probabilities: Option<Vec<f32>>,
+    /// The probability that the intended word is none of the items; `None` without a ranker.
+    pub none: Option<f32>,
+}
+
+/// Rank the candidates for the word being typed. `ranker` must have been trained with the loaded
+/// artifacts ([`Ranker::binding`]); without one, the items stay in the generator's order (the
+/// literal first), carry no probabilities, and the model proposes nothing, since only a ranker
+/// can place a proposal.
+pub fn rank(session: &mut Session, ranker: Option<&Ranker>, q: &Query<'_>) -> Ranking {
+    let Some(ranker) = ranker else {
+        let items = items(
+            session,
+            &Query {
+                proposals: Proposals::OFF,
+                ..*q
+            },
+        );
+        return Ranking {
+            order: (0..items.len()).collect(),
+            items,
+            probabilities: None,
+            none: None,
+        };
+    };
+    let items = items(session, q);
+    let inputs: Vec<[f32; N_FEATURES]> = items.iter().map(|i| i.features).collect();
+    let (ranked, none) = ranker.rank(&inputs);
+    let mut probabilities = vec![0.0; items.len()];
+    for r in &ranked {
+        probabilities[r.index] = r.probability;
+    }
+    Ranking {
+        order: ranked.iter().map(|r| r.index).collect(),
+        items,
+        probabilities: Some(probabilities),
+        none: Some(none),
+    }
 }
 
 /// The items to rank and their inputs: the literal first, then each distinct candidate in the
@@ -429,6 +479,66 @@ mod tests {
         assert!(items
             .iter()
             .all(|i| i.features.iter().all(|v| v.is_finite())));
+    }
+
+    #[test]
+    fn ranking_follows_the_ranker_and_falls_back_to_the_generator_order() {
+        struct Any;
+        impl Channel for Any {
+            fn score(&self, _: &str) -> Option<f32> {
+                Some(-2.0)
+            }
+            fn best(&self, words: &[&str], limit: usize) -> Vec<(usize, f32)> {
+                (0..words.len().min(limit)).map(|i| (i, -2.0)).collect()
+            }
+        }
+        let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
+        let w = |i| model.lm().word(i).unwrap().to_string();
+        let (lit, a, b) = (w(5), w(6), w(7));
+        let cands = [ev(&a, 1, 10), ev(&b, 1, 10)];
+        let mut s = Session::new(Some(model.clone()));
+        let q = Query {
+            roman: "x",
+            literal: &lit,
+            literal_frequency: 5,
+            candidates: &cands,
+            committed: "",
+            channel: Some(&Any),
+            proposals: Proposals::DEFAULT,
+        };
+        let plain = rank(&mut s, None, &q);
+        assert_eq!(plain.order, [0, 1, 2]);
+        assert!(plain.items.iter().all(|i| !i.proposed));
+        assert_eq!((plain.probabilities, plain.none), (None, None));
+
+        // A ranker that prefers proposals, then the generator's later candidates.
+        let stump = |feature: usize, high_right: f64| {
+            vec![
+                PackNode::Split {
+                    feature,
+                    threshold: 0.5,
+                    left: 1,
+                    right: 2,
+                },
+                PackNode::Leaf(0.0),
+                PackNode::Leaf(high_right),
+            ]
+        };
+        let trees = [
+            stump(col("src_context"), 5.0),
+            stump(col("generator_rank"), 1.0),
+        ];
+        let ranker =
+            Ranker::from_bytes(pack(&trees, Binding::default(), 1.0, 0.0).unwrap()).unwrap();
+        let r = rank(&mut s, Some(&ranker), &q);
+        let proposed: Vec<usize> = (0..r.items.len())
+            .filter(|&i| r.items[i].proposed)
+            .collect();
+        assert!(!proposed.is_empty());
+        assert_eq!(r.order[..proposed.len()], proposed[..]);
+        let p = r.probabilities.unwrap();
+        assert!((p.iter().sum::<f32>() + r.none.unwrap() - 1.0).abs() < 1e-5);
+        assert!(r.order.windows(2).all(|o| p[o[0]] >= p[o[1]]));
     }
 
     #[test]

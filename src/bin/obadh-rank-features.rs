@@ -9,6 +9,9 @@
 //! with the inputs named by `rank::FEATURES` (printed by `--names`). Lines of one sentence should
 //! be consecutive and in order, so each thread's session reuses its cached context.
 //!
+//! "us" is the time the engine took for the query, in microseconds (with the trace, it includes
+//! the trace's own work).
+//!
 //! A query may carry "gold" (the intended word) for diagnosis only; the inputs never see it. The
 //! output then adds "trace": whether the gold was among the model's drawn words, the words the
 //! channel found as [word, channel score, log-probability in context, at a sentence start], and
@@ -89,9 +92,12 @@ fn process(
     };
     let gold = v.get("gold").and_then(Value::as_str);
     let mut trace = ProposalTrace::default();
+    let start = std::time::Instant::now();
     let items = rank::items_traced(session, &q, gold.map(|_| &mut trace));
+    let us = start.elapsed().as_micros() as u64;
     let mut out = json!({
         "id": v.get("id"),
+        "us": us,
         "items": items.iter().map(|i| json!({"t": i.text, "lit": i.literal, "g": i.generator_index, "p": i.proposed})).collect::<Vec<_>>(),
         "x": items.iter().map(|i| i.features.to_vec()).collect::<Vec<_>>(),
     });

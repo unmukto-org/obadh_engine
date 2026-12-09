@@ -124,10 +124,87 @@ def lgb_params():
                 num_threads=12, seed=7, lambdarank_truncation_level=4)
 
 
-def fit(train, mask, rounds=300):
+def fit(train, mask, names, rounds=300):
     import lightgbm as lgb
     X, y, g = stack([w for w in train if w["label"].any()])
-    return lgb.train(lgb_params(), lgb.Dataset(X * mask, y, group=g), rounds)
+    return lgb.train(lgb_params(), lgb.Dataset(X * mask, y, group=g, feature_name=names), rounds)
+
+
+# Calibration: turn one query's scores into probabilities for each item and for "none of these".
+QUERY_INPUTS = ["n_items", "roman_len", "literal_in_lexicon", "ctx_words", "ctx_unk_lp"]
+
+
+def query_features(w, s, col):
+    top = np.sort(s)[::-1]
+    x = w["x"]
+    return np.array([1.0, top[0], top[0] - top[1] if len(top) > 1 else 0.0, np.log(len(s)),
+                     x[:, col["has_channel"]].mean(), x[:, col["known"]].mean()]
+                    + [x[0, col[n]] for n in QUERY_INPUTS], dtype=np.float64)
+
+
+def target(w):
+    hits = np.flatnonzero(w["label"])
+    return int(hits[0]) if len(hits) else len(w["texts"])
+
+
+def probs_constant(params, s):
+    t, b = params
+    z = np.append(s / t, b); z -= z.max(); e = np.exp(z)
+    return e / e.sum()
+
+
+def probs_two_part(params, s, q):
+    t, w = params[0], params[1:]
+    p_in = 1 / (1 + np.exp(-np.clip(q @ w, -30, 30)))
+    z = s / t; z -= z.max(); e = np.exp(z)
+    return np.append(p_in * e / e.sum(), 1 - p_in)
+
+
+def fit_calibrators(words, scores, col):
+    from scipy.optimize import minimize
+    ts = [target(w) for w in words]
+    qs = [query_features(w, s, col) for w, s in zip(words, scores)]
+    mu = np.mean(qs, 0); sd = np.std(qs, 0); mu[0], sd[0] = 0, 1; sd[sd == 0] = 1
+    qs = [(q - mu) / sd for q in qs]
+
+    def nll_constant(p):
+        if p[0] <= 0.01:
+            return 1e9
+        return -np.mean([np.log(max(probs_constant(p, s)[t], 1e-12)) for s, t in zip(scores, ts)])
+    const = minimize(nll_constant, [1.0, 0.0], method="Nelder-Mead").x
+
+    def nll_two(p):
+        if p[0] <= 0.01:
+            return 1e9
+        return -np.mean([np.log(max(probs_two_part(p, s, q)[t], 1e-12)) for s, q, t in zip(scores, qs, ts)])
+    two = minimize(nll_two, np.concatenate([[1.0], np.zeros(len(qs[0]))]), method="L-BFGS-B").x
+    return {"constant": lambda w, s: probs_constant(const, s),
+            "two-part": lambda w, s: probs_two_part(two, s, (query_features(w, s, col) - mu) / sd)}, const, two
+
+
+def calibration_report(words, scores, calibrators):
+    """NLL, Brier, and reliability of the top item and of "none", per calibrator."""
+    out = {}
+    for name, f in calibrators.items():
+        nll, brier, top, none = [], [], [], []
+        for w, s in zip(words, scores):
+            p = f(w, s); t = target(w)
+            onehot = np.zeros(len(p)); onehot[t] = 1
+            nll.append(-np.log(max(p[t], 1e-12))); brier.append(((p - onehot) ** 2).sum())
+            i = int(np.argmax(p[:-1])); top.append((p[i], i == t)); none.append((p[-1], t == len(p) - 1))
+
+        def ece(pairs, bins=10):
+            pairs = np.array(pairs, dtype=np.float64); e = 0.0; rows = []
+            for k in range(bins):
+                m = (pairs[:, 0] >= k / bins) & (pairs[:, 0] < (k + 1) / bins + (k == bins - 1))
+                if m.any():
+                    conf, acc = pairs[m, 0].mean(), pairs[m, 1].mean()
+                    e += m.mean() * abs(conf - acc); rows.append((k, int(m.sum()), conf, acc))
+            return e, rows
+        out[name] = {"nll": float(np.mean(nll)), "brier": float(np.mean(brier)),
+                     "top_ece": ece(top)[0], "none_ece": ece(none)[0], "top_bins": ece(top)[1], "none_bins": ece(none)[1],
+                     "none_rate": float(np.mean([x[1] for x in none])), "none_mean_p": float(np.mean([x[0] for x in none]))}
+    return out
 
 
 def predict(model, mask, words, rounds=None):
@@ -145,7 +222,9 @@ def table(title, rows):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--feat", required=True)
-    ap.add_argument("--out"); a = ap.parse_args()
+    ap.add_argument("--out"); ap.add_argument("--variants", default=",".join(VARIANTS))
+    a = ap.parse_args()
+    variants = a.variants.split(",")
     names = json.loads(os.popen(os.path.join(here, "..", "..", "..", "target", "release",
                                              "obadh-rank-features") + " --names").read())
 
@@ -153,7 +232,7 @@ def main():
         return np.array([0 if n in drop else 1 for n in names], dtype=np.float32)
     full = mask(set())
     data = {}
-    for v in VARIANTS:
+    for v in variants:
         for s in SETS:
             for c in ["auto", "gold"] + (["literal"] if v == "clean" else []):
                 for p in ["base", "aug"]:
@@ -172,13 +251,13 @@ def main():
     }
     models = {}
     for name, (pool, m) in specs.items():
-        models[name] = fit(train[pool], m)
+        models[name] = fit(train[pool], m, names)
         print(f"trained {name}", flush=True)
 
     report, outcomes = {}, {}
     for c in ["auto", "gold", "literal"]:
         for s in SETS:
-            for v in VARIANTS:
+            for v in variants:
                 if (v, s, c, "base") not in data:
                     continue
                 base = [w for w in data[(v, s, c, "base")] if w["part"] == "select"]
@@ -210,7 +289,7 @@ def main():
                 outcomes[key] = (base, outs)
 
     for c in ["auto", "gold"]:
-        for v in ["clean", "s6"]:
+        for v in [x for x in ("clean", "s6") if x in variants]:
             print(f"\n## by words before, context {c}, {v}: bar2 / bar5 over words needing a fix (all words in brackets)")
             for s in SETS:
                 r = report[f"{s}|{v}|{c}"]["systems"]
@@ -237,6 +316,28 @@ def main():
             o = [outcome(w, r) for w, r in zip(ws, ranked_by(ws, predict(m, full, ws, rounds)))]
             cells.append(f"{rounds}: {100 * np.mean([x['bar2'] for x in o]):.2f}/{100 * np.mean([x['bar5'] for x in o]):.2f}")
         print(f"{s:14} " + "  ".join(cells))
+    print("\n## calibration of aug: + both (fitted on the calibration part, auto contexts, every variant;"
+          " reported on the select part)")
+    col = {n: i for i, n in enumerate(names)}
+    calib = [w for (v, s, c, p), ws in data.items() if p == "aug" and c == "auto" for w in ws if w["part"] == "calib"]
+    cal_s = predict(m, full, calib)
+    cals, const, two = fit_calibrators(calib, cal_s, col)
+    print(f"constant: T {const[0]:.3f}, none {const[1]:.3f}; two-part: T {two[0]:.3f}")
+    report["calibration"] = {"constant": list(map(float, const)), "two_part": list(map(float, two))}
+    slices = {"all": lambda v, w: True, "clean": lambda v, w: v == "clean", "noisy": lambda v, w: v != "clean",
+              "literal not in lexicon": lambda v, w: w["x"][0, col["literal_in_lexicon"]] == 0,
+              "pool <= 4": lambda v, w: len(w["texts"]) <= 4, "pool > 8": lambda v, w: len(w["texts"]) > 8}
+    sel_all = [(v, w) for (v, s, c, p), ws in data.items() if p == "aug" and c == "auto" for w in ws if w["part"] == "select"]
+    sel_scores = predict(m, full, [w for _, w in sel_all])
+    for sname, pred in slices.items():
+        idx = [i for i, (v, w) in enumerate(sel_all) if pred(v, w)]
+        if not idx:
+            continue
+        r = calibration_report([sel_all[i][1] for i in idx], [sel_scores[i] for i in idx], cals)
+        report["calibration"][sname] = r
+        print(f"{sname:24} n={len(idx):6}  " + "  ".join(
+            f"{k}: nll {x['nll']:.3f} brier {x['brier']:.3f} top-ece {x['top_ece']:.3f} none-ece {x['none_ece']:.3f}"
+            f" (none {100 * x['none_rate']:.1f}% vs p {100 * x['none_mean_p']:.1f}%)" for k, x in r.items()))
     imp = m.feature_importance("gain"); tot = imp.sum()
     print("\n## aug: + both, gain share: " + ", ".join(f"{names[i]} {100 * imp[i] / tot:.1f}" for i in np.argsort(-imp)[:18]))
     if a.out:

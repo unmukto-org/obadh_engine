@@ -223,17 +223,27 @@ Two consumers, kept apart:
 Candidates: the literal, the generator's candidates, and up to three words the model proposes: the
 model's 200 most likely next words are searched with the transliteration channel (its lexicon
 search run over a lexicon of just those words), and the best by channel score plus model score are
-added. This is the noisy-channel pairing used by typing systems generally: the model says which
-words fit the sentence, the channel says which words explain the letters typed.
+added. This is a retrieval step in the spirit of the noisy-channel pairing typing systems use (the
+model says which words fit the sentence, the channel which words explain the letters typed); the
+sum is not a factored posterior, and the ranker sees both scores separately. The caps (draw 200,
+20 matches, keep 3) are resource bounds; widening the draw is measured on dev for bar gain and
+latency before it changes. No item but the literal may be a word the safety list hides, alone or
+after the previous word, whichever source offered it.
 
-Inputs (`src/rank.rs`, `FEATURES`), all computed by the engine: candidate provenance including
+Inputs (`src/rank/mod.rs`, `FEATURES`), all computed by the engine: candidate provenance including
 "proposed by the model", per-channel input and repair costs with missing flags, calibrated
 transliteration confidence, literal and candidate log frequencies, input length and edit count;
 the channel's joint log-probability of the typed letters and each candidate (an exact forward pass
 over graphone segmentations, so every candidate is scored the same way), its margin to the best
 and its rank; the model's log-probability of each candidate in the committed context, its rank,
 margins to the literal and to the best, the lift against `<s>`, known flags; the sum of channel and
-model scores and its margin to the best; the number of words before. Personal learning enters
+model scores and its margin to the best; the number of words before; the context's total
+probability of a word the model does not know. A word the model does not know carries no
+word-level model evidence (its known flag is 0 and its model inputs are missing), and every
+relative model input compares known words only, so an unknown candidate never moves a known
+candidate's inputs. The channel's forward pass prunes a partial path only against paths that have
+read the same letters and written the same part of the word; the unpruned sum is kept as a test
+oracle. Personal learning enters
 through the model probability itself (5.2), not as a separate input, because no training data
 exists for a separate one. Excluded: the lab's character and word n-grams, synthetic touch
 features, and every feature computed from hand-written phonetic keys (`sounds_same`,
@@ -253,6 +263,15 @@ the pool. It is not a probability that replacing the user's text is safe, and th
 replacement meaning. The ranker artifact is bound to its feature version, the generator and
 lexicon fingerprints and the model fingerprint; on a mismatch the engine returns the generator's
 order without probabilities (I4).
+
+The artifact (`OBRANK01`, `src/rank/ranker.rs`) holds the trees with split thresholds rounded down
+to f32 (inputs are f32, so every split decides as in training) and leaves as the trainer's doubles
+summed in tree order, so the engine's scores equal the trainer's bit for bit;
+`obadh-rank-pack --check` verifies that against golden scores written at export. The loader checks
+sizes, checksum, forward-only links (evaluation always ends) and calibration values. Calibration
+is chosen by measurement on the calibration part: a temperature with a constant "none" score, or a
+two-part form (a logistic probability that the intended word is among the items, times a
+temperature softmax over them), by NLL, Brier and reliability on held-out rows.
 
 ### 7.4 Measurement
 

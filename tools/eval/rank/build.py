@@ -44,6 +44,7 @@ def main():
     ap.add_argument("--keep", type=int, help="proposals kept per query (aug; engine default if unset)")
     ap.add_argument("--limit-sentences", type=int, help="first N sentences of the select part only (sweeps)")
     ap.add_argument("--diag", action="store_true", help="trace where the intended word stands (slower)")
+    ap.add_argument("--tool", help="obadh-rank-features binary (default: this checkout's release build)")
     ap.add_argument("--model", default=os.path.join(repo, "models", "obadh-lm.obnlm"))
     ap.add_argument("--translit", default=os.path.join(repo, "data", "autocorrect", "models", "translit.bin"),
                     help="transliteration channel ('' to rank without it)")
@@ -71,7 +72,7 @@ def main():
             word = {"auto": auto_commit, "literal": literal_commit, "gold": r["gold"]}[a.ctx]
             committed.append(word)
             correct += norm(word) == norm(r["gold"])
-    bin_ = os.path.join(repo, "target", "release", "obadh-rank-features")
+    bin_ = a.tool or os.path.join(repo, "target", "release", "obadh-rank-features")
     cmd = [bin_, "--model", a.model] + (["--translit", a.translit] if a.translit else [])
     if a.pool == "base":
         cmd.append("--no-proposals")
