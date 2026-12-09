@@ -21,6 +21,7 @@ const HEADER_LEN: usize = 104;
 const TABLE_ENTRY_LEN: usize = 56;
 const KIND_F32: u32 = 0;
 const KIND_I8: u32 = 1;
+const KIND_F16: u32 = 2;
 const MAX_BANDS: usize = 4;
 pub const BOS: &str = "<s>";
 pub const UNK: &str = "<unk>";
@@ -55,14 +56,16 @@ impl fmt::Display for NeuralLoadError {
 impl Error for NeuralLoadError {}
 
 /// An int8 matrix: `rows` rows of `cols` values, value = `q[r][c] * scale[r]`.
-/// A weight matrix: int8 rows with one f32 scale each (value = `q[r][c] * scale[r]`), or, for the
-/// few small matrices whose rounding flips near-tied words, plain f32 in `dense`.
+/// A weight matrix: int8 rows with one f32 scale each (value = `q[r][c] * scale[r]`); plain f32 in
+/// `dense` for the small projections whose rounding flips near-tied words; or IEEE half floats read
+/// in place from `half` for the rare-word table (one dominant column makes per-row int8 too coarse).
 struct Q8<'a> {
     rows: usize,
     cols: usize,
     scale: Vec<f32>,
     q: &'a [u8],
     dense: Vec<f32>,
+    half: &'a [u8],
 }
 
 impl Q8<'_> {
@@ -71,9 +74,49 @@ impl Q8<'_> {
         &self.q[r * self.cols..(r + 1) * self.cols]
     }
 
+    /// `dot(row r, x)`, whatever the storage.
+    #[inline]
+    fn row_dot(&self, r: usize, x: &[f32]) -> f32 {
+        if !self.half.is_empty() {
+            let row = &self.half[2 * r * self.cols..2 * (r + 1) * self.cols];
+            return row
+                .chunks_exact(2)
+                .zip(x)
+                .map(|(h, &v)| f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v)
+                .sum();
+        }
+        if !self.dense.is_empty() {
+            return dot_f32(&self.dense[r * self.cols..(r + 1) * self.cols], x);
+        }
+        dot_q8(self.row(r), x) * self.scale[r]
+    }
+
+    /// Row `r` as f32 values.
+    fn row_values(&self, r: usize, out: &mut [f32]) {
+        for (c, o) in out.iter_mut().enumerate().take(self.cols) {
+            let at = r * self.cols + c;
+            *o = if !self.half.is_empty() {
+                f16_to_f32(u16::from_le_bytes([
+                    self.half[2 * at],
+                    self.half[2 * at + 1],
+                ]))
+            } else if !self.dense.is_empty() {
+                self.dense[at]
+            } else {
+                f32::from(self.q[at] as i8) * self.scale[r]
+            };
+        }
+    }
+
     /// `out[r] = dot(row r, x)` for every row.
     fn matvec(&self, x: &[f32], out: &mut [f32]) {
         debug_assert_eq!(x.len(), self.cols);
+        if !self.half.is_empty() {
+            for (r, o) in out.iter_mut().enumerate().take(self.rows) {
+                *o = self.row_dot(r, x);
+            }
+            return;
+        }
         if !self.dense.is_empty() {
             for (o, row) in out.iter_mut().zip(self.dense.chunks_exact(self.cols)) {
                 *o = dot_f32(row, x);
@@ -88,6 +131,16 @@ impl Q8<'_> {
     /// `out += sum_r x[r] * row r` (a row-vector times this matrix).
     fn vecmat_acc(&self, x: &[f32], out: &mut [f32]) {
         debug_assert_eq!(x.len(), self.rows);
+        if !self.half.is_empty() {
+            let mut row = vec![0.0; self.cols];
+            for (r, &xr) in x.iter().enumerate() {
+                self.row_values(r, &mut row);
+                for (o, &w) in out.iter_mut().zip(&row) {
+                    *o += xr * w;
+                }
+            }
+            return;
+        }
         if !self.dense.is_empty() {
             for (&xr, row) in x.iter().zip(self.dense.chunks_exact(self.cols)) {
                 for (o, &w) in out.iter_mut().zip(row) {
@@ -107,6 +160,30 @@ impl Q8<'_> {
 
 /// Sixteen independent lanes so the compiler can keep them in vector registers; a single
 /// running f32 sum cannot be vectorized, because reordering float additions changes the result.
+/// IEEE 754 binary16 to f32 (normals, subnormals, infinities, NaN).
+#[inline]
+fn f16_to_f32(h: u16) -> f32 {
+    let sign = u32::from(h >> 15) << 31;
+    let exp = u32::from((h >> 10) & 0x1f);
+    let man = u32::from(h & 0x3ff);
+    let bits = match (exp, man) {
+        (0, 0) => sign,
+        (0, m) => {
+            // Subnormal: shift the mantissa up until its leading bit is the implicit one.
+            let mut e = 113u32;
+            let mut m = m;
+            while m & 0x400 == 0 {
+                m <<= 1;
+                e -= 1;
+            }
+            sign | (e << 23) | ((m & 0x3ff) << 13)
+        }
+        (0x1f, m) => sign | 0x7f80_0000 | (m << 13),
+        (e, m) => sign | ((e + 112) << 23) | (m << 13),
+    };
+    f32::from_bits(bits)
+}
+
 #[inline]
 fn dot_f32(w: &[f32], x: &[f32]) -> f32 {
     const L: usize = 16;
@@ -252,7 +329,7 @@ impl<'a> NeuralLm<'a> {
             let &(kind, r, c, off) = table
                 .get(name)
                 .ok_or_else(|| NeuralLoadError::MissingTensor(name.into()))?;
-            if r != rows || c != cols || (kind != KIND_I8 && kind != KIND_F32) {
+            if r != rows || c != cols || !matches!(kind, KIND_I8 | KIND_F32 | KIND_F16) {
                 return Err(NeuralLoadError::TensorShape(name.into()));
             }
             if kind == KIND_F32 {
@@ -263,6 +340,20 @@ impl<'a> NeuralLm<'a> {
                     scale: Vec::new(),
                     q: &[],
                     dense,
+                    half: &[],
+                });
+            }
+            if kind == KIND_F16 {
+                let half = b
+                    .get(off..off + 2 * rows * cols)
+                    .ok_or(NeuralLoadError::Truncated("tensor data"))?;
+                return Ok(Q8 {
+                    rows,
+                    cols,
+                    scale: Vec::new(),
+                    q: &[],
+                    dense: Vec::new(),
+                    half,
                 });
             }
             let scale = f32s(b, off, rows, "tensor data")?;
@@ -275,6 +366,7 @@ impl<'a> NeuralLm<'a> {
                 scale,
                 q,
                 dense: Vec::new(),
+                half: &[],
             })
         };
         let vecf = |name: &str, n: usize| -> Result<Vec<f32>, NeuralLoadError> {
@@ -292,10 +384,6 @@ impl<'a> NeuralLm<'a> {
         for i in 0..nb {
             let di = u32_at(b, 72 + 4 * i, "header")? as usize;
             let e = q8(&format!("emb.{i}"), edges[i + 1] - edges[i], di)?;
-            if !e.dense.is_empty() {
-                // Word rows are read one at a time as int8; the tables must stay quantized.
-                return Err(NeuralLoadError::TensorShape(format!("emb.{i}")));
-            }
             emb.push(e);
             proj.push(q8(&format!("proj.{i}"), di, dim)?);
         }
@@ -412,9 +500,7 @@ impl<'a> NeuralLm<'a> {
         let row = id - self.edges[i];
         let e = &self.emb[i];
         let mut x = vec![0.0; e.cols];
-        for (c, xc) in x.iter_mut().enumerate() {
-            *xc = f32::from(e.row(row)[c] as i8) * e.scale[row];
-        }
+        e.row_values(row, &mut x);
         out.iter_mut().for_each(|o| *o = 0.0);
         self.proj[i].vecmat_acc(&x, out);
         let s = (self.dim as f32).sqrt();
@@ -566,7 +652,7 @@ impl<'a> NeuralLm<'a> {
             });
             let e = &self.emb[band];
             let row = id - self.edges[band];
-            let logit = dot_q8(e.row(row), zb) * e.scale[row];
+            let logit = e.row_dot(row, zb);
             out.push(head[n0 + band - 1] + logit - st.lse_tail[band].unwrap_or(0.0));
         }
         out
@@ -729,6 +815,22 @@ mod tests {
             .iter()
             .map(|x| x.as_f64().unwrap() as f32)
             .collect()
+    }
+
+    #[test]
+    fn half_floats_decode() {
+        for (h, want) in [
+            (0x0000u16, 0.0f32),
+            (0x3c00, 1.0),
+            (0xc000, -2.0),
+            (0x3555, 0.333_251_95),
+            (0x7bff, 65504.0),
+            (0x0001, 5.960_464_5e-8),
+            (0x03ff, 6.097_555e-5),
+        ] {
+            assert_eq!(f16_to_f32(h), want, "half {h:#06x}");
+        }
+        assert!(f16_to_f32(0x7c00).is_infinite() && f16_to_f32(0x7e00).is_nan());
     }
 
     #[test]
