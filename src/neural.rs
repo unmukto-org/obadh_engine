@@ -1,0 +1,710 @@
+//! On-device neural word language model (`OBNEURALLM_V1`).
+//!
+//! One model answers one question: how likely is each word to come next, given the words so far.
+//! Autocorrect asks it about the candidates for the word being typed; suggestions ask it for the
+//! most likely next words. The network is a small decoder transformer (RMSNorm, rotary positions,
+//! grouped-query attention, SwiGLU) with one adaptive word table shared by input and output, so
+//! rare words cost few bytes. Weights are int8 with one f32 scale per row and are read straight
+//! from the artifact bytes, which callers memory-map; only scales and norms are copied out.
+//!
+//! [`NeuralState`] keeps the attention keys and values of the words already seen, so adding a word
+//! costs one position through the network rather than the whole sentence again.
+
+use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
+use std::str;
+
+pub const MAGIC: &[u8; 16] = b"OBNEURALLM_V1\0\0\0";
+pub const VERSION: u32 = 1;
+const HEADER_LEN: usize = 104;
+const TABLE_ENTRY_LEN: usize = 56;
+const KIND_F32: u32 = 0;
+const KIND_I8: u32 = 1;
+const MAX_BANDS: usize = 4;
+pub const BOS: &str = "<s>";
+pub const UNK: &str = "<unk>";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NeuralLoadError {
+    InvalidMagic,
+    UnsupportedVersion(u32),
+    Truncated(&'static str),
+    InvalidHeader(&'static str),
+    MissingTensor(String),
+    TensorShape(String),
+    InvalidVocabulary,
+}
+
+impl fmt::Display for NeuralLoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidMagic => f.write_str("neural LM artifact has an invalid magic header"),
+            Self::UnsupportedVersion(v) => {
+                write!(f, "neural LM artifact version {v} is not supported")
+            }
+            Self::Truncated(what) => write!(f, "neural LM artifact is truncated in {what}"),
+            Self::InvalidHeader(what) => write!(f, "neural LM artifact header is invalid: {what}"),
+            Self::MissingTensor(name) => write!(f, "neural LM artifact lacks tensor {name}"),
+            Self::TensorShape(name) => write!(f, "neural LM tensor {name} has an unexpected shape"),
+            Self::InvalidVocabulary => f.write_str("neural LM vocabulary section is invalid"),
+        }
+    }
+}
+
+impl Error for NeuralLoadError {}
+
+/// An int8 matrix: `rows` rows of `cols` values, value = `q[r][c] * scale[r]`.
+struct Q8<'a> {
+    rows: usize,
+    cols: usize,
+    scale: Vec<f32>,
+    q: &'a [u8],
+}
+
+impl Q8<'_> {
+    #[inline]
+    fn row(&self, r: usize) -> &[u8] {
+        &self.q[r * self.cols..(r + 1) * self.cols]
+    }
+
+    /// `out[r] = dot(row r, x)` for every row.
+    fn matvec(&self, x: &[f32], out: &mut [f32]) {
+        debug_assert_eq!(x.len(), self.cols);
+        for (r, o) in out.iter_mut().enumerate().take(self.rows) {
+            *o = dot_q8(self.row(r), x) * self.scale[r];
+        }
+    }
+
+    /// `out += sum_r x[r] * row r` (a row-vector times this matrix).
+    fn vecmat_acc(&self, x: &[f32], out: &mut [f32]) {
+        debug_assert_eq!(x.len(), self.rows);
+        for (r, &xr) in x.iter().enumerate() {
+            let s = xr * self.scale[r];
+            for (o, &q) in out.iter_mut().zip(self.row(r)) {
+                *o += s * f32::from(q as i8);
+            }
+        }
+    }
+}
+
+#[inline]
+fn dot_q8(q: &[u8], x: &[f32]) -> f32 {
+    let mut acc = [0.0f32; 4];
+    let chunks = q.len() / 4;
+    for i in 0..chunks {
+        let j = i * 4;
+        acc[0] += f32::from(q[j] as i8) * x[j];
+        acc[1] += f32::from(q[j + 1] as i8) * x[j + 1];
+        acc[2] += f32::from(q[j + 2] as i8) * x[j + 2];
+        acc[3] += f32::from(q[j + 3] as i8) * x[j + 3];
+    }
+    let mut s = acc[0] + acc[1] + acc[2] + acc[3];
+    for j in chunks * 4..q.len() {
+        s += f32::from(q[j] as i8) * x[j];
+    }
+    s
+}
+
+struct Layer<'a> {
+    n1: Vec<f32>,
+    qkv: Q8<'a>,
+    o: Q8<'a>,
+    n2: Vec<f32>,
+    up: Q8<'a>,
+    down: Q8<'a>,
+}
+
+/// A loaded model. Borrows the artifact bytes; keep them alive (for example, memory-mapped).
+pub struct NeuralLm<'a> {
+    pub vocab_size: usize,
+    pub dim: usize,
+    pub layers_n: usize,
+    pub heads: usize,
+    pub kv_heads: usize,
+    pub ctx: usize,
+    edges: Vec<usize>,
+    emb: Vec<Q8<'a>>,
+    proj: Vec<Q8<'a>>,
+    cluster: Q8<'a>,
+    layers: Vec<Layer<'a>>,
+    norm: Vec<f32>,
+    cos: Vec<f32>,
+    sin: Vec<f32>,
+    words: Vec<&'a str>,
+    index: HashMap<&'a str, u32>,
+    pub bos: u32,
+    pub unk: u32,
+}
+
+fn u32_at(b: &[u8], at: usize, what: &'static str) -> Result<u32, NeuralLoadError> {
+    b.get(at..at + 4)
+        .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+        .ok_or(NeuralLoadError::Truncated(what))
+}
+
+fn f32s(b: &[u8], at: usize, n: usize, what: &'static str) -> Result<Vec<f32>, NeuralLoadError> {
+    let s = b
+        .get(at..at + 4 * n)
+        .ok_or(NeuralLoadError::Truncated(what))?;
+    Ok(s.chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect())
+}
+
+fn align16(n: usize) -> usize {
+    (n + 15) / 16 * 16
+}
+
+impl<'a> NeuralLm<'a> {
+    pub fn from_bytes(b: &'a [u8]) -> Result<Self, NeuralLoadError> {
+        if b.get(..16) != Some(&MAGIC[..]) {
+            return Err(NeuralLoadError::InvalidMagic);
+        }
+        let version = u32_at(b, 16, "header")?;
+        if version != VERSION {
+            return Err(NeuralLoadError::UnsupportedVersion(version));
+        }
+        if b.len() < HEADER_LEN {
+            return Err(NeuralLoadError::Truncated("header"));
+        }
+        let h = |i: usize| u32_at(b, 20 + 4 * i, "header").map(|v| v as usize);
+        let (vocab, dim, layers_n, heads, kv_heads, ff, ctx, nb) =
+            (h(0)?, h(1)?, h(2)?, h(3)?, h(4)?, h(5)?, h(6)?, h(7)?);
+        if nb == 0
+            || nb > MAX_BANDS
+            || heads == 0
+            || kv_heads == 0
+            || heads % kv_heads != 0
+            || dim % heads != 0
+        {
+            return Err(NeuralLoadError::InvalidHeader("shape"));
+        }
+        let dh = dim / heads;
+        if dh % 2 != 0 || ctx == 0 || vocab < 2 {
+            return Err(NeuralLoadError::InvalidHeader("shape"));
+        }
+        let mut edges = Vec::with_capacity(nb + 1);
+        for i in 0..=nb {
+            edges.push(u32_at(b, 52 + 4 * i, "header")? as usize);
+        }
+        if edges[0] != 0 || edges[nb] != vocab || edges.windows(2).any(|w| w[0] >= w[1]) {
+            return Err(NeuralLoadError::InvalidHeader("band edges"));
+        }
+        let rope_base = f32::from_le_bytes(b[88..92].try_into().unwrap());
+        let ntens = u32_at(b, 92, "header")? as usize;
+        let vbytes = u32_at(b, 96, "header")? as usize;
+
+        let table_at = align16(HEADER_LEN);
+        let mut table: HashMap<String, (u32, usize, usize, usize)> = HashMap::new();
+        for k in 0..ntens {
+            let e = table_at + k * TABLE_ENTRY_LEN;
+            let raw = b
+                .get(e..e + TABLE_ENTRY_LEN)
+                .ok_or(NeuralLoadError::Truncated("tensor table"))?;
+            let name_end = raw[..32].iter().position(|&c| c == 0).unwrap_or(32);
+            let name = str::from_utf8(&raw[..name_end])
+                .map_err(|_| NeuralLoadError::InvalidHeader("tensor name"))?;
+            let kind = u32_at(raw, 32, "tensor table")?;
+            let rows = u32_at(raw, 36, "tensor table")? as usize;
+            let cols = u32_at(raw, 40, "tensor table")? as usize;
+            let off = u64::from_le_bytes(raw[48..56].try_into().unwrap()) as usize;
+            table.insert(name.to_string(), (kind, rows, cols, off));
+        }
+        let q8 = |name: &str, rows: usize, cols: usize| -> Result<Q8<'a>, NeuralLoadError> {
+            let &(kind, r, c, off) = table
+                .get(name)
+                .ok_or_else(|| NeuralLoadError::MissingTensor(name.into()))?;
+            if kind != KIND_I8 || r != rows || c != cols {
+                return Err(NeuralLoadError::TensorShape(name.into()));
+            }
+            let scale = f32s(b, off, rows, "tensor data")?;
+            let q = b
+                .get(off + 4 * rows..off + 4 * rows + rows * cols)
+                .ok_or(NeuralLoadError::Truncated("tensor data"))?;
+            Ok(Q8 {
+                rows,
+                cols,
+                scale,
+                q,
+            })
+        };
+        let vecf = |name: &str, n: usize| -> Result<Vec<f32>, NeuralLoadError> {
+            let &(kind, r, c, off) = table
+                .get(name)
+                .ok_or_else(|| NeuralLoadError::MissingTensor(name.into()))?;
+            if kind != KIND_F32 || r * c != n {
+                return Err(NeuralLoadError::TensorShape(name.into()));
+            }
+            f32s(b, off, n, "tensor data")
+        };
+
+        let mut emb = Vec::with_capacity(nb);
+        let mut proj = Vec::with_capacity(nb);
+        for i in 0..nb {
+            let di = u32_at(b, 72 + 4 * i, "header")? as usize;
+            emb.push(q8(&format!("emb.{i}"), edges[i + 1] - edges[i], di)?);
+            proj.push(q8(&format!("proj.{i}"), di, dim)?);
+        }
+        let cluster = q8("cluster", nb - 1, dim)?;
+        let qkv_rows = (heads + 2 * kv_heads) * dh;
+        let mut layers = Vec::with_capacity(layers_n);
+        for l in 0..layers_n {
+            let p = format!("blocks.{l}.");
+            layers.push(Layer {
+                n1: vecf(&(p.clone() + "n1"), dim)?,
+                qkv: q8(&(p.clone() + "qkv"), qkv_rows, dim)?,
+                o: q8(&(p.clone() + "o"), dim, dim)?,
+                n2: vecf(&(p.clone() + "n2"), dim)?,
+                up: q8(&(p.clone() + "up"), 2 * ff, dim)?,
+                down: q8(&(p + "down"), dim, ff)?,
+            });
+        }
+        let norm = vecf("norm", dim)?;
+
+        let vocab_at = align16(table_at + ntens * TABLE_ENTRY_LEN);
+        let offs_len = 4 * (vocab + 1);
+        let bytes_at = vocab_at + offs_len;
+        let text = b
+            .get(bytes_at..bytes_at + vbytes)
+            .ok_or(NeuralLoadError::Truncated("vocabulary"))?;
+        let mut words = Vec::with_capacity(vocab);
+        let mut index = HashMap::with_capacity(vocab);
+        let mut prev = u32_at(b, vocab_at, "vocabulary")? as usize;
+        for i in 0..vocab {
+            let next = u32_at(b, vocab_at + 4 * (i + 1), "vocabulary")? as usize;
+            let w = text
+                .get(prev..next)
+                .and_then(|s| str::from_utf8(s).ok())
+                .ok_or(NeuralLoadError::InvalidVocabulary)?;
+            words.push(w);
+            index.insert(w, i as u32);
+            prev = next;
+        }
+        let bos = *index.get(BOS).ok_or(NeuralLoadError::InvalidVocabulary)?;
+        let unk = *index.get(UNK).ok_or(NeuralLoadError::InvalidVocabulary)?;
+
+        let half = dh / 2;
+        let mut cos = vec![0.0; ctx * half];
+        let mut sin = vec![0.0; ctx * half];
+        for t in 0..ctx {
+            for j in 0..half {
+                let inv = 1.0 / (rope_base as f64).powf((2 * j) as f64 / dh as f64);
+                let a = t as f64 * inv;
+                cos[t * half + j] = a.cos() as f32;
+                sin[t * half + j] = a.sin() as f32;
+            }
+        }
+        Ok(Self {
+            vocab_size: vocab,
+            dim,
+            layers_n,
+            heads,
+            kv_heads,
+            ctx,
+            edges,
+            emb,
+            proj,
+            cluster,
+            layers,
+            norm,
+            cos,
+            sin,
+            words,
+            index,
+            bos,
+            unk,
+        })
+    }
+
+    pub fn word(&self, id: u32) -> Option<&'a str> {
+        self.words.get(id as usize).copied()
+    }
+
+    /// The id of `word`, or `<unk>` when the model does not know it.
+    pub fn id(&self, word: &str) -> u32 {
+        self.index.get(word).copied().unwrap_or(self.unk)
+    }
+
+    pub fn knows(&self, word: &str) -> bool {
+        self.index.contains_key(word)
+    }
+
+    fn band_of(&self, id: usize) -> usize {
+        (0..self.edges.len() - 1)
+            .find(|&i| id < self.edges[i + 1])
+            .unwrap_or(0)
+    }
+
+    fn embed(&self, id: u32, out: &mut [f32]) {
+        let id = (id as usize).min(self.vocab_size - 1);
+        let i = self.band_of(id);
+        let row = id - self.edges[i];
+        let e = &self.emb[i];
+        let mut x = vec![0.0; e.cols];
+        for (c, xc) in x.iter_mut().enumerate() {
+            *xc = f32::from(e.row(row)[c] as i8) * e.scale[row];
+        }
+        out.iter_mut().for_each(|o| *o = 0.0);
+        self.proj[i].vecmat_acc(&x, out);
+        let s = (self.dim as f32).sqrt();
+        out.iter_mut().for_each(|o| *o *= s);
+    }
+
+    pub fn new_state(&self) -> NeuralState {
+        let kvd = self.kv_heads * (self.dim / self.heads);
+        NeuralState {
+            tokens: Vec::new(),
+            k: vec![0.0; self.layers_n * self.ctx * kvd],
+            v: vec![0.0; self.layers_n * self.ctx * kvd],
+            hidden: vec![0.0; self.dim],
+            has_hidden: false,
+            lse_tail: Vec::new(),
+        }
+    }
+
+    /// Feed one word id. When the window is full, the older half is dropped and the rest replayed.
+    pub fn push(&self, st: &mut NeuralState, id: u32) {
+        if st.tokens.len() == self.ctx {
+            let keep: Vec<u32> = st.tokens[self.ctx / 2..].to_vec();
+            st.tokens.clear();
+            for t in keep {
+                self.step(st, t);
+            }
+        }
+        self.step(st, id);
+    }
+
+    fn step(&self, st: &mut NeuralState, id: u32) {
+        let (d, h, kvh) = (self.dim, self.heads, self.kv_heads);
+        let dh = d / h;
+        let half = dh / 2;
+        let kvd = kvh * dh;
+        let pos = st.tokens.len();
+        st.tokens.push(id);
+        let mut x = vec![0.0; d];
+        self.embed(id, &mut x);
+        let mut xn = vec![0.0; d];
+        let mut qkv = vec![0.0; (h + 2 * kvh) * dh];
+        let mut att = vec![0.0; d];
+        let mut tmp = vec![0.0; d];
+        let mut scores = vec![0.0; pos + 1];
+        for (l, layer) in self.layers.iter().enumerate() {
+            rms(&x, &layer.n1, &mut xn);
+            layer.qkv.matvec(&xn, &mut qkv);
+            let (q, rest) = qkv.split_at_mut(h * dh);
+            let (k, v) = rest.split_at_mut(kvd);
+            let (c, s) = (
+                &self.cos[pos * half..(pos + 1) * half],
+                &self.sin[pos * half..(pos + 1) * half],
+            );
+            for head in q.chunks_exact_mut(dh).chain(k.chunks_exact_mut(dh)) {
+                rotate(head, c, s);
+            }
+            let base = (l * self.ctx + pos) * kvd;
+            st.k[base..base + kvd].copy_from_slice(k);
+            st.v[base..base + kvd].copy_from_slice(v);
+            let inv = 1.0 / (dh as f32).sqrt();
+            for hh in 0..h {
+                let g = hh / (h / kvh);
+                let qh = &q[hh * dh..(hh + 1) * dh];
+                let mut mx = f32::NEG_INFINITY;
+                for (t, sc) in scores.iter_mut().enumerate() {
+                    let kt = &st.k[(l * self.ctx + t) * kvd + g * dh..][..dh];
+                    *sc = qh.iter().zip(kt).map(|(a, b)| a * b).sum::<f32>() * inv;
+                    mx = mx.max(*sc);
+                }
+                let mut z = 0.0;
+                for sc in scores.iter_mut() {
+                    *sc = (*sc - mx).exp();
+                    z += *sc;
+                }
+                let out = &mut att[hh * dh..(hh + 1) * dh];
+                out.iter_mut().for_each(|o| *o = 0.0);
+                for (t, sc) in scores.iter().enumerate() {
+                    let vt = &st.v[(l * self.ctx + t) * kvd + g * dh..][..dh];
+                    let w = sc / z;
+                    for (o, vv) in out.iter_mut().zip(vt) {
+                        *o += w * vv;
+                    }
+                }
+            }
+            layer.o.matvec(&att, &mut tmp);
+            x.iter_mut().zip(&tmp).for_each(|(a, b)| *a += b);
+            rms(&x, &layer.n2, &mut xn);
+            let ff = layer.down.cols;
+            let mut gu = vec![0.0; 2 * ff];
+            layer.up.matvec(&xn, &mut gu);
+            let (g, u) = gu.split_at_mut(ff);
+            for (gg, uu) in g.iter_mut().zip(u.iter()) {
+                *gg = *gg / (1.0 + (-*gg).exp()) * uu;
+            }
+            layer.down.matvec(g, &mut tmp);
+            x.iter_mut().zip(&tmp).for_each(|(a, b)| *a += b);
+        }
+        rms(&x, &self.norm, &mut st.hidden);
+        st.has_hidden = true;
+        st.lse_tail.clear();
+    }
+
+    /// Logits of every word in band `i` for the current hidden state.
+    fn band_logits(&self, i: usize, hv: &[f32]) -> Vec<f32> {
+        let mut z = vec![0.0; self.proj[i].rows];
+        self.proj[i].matvec(hv, &mut z);
+        let mut out = vec![0.0; self.emb[i].rows];
+        self.emb[i].matvec(&z, &mut out);
+        out
+    }
+
+    fn head(&self, hv: &[f32]) -> Vec<f32> {
+        let mut head = self.band_logits(0, hv);
+        let mut cl = vec![0.0; self.cluster.rows];
+        self.cluster.matvec(hv, &mut cl);
+        head.extend_from_slice(&cl);
+        log_softmax(&mut head);
+        head
+    }
+
+    /// Log-probabilities (natural log) of the given word ids as the next word.
+    /// Feed at least one id (the sentence start, [`NeuralLm::bos`]) first.
+    pub fn log_probs_of(&self, st: &mut NeuralState, ids: &[u32]) -> Vec<f32> {
+        assert!(st.has_hidden, "feed the sentence start before scoring");
+        let head = self.head(&st.hidden);
+        let n0 = self.edges[1];
+        let nb = self.edges.len() - 1;
+        if st.lse_tail.is_empty() {
+            st.lse_tail = vec![None; nb];
+        }
+        ids.iter()
+            .map(|&id| {
+                let id = id as usize;
+                let band = self.band_of(id);
+                if band == 0 {
+                    return head[id];
+                }
+                let logits = self.band_logits(band, &st.hidden);
+                let lse = *st.lse_tail[band].get_or_insert_with(|| log_sum_exp(&logits));
+                head[n0 + band - 1] + logits[id - self.edges[band]] - lse
+            })
+            .collect()
+    }
+
+    /// The `k` most likely next words, excluding `<s>` and `<unk>`, with natural-log probabilities.
+    pub fn top_k(&self, st: &NeuralState, k: usize) -> Vec<(u32, f32)> {
+        assert!(st.has_hidden, "feed the sentence start before predicting");
+        let head = self.head(&st.hidden);
+        let n0 = self.edges[1];
+        let mut all: Vec<(u32, f32)> = (0..n0).map(|i| (i as u32, head[i])).collect();
+        for band in 1..self.edges.len() - 1 {
+            let mut logits = self.band_logits(band, &st.hidden);
+            log_softmax(&mut logits);
+            let lo = self.edges[band];
+            all.extend(
+                logits
+                    .iter()
+                    .enumerate()
+                    .map(|(j, &l)| ((lo + j) as u32, head[n0 + band - 1] + l)),
+            );
+        }
+        all.retain(|&(id, _)| id != self.bos && id != self.unk);
+        let k = k.min(all.len());
+        all.select_nth_unstable_by(k.saturating_sub(1), |a, b| b.1.total_cmp(&a.1));
+        all.truncate(k);
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        all
+    }
+}
+
+/// The words seen so far, with their cached attention keys and values.
+pub struct NeuralState {
+    tokens: Vec<u32>,
+    k: Vec<f32>,
+    v: Vec<f32>,
+    hidden: Vec<f32>,
+    has_hidden: bool,
+    lse_tail: Vec<Option<f32>>,
+}
+
+impl NeuralState {
+    pub fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tokens.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.tokens.clear();
+        self.has_hidden = false;
+        self.lse_tail.clear();
+    }
+}
+
+fn rms(x: &[f32], w: &[f32], out: &mut [f32]) {
+    let ms = x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32;
+    let r = 1.0 / (ms + 1e-6).sqrt();
+    for ((o, v), g) in out.iter_mut().zip(x).zip(w) {
+        *o = v * r * g;
+    }
+}
+
+fn rotate(x: &mut [f32], cos: &[f32], sin: &[f32]) {
+    let half = x.len() / 2;
+    for j in 0..half {
+        let (a, b) = (x[j], x[j + half]);
+        x[j] = a * cos[j] - b * sin[j];
+        x[j + half] = a * sin[j] + b * cos[j];
+    }
+}
+
+fn log_sum_exp(z: &[f32]) -> f32 {
+    let mx = z.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    mx + z.iter().map(|v| (v - mx).exp()).sum::<f32>().ln()
+}
+
+fn log_softmax(z: &mut [f32]) {
+    let lse = log_sum_exp(z);
+    z.iter_mut().for_each(|v| *v -= lse);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &[u8] = include_bytes!("../tests/fixtures/neural/tiny.obnlm");
+    const VECTORS: &str = include_str!("../tests/fixtures/neural/tiny-vectors.json");
+
+    fn cases() -> Vec<serde_json::Value> {
+        let v: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+        v["cases"].as_array().unwrap().clone()
+    }
+
+    fn ids(v: &serde_json::Value) -> Vec<u32> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_u64().unwrap() as u32)
+            .collect()
+    }
+
+    fn floats(v: &serde_json::Value) -> Vec<f32> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_f64().unwrap() as f32)
+            .collect()
+    }
+
+    #[test]
+    fn rejects_bad_magic_and_truncation() {
+        assert_eq!(
+            NeuralLm::from_bytes(b"not a model").err(),
+            Some(NeuralLoadError::InvalidMagic)
+        );
+        assert!(NeuralLm::from_bytes(&FIXTURE[..200]).is_err());
+    }
+
+    #[test]
+    fn matches_reference_outputs() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        for case in cases() {
+            let mut st = lm.new_state();
+            for id in ids(&case["ids"]) {
+                lm.push(&mut st, id);
+            }
+            let probe = ids(&case["probe_ids"]);
+            let got = lm.log_probs_of(&mut st, &probe);
+            for (g, want) in got.iter().zip(floats(&case["probe_lp"])) {
+                assert!(
+                    (g - want).abs() < 2e-3,
+                    "probe log-prob {g} vs reference {want}"
+                );
+            }
+            let top: Vec<u32> = lm.top_k(&st, 5).iter().map(|t| t.0).collect();
+            let want_top: Vec<u32> = ids(&case["top_ids"])
+                .into_iter()
+                .filter(|&i| i != lm.bos && i != lm.unk)
+                .take(5)
+                .collect();
+            assert_eq!(
+                top,
+                want_top,
+                "top-5 next words differ for a context of {} words",
+                st.len()
+            );
+        }
+    }
+
+    #[test]
+    fn distribution_sums_to_one() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let mut st = lm.new_state();
+        lm.push(&mut st, lm.bos);
+        let all: Vec<u32> = (0..lm.vocab_size as u32).collect();
+        let total: f32 = lm.log_probs_of(&mut st, &all).iter().map(|l| l.exp()).sum();
+        assert!((total - 1.0).abs() < 1e-3, "probabilities sum to {total}");
+    }
+
+    /// Speed on a real model kept outside the repository:
+    /// `OBADH_NEURAL_MODEL=/path/model.obnlm cargo test --release --lib neural::tests::speed -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn speed() {
+        let path = std::env::var("OBADH_NEURAL_MODEL").expect("set OBADH_NEURAL_MODEL");
+        let bytes = std::fs::read(path).unwrap();
+        let t = std::time::Instant::now();
+        let lm = NeuralLm::from_bytes(&bytes).unwrap();
+        println!(
+            "load {:.1} ms, vocab {}, {} layers",
+            t.elapsed().as_secs_f64() * 1e3,
+            lm.vocab_size,
+            lm.layers_n
+        );
+        let words = ["আমি", "আজ", "বাসায়", "ফিরে", "তোমাকে", "ফোন", "করব"];
+        let mut st = lm.new_state();
+        lm.push(&mut st, lm.bos);
+        let (mut push_t, mut score_t, mut top_t) = (0.0, 0.0, 0.0);
+        for w in words {
+            let cands: Vec<u32> = ["করব", "করবো", "কোরবো", "তোমাকে", "ফোন"]
+                .iter()
+                .map(|c| lm.id(c))
+                .collect();
+            let t = std::time::Instant::now();
+            let lp = lm.log_probs_of(&mut st, &cands);
+            score_t += t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
+            let top = lm.top_k(&st, 3);
+            top_t += t.elapsed().as_secs_f64();
+            println!(
+                "after {:>2} words: next {:?}  score(করব) {:.2}",
+                st.len(),
+                top.iter()
+                    .map(|x| lm.word(x.0).unwrap())
+                    .collect::<Vec<_>>(),
+                lp[0]
+            );
+            let t = std::time::Instant::now();
+            lm.push(&mut st, lm.id(w));
+            push_t += t.elapsed().as_secs_f64();
+        }
+        let n = words.len() as f64;
+        println!(
+            "per word: add word {:.2} ms, score 5 candidates {:.2} ms, top-3 next words {:.2} ms",
+            push_t / n * 1e3,
+            score_t / n * 1e3,
+            top_t / n * 1e3
+        );
+    }
+
+    #[test]
+    fn long_input_slides_the_window() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let mut st = lm.new_state();
+        for i in 0..(3 * lm.ctx as u32) {
+            lm.push(&mut st, 2 + i % 50);
+        }
+        assert!(st.len() <= lm.ctx);
+        assert_eq!(lm.top_k(&st, 3).len(), 3);
+    }
+}
