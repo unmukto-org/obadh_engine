@@ -216,6 +216,106 @@ size_t obadh_neural_score(ObadhNeural *neural,
  * string list. snprintf-style. */
 size_t obadh_neural_next(const ObadhNeural *neural, uint32_t k, uint8_t *out, size_t cap);
 
+
+/* ------------------------------------------------------------ model handle
+ *
+ * Design 10 and 10.1 of docs/design/engine-1.0.md. Every call accepts NULL
+ * handles and returns its documented empty result. `status` (optional, may be
+ * NULL) receives one shared code: 0 ok, 1 null handle, 2 invalid argument,
+ * 3 invalid UTF-8, 4 malformed packed input, 5 input too long, 6 unsupported
+ * mode, 7 no model, 8 unreadable file, 9 invalid artifact, 10 ranker bound to
+ * other files, 11 personal store from a newer engine, 12 personal store
+ * corrupt, 13 personal store newer than the clear marker, 14 personal store too
+ * large, 15 unknown event code, 16 unknown receipt, 17 not supplied.
+ *
+ * Spans are (ptr, len): NULL with len 0 is the empty string, NULL with a
+ * non-zero len is an invalid argument. Keys (the word being typed, raw as
+ * typed): at most 64 Unicode scalars and 256 bytes. Committed text: the engine
+ * reads its last 4096 bytes without cutting a word. Records are little-endian,
+ * floats IEEE 754 binary32, strings [u32 byte_len][utf8].
+ *
+ * ObadhModel is immutable and may be shared across threads. A session retains
+ * its model and borrows its personal store, which must outlive it and must not
+ * change while a call on the session runs. One session per thread.
+ */
+
+typedef struct ObadhModel ObadhModel;
+typedef struct ObadhPersonal ObadhPersonal;
+typedef struct ObadhSession ObadhSession;
+
+/* A directory of fixed names: bn.fst (required), en_bn_loanwords.fst,
+ * translit.bin, obadh-lm.obnlm, ranker.obrank. NULL when the lexicon is
+ * missing (8) or invalid (9). parts: bit 0 loanwords, 1 transliteration,
+ * 2 obadh-lm, 3 ranker loaded; bits 8-15 the ranker's outcome (0, 17, 8, 9, 10).
+ * The ranker is loaded only when it was trained with exactly these files. */
+ObadhModel *obadh_model_open(const uint8_t *dir, size_t dir_len,
+                             uint32_t *status, uint32_t *parts);
+void obadh_model_free(ObadhModel *model);
+/* Identity of the whole opened set; 0 for NULL. */
+uint64_t obadh_model_fingerprint(const ObadhModel *model);
+/* Part 0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker: its outcome code. */
+uint32_t obadh_model_part_status(const ObadhModel *model, uint32_t part);
+/* The generator's corrections in its own order, cut to limit (1-8):
+ * [u32 count] then [str text][u8 source][u16 edit_cost]
+ * [u16 roman_repair_cost (0xFFFF none)][u64 frequency][u16 confidence (0xFFFF none)]. */
+size_t obadh_model_detailed(const ObadhModel *model, const uint8_t *keys, size_t keys_len,
+                            uint32_t limit, uint8_t *out, size_t cap, uint32_t *status);
+/* Other spellings for a committed Bangla word, as a string list (limit 1-8). */
+size_t obadh_model_alternatives(const ObadhModel *model, const uint8_t *word, size_t word_len,
+                                uint32_t limit, uint8_t *out, size_t cap);
+uint64_t obadh_model_frequency(const ObadhModel *model, const uint8_t *word, size_t word_len);
+/* The literal rank returns for these keys, as raw UTF-8; needs no model. */
+size_t obadh_transliterate_keys(const uint8_t *keys, size_t keys_len,
+                                uint8_t *out, size_t cap, uint32_t *status);
+
+ObadhPersonal *obadh_personal_new(void);
+void obadh_personal_free(ObadhPersonal *personal);
+uint32_t obadh_personal_import(ObadhPersonal *personal, const uint8_t *bytes, size_t len,
+                               uint64_t clear_marker, uint64_t now_seconds);
+size_t obadh_personal_export(const ObadhPersonal *personal, uint8_t *out, size_t cap);
+uint64_t obadh_personal_generation(const ObadhPersonal *personal);
+void obadh_personal_clear(ObadhPersonal *personal, uint64_t generation);
+/* event: 0 typed literal, 1 automatic substitution kept, 2 tapped suggestion,
+ * 3 explicit keep, 4 undo. Returns a receipt, or 0 when nothing was learned. */
+uint64_t obadh_personal_learn(ObadhPersonal *personal, const ObadhModel *model,
+                              const uint8_t *committed, size_t committed_len,
+                              const uint8_t *word, size_t word_len, uint32_t event,
+                              uint64_t now_seconds, uint32_t *status);
+uint32_t obadh_personal_unlearn(ObadhPersonal *personal, uint64_t receipt);
+uint32_t obadh_personal_restore_protection(ObadhPersonal *personal, const uint8_t *word,
+                                           size_t word_len, double score,
+                                           uint64_t updated_seconds, uint64_t now_seconds);
+uint32_t obadh_personal_is_protected(const ObadhPersonal *personal, const uint8_t *word,
+                                     size_t word_len, uint64_t now_seconds);
+
+ObadhSession *obadh_session_new(const ObadhModel *model, ObadhPersonal *personal);
+void obadh_session_free(ObadhSession *session);
+uint32_t obadh_session_sync(ObadhSession *session, const uint8_t *committed, size_t committed_len);
+/* Next words (empty keys): [u32 count] then [str text][u8 flags][f32 score];
+ * flags bit 0 personal evidence, bit 1 offered by obadh-lm. limit clamped to 8.
+ * Next words only: non-empty keys give status 6 and an empty list. */
+size_t obadh_session_suggest(ObadhSession *session, const uint8_t *committed, size_t committed_len,
+                             const uint8_t *keys, size_t keys_len, uint32_t limit,
+                             uint64_t now_seconds, uint8_t *out, size_t cap, uint32_t *status);
+/* words: [u32 count] then [u32 len][utf8] (<= 64 words, <= 256 bytes each,
+ * <= 16 KiB in all). Result: [u32 count] then [f32 log_probability][u8 flags]
+ * (bit 0 known, bit 1 hidden by the safety list). No model: status 7. */
+size_t obadh_session_score(ObadhSession *session, const uint8_t *committed, size_t committed_len,
+                           const uint8_t *words, size_t words_len, uint8_t *out, size_t cap,
+                           uint32_t *status);
+/* [u32 count][u32 flags][f32 none], then per item best first [str text]
+ * [u8 item_flags][u32 generator_index][u8 source][u16 edit_cost]
+ * [u16 roman_repair_cost][u64 frequency][u16 confidence][f32 probability].
+ * flags: bit 0 probabilities, 1 ranker bound to other files, 2 no ranker,
+ * 3 no obadh-lm. item_flags: bit 0 literal, 1 proposed by the model. An item
+ * the generator did not offer: 0xFFFFFFFF, 0xFF, 0, 0xFFFF, 0, 0xFFFF.
+ * mode bit 0 (gate): the generator's original list at gate_limit follows, in
+ * the obadh_model_detailed layout. */
+size_t obadh_session_rank(ObadhSession *session, const uint8_t *committed, size_t committed_len,
+                          const uint8_t *keys, size_t keys_len, uint64_t now_seconds,
+                          uint32_t mode, uint32_t gate_limit, uint8_t *out, size_t cap,
+                          uint32_t *status);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

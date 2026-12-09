@@ -58,13 +58,18 @@ use std::fs::File;
 use std::path::Path;
 use std::slice;
 
+use crate::api;
 use crate::autocorrect::{FstCandidate, TranslitModel};
 use crate::autosuggest::{
     AutosuggestContext, AutosuggestContextScore, AutosuggestLm, AutosuggestOptions,
     AutosuggestSession, PersonalAutosuggestConfig, PersonalAutosuggestTextSuggestion,
 };
+use crate::bundle::{Bundle, Status};
 use crate::generator::{self, Bytes, Generator};
+use crate::personal::Personal;
+use crate::session::Session;
 use crate::ObadhEngine;
+use std::sync::Arc;
 
 /// Version of this C ABI contract. Bumped when the ABI changes in a way a
 /// compiled downstream must notice; independent of the crate's semver so
@@ -198,6 +203,533 @@ pub unsafe extern "C" fn obadh_transliterate_lenient(
             return 0;
         };
         write_bytes(engine.transliterate_lenient(input).as_bytes(), out, cap)
+    })
+}
+
+// ------------------------------------------------------------------ model handle
+//
+// Design 10 and 10.1. Every function below accepts NULL handles and returns its documented
+// empty result; `status` (optional, may be NULL) receives a `bundle::Status` code. Spans are
+// `(ptr, len)`: NULL with length 0 is the empty string, NULL with a non-zero length is an invalid
+// argument. Results are snprintf-style (the bytes needed, written only when they fit). The
+// operations themselves are `crate::api`, shared with the web build.
+
+/// Every artifact the engine reads, opened together; immutable and safe to share across threads.
+pub struct ObadhModel {
+    bundle: Arc<Bundle>,
+}
+
+/// The user's personal store.
+pub struct ObadhPersonal {
+    store: Personal,
+}
+
+/// Answers about the text before the cursor, for one thread at a time. Retains its model; borrows
+/// its personal store, which must outlive it and must not be changed while a call on it runs.
+pub struct ObadhSession {
+    bundle: Arc<Bundle>,
+    personal: *mut ObadhPersonal,
+    session: Session,
+}
+
+unsafe fn set_status(status: *mut u32, s: Status) {
+    if !status.is_null() {
+        *status = s as u32;
+    }
+}
+
+unsafe fn span<'a>(ptr: *const u8, len: usize) -> Result<&'a [u8], Status> {
+    match (ptr.is_null(), len) {
+        (_, 0) => Ok(&[]),
+        (true, _) => Err(Status::InvalidArgument),
+        (false, _) => Ok(slice::from_raw_parts(ptr, len)),
+    }
+}
+
+unsafe fn text<'a>(ptr: *const u8, len: usize) -> Result<&'a str, Status> {
+    std::str::from_utf8(span(ptr, len)?).map_err(|_| Status::InvalidUtf8)
+}
+
+/// Write a result, or the call's empty result on failure, and its status.
+unsafe fn reply(
+    result: Result<Vec<u8>, Status>,
+    empty: &[u8],
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    match result {
+        Ok(bytes) => {
+            set_status(status, Status::Ok);
+            write_bytes(&bytes, out, cap)
+        }
+        Err(s) => {
+            set_status(status, s);
+            write_bytes(empty, out, cap)
+        }
+    }
+}
+
+const EMPTY_LIST: [u8; 4] = [0; 4];
+
+/// Open every artifact in `dir` (fixed names: `bn.fst` required; `en_bn_loanwords.fst`,
+/// `translit.bin`, `obadh-lm.obnlm`, `ranker.obrank` optional). NULL when the lexicon is missing
+/// or invalid (`status` says which). `parts` (optional) receives bit 0 loanwords, 1
+/// transliteration, 2 obadh-lm, 3 ranker loaded, bits 8 to 15 the ranker's outcome. Free with
+/// [`obadh_model_free`].
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_open(
+    dir: *const u8,
+    dir_len: usize,
+    status: *mut u32,
+    parts: *mut u32,
+) -> *mut ObadhModel {
+    guard(std::ptr::null_mut(), || {
+        if !parts.is_null() {
+            *parts = 0;
+        }
+        let dir = match text(dir, dir_len) {
+            Ok(dir) if !dir.is_empty() => dir,
+            Ok(_) => {
+                set_status(status, Status::InvalidArgument);
+                return std::ptr::null_mut();
+            }
+            Err(s) => {
+                set_status(status, s);
+                return std::ptr::null_mut();
+            }
+        };
+        match Bundle::open_dir(Path::new(dir)) {
+            Ok(bundle) => {
+                set_status(status, Status::Ok);
+                if !parts.is_null() {
+                    *parts = bundle.parts().mask();
+                }
+                Box::into_raw(Box::new(ObadhModel {
+                    bundle: Arc::new(bundle),
+                }))
+            }
+            Err(s) => {
+                set_status(status, s);
+                std::ptr::null_mut()
+            }
+        }
+    })
+}
+
+/// Release a model handle. Sessions opened on it keep their own reference.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_free(model: *mut ObadhModel) {
+    if !model.is_null() {
+        drop(Box::from_raw(model));
+    }
+}
+
+/// Identity of the whole opened set (every part's fingerprint and the parts mask); 0 for NULL.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_fingerprint(model: *const ObadhModel) -> u64 {
+    guard(0, || model.as_ref().map_or(0, |m| m.bundle.fingerprint()))
+}
+
+/// What happened to one optional part (0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker), as
+/// a status: 0 loaded, 17 not supplied, 8 unreadable, 9 invalid, 10 (ranker) bound to other
+/// files. 1 for a NULL handle, 2 for another part number.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_part_status(model: *const ObadhModel, part: u32) -> u32 {
+    guard(Status::NullHandle as u32, || {
+        let Some(m) = model.as_ref() else {
+            return Status::NullHandle as u32;
+        };
+        let p = m.bundle.parts();
+        (match part {
+            0 => p.loanwords,
+            1 => p.transliteration,
+            2 => p.language_model,
+            3 => p.ranker,
+            _ => Status::InvalidArgument,
+        }) as u32
+    })
+}
+
+/// The generator's corrections for raw keys, in its own order, cut to `limit` (1 to 8) after
+/// generation, as `[u32 count]` then `[str text][u8 source][u16 edit_cost][u16
+/// roman_repair_cost][u64 frequency][u16 confidence]`: the list the apps' auto-insert gates read.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_detailed(
+    model: *const ObadhModel,
+    keys: *const u8,
+    keys_len: usize,
+    limit: u32,
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    guard(0, || {
+        let result = (|| {
+            let m = model.as_ref().ok_or(Status::NullHandle)?;
+            let list = api::detailed(&m.bundle, text(keys, keys_len)?, limit)?;
+            Ok(api::pack_detailed(&list))
+        })();
+        reply(result, &EMPTY_LIST, out, cap, status)
+    })
+}
+
+/// Other spellings for a committed Bangla word (the re-correction menu), lexicon only, as a
+/// string list of at most `limit` (1 to 8).
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_alternatives(
+    model: *const ObadhModel,
+    word: *const u8,
+    word_len: usize,
+    limit: u32,
+    out: *mut u8,
+    cap: usize,
+) -> usize {
+    guard(0, || {
+        let result = (|| {
+            let m = model.as_ref().ok_or(Status::NullHandle)?;
+            let list = api::alternatives(&m.bundle, text(word, word_len)?, limit)?;
+            Ok(api::pack_strings(&list))
+        })();
+        reply(result, &EMPTY_LIST, out, cap, std::ptr::null_mut())
+    })
+}
+
+/// The lexicon frequency of a word in host spelling; 0 when it is not a lexicon word.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_frequency(
+    model: *const ObadhModel,
+    word: *const u8,
+    word_len: usize,
+) -> u64 {
+    guard(0, || match (model.as_ref(), text(word, word_len)) {
+        (Some(m), Ok(word)) => m.bundle.generator().frequency(word),
+        _ => 0,
+    })
+}
+
+/// The deterministic preview of raw keys: exactly the literal `rank` returns for them, as raw
+/// UTF-8. Needs no model.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_transliterate_keys(
+    keys: *const u8,
+    keys_len: usize,
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    guard(0, || {
+        let result = text(keys, keys_len)
+            .and_then(api::transliterate_keys)
+            .map(String::into_bytes);
+        reply(result, &[], out, cap, status)
+    })
+}
+
+/// A new, empty personal store with the design's settings. Free with [`obadh_personal_free`].
+#[no_mangle]
+pub extern "C" fn obadh_personal_new() -> *mut ObadhPersonal {
+    guard(std::ptr::null_mut(), || {
+        Box::into_raw(Box::new(ObadhPersonal {
+            store: Personal::default(),
+        }))
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_free(personal: *mut ObadhPersonal) {
+    if !personal.is_null() {
+        drop(Box::from_raw(personal));
+    }
+}
+
+/// Replace the store with a snapshot from [`obadh_personal_export`], only when it parses. Returns
+/// a status: 0, 11 newer engine, 12 corrupt, 13 newer than `clear_marker`, 14 too large.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_import(
+    personal: *mut ObadhPersonal,
+    bytes: *const u8,
+    len: usize,
+    clear_marker: u64,
+    now_seconds: u64,
+) -> u32 {
+    guard(Status::NullHandle as u32, || {
+        let Some(p) = personal.as_mut() else {
+            return Status::NullHandle as u32;
+        };
+        match span(bytes, len) {
+            Ok(bytes) => api::import(&mut p.store, bytes, clear_marker, now_seconds) as u32,
+            Err(s) => s as u32,
+        }
+    })
+}
+
+/// The store as bytes for [`obadh_personal_import`].
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_export(
+    personal: *const ObadhPersonal,
+    out: *mut u8,
+    cap: usize,
+) -> usize {
+    guard(0, || match personal.as_ref() {
+        Some(p) => write_bytes(&p.store.export(), out, cap),
+        None => 0,
+    })
+}
+
+/// The store's generation (advanced by every clear); 0 for NULL.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_generation(personal: *const ObadhPersonal) -> u64 {
+    guard(0, || personal.as_ref().map_or(0, |p| p.store.generation()))
+}
+
+/// Forget everything and move to `generation` (the app's clear marker).
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_clear(personal: *mut ObadhPersonal, generation: u64) {
+    guard((), || {
+        if let Some(p) = personal.as_mut() {
+            p.store.clear(generation);
+        }
+    })
+}
+
+/// Learn one committed word after `committed` (event codes: 0 typed literal, 1 automatic
+/// substitution kept, 2 tapped suggestion, 3 explicit keep, 4 undo). Returns a receipt for
+/// [`obadh_personal_unlearn`], or 0 when nothing was learned. `model` supplies lexicon membership;
+/// with NULL it is unknown and the weak protection of non-lexicon typed words is skipped.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_learn(
+    personal: *mut ObadhPersonal,
+    model: *const ObadhModel,
+    committed: *const u8,
+    committed_len: usize,
+    word: *const u8,
+    word_len: usize,
+    event: u32,
+    now_seconds: u64,
+    status: *mut u32,
+) -> u64 {
+    guard(0, || {
+        let result = (|| {
+            let p = personal.as_mut().ok_or(Status::NullHandle)?;
+            api::learn(
+                &mut p.store,
+                model.as_ref().map(|m| &*m.bundle),
+                text(committed, committed_len)?,
+                text(word, word_len)?,
+                event,
+                now_seconds,
+            )
+        })();
+        match result {
+            Ok(receipt) => {
+                set_status(status, Status::Ok);
+                receipt
+            }
+            Err(s) => {
+                set_status(status, s);
+                0
+            }
+        }
+    })
+}
+
+/// Undo what one learned event still contributes. 0, or 16 for an unknown receipt.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_unlearn(personal: *mut ObadhPersonal, receipt: u64) -> u32 {
+    guard(Status::NullHandle as u32, || match personal.as_mut() {
+        Some(p) => api::unlearn(&mut p.store, receipt) as u32,
+        None => Status::NullHandle as u32,
+    })
+}
+
+/// Restore a protected word from a stored record (its score as of `updated_seconds`).
+/// 0, or 2 when the word or score is not accepted.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_restore_protection(
+    personal: *mut ObadhPersonal,
+    word: *const u8,
+    word_len: usize,
+    score: f64,
+    updated_seconds: u64,
+    now_seconds: u64,
+) -> u32 {
+    guard(Status::NullHandle as u32, || {
+        let Some(p) = personal.as_mut() else {
+            return Status::NullHandle as u32;
+        };
+        match text(word, word_len) {
+            Ok(word)
+                if p.store
+                    .restore_protection(word, score, updated_seconds, now_seconds) =>
+            {
+                Status::Ok as u32
+            }
+            Ok(_) => Status::InvalidArgument as u32,
+            Err(s) => s as u32,
+        }
+    })
+}
+
+/// 1 when `word` has earned protection from automatic replacement, else 0.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_personal_is_protected(
+    personal: *const ObadhPersonal,
+    word: *const u8,
+    word_len: usize,
+    now_seconds: u64,
+) -> u32 {
+    guard(0, || match (personal.as_ref(), text(word, word_len)) {
+        (Some(p), Ok(word)) => u32::from(p.store.is_protected(word, now_seconds)),
+        _ => 0,
+    })
+}
+
+/// A session on `model`, with an optional personal store (NULL for none). NULL for a NULL model.
+/// Free with [`obadh_session_free`].
+#[no_mangle]
+pub unsafe extern "C" fn obadh_session_new(
+    model: *const ObadhModel,
+    personal: *mut ObadhPersonal,
+) -> *mut ObadhSession {
+    guard(std::ptr::null_mut(), || {
+        let Some(m) = model.as_ref() else {
+            return std::ptr::null_mut();
+        };
+        Box::into_raw(Box::new(ObadhSession {
+            session: Session::new(m.bundle.language_model().cloned()),
+            bundle: Arc::clone(&m.bundle),
+            personal,
+        }))
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn obadh_session_free(session: *mut ObadhSession) {
+    if !session.is_null() {
+        drop(Box::from_raw(session));
+    }
+}
+
+/// Bring the model's view up to date with `committed` ahead of the next call (optional: every
+/// call syncs itself). 0, or 7 without obadh-lm.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_session_sync(
+    session: *mut ObadhSession,
+    committed: *const u8,
+    committed_len: usize,
+) -> u32 {
+    guard(Status::NullHandle as u32, || {
+        let Some(s) = session.as_mut() else {
+            return Status::NullHandle as u32;
+        };
+        match text(committed, committed_len) {
+            Ok(c) if s.session.sync(api::committed_window(c)) => Status::Ok as u32,
+            Ok(_) => Status::NoModel as u32,
+            Err(e) => e as u32,
+        }
+    })
+}
+
+/// Next words after `committed` (empty `keys`), best first, at most `limit` (clamped to 8), as
+/// `[u32 count]` then `[str text][u8 flags][f32 score]` (flags bit 0 personal evidence, bit 1
+/// offered by obadh-lm). Next words only: non-empty `keys` give status 6 and an empty list.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_session_suggest(
+    session: *mut ObadhSession,
+    committed: *const u8,
+    committed_len: usize,
+    keys: *const u8,
+    keys_len: usize,
+    limit: u32,
+    now_seconds: u64,
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    guard(0, || {
+        let result = (|| {
+            let s = session.as_mut().ok_or(Status::NullHandle)?;
+            let personal = s.personal.as_ref().map(|p| &p.store);
+            let list = api::next_words(
+                &mut s.session,
+                personal,
+                text(committed, committed_len)?,
+                text(keys, keys_len)?,
+                limit,
+                now_seconds,
+            )?;
+            Ok(api::pack_suggestions(&list))
+        })();
+        reply(result, &EMPTY_LIST, out, cap, status)
+    })
+}
+
+/// obadh-lm's log-probability of each word as the next word after `committed`. `words` is
+/// `[u32 count]` then `[u32 len][utf8]` per word (at most 64 words of 256 bytes, 16 KiB in all),
+/// consumed exactly. Result: `[u32 count]` then `[f32 log_probability][u8 flags]` per word in the
+/// order given (bit 0 known to the model, bit 1 hidden by the safety list after the context).
+/// Without obadh-lm: status 7 and an empty list.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_session_score(
+    session: *mut ObadhSession,
+    committed: *const u8,
+    committed_len: usize,
+    words: *const u8,
+    words_len: usize,
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    guard(0, || {
+        let result = (|| {
+            let s = session.as_mut().ok_or(Status::NullHandle)?;
+            let committed = text(committed, committed_len)?;
+            let words = api::parse_words(span(words, words_len)?)?;
+            Ok(api::pack_scores(&api::score(
+                &mut s.session,
+                committed,
+                &words,
+            )?))
+        })();
+        reply(result, &EMPTY_LIST, out, cap, status)
+    })
+}
+
+/// Rank the candidates for the word being typed (raw `keys`) after `committed`. Result:
+/// `[u32 count][u32 flags][f32 none]`, then per item best first `[str text][u8 item_flags][u32
+/// generator_index][u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency][u16
+/// confidence][f32 probability]`; with `mode` bit 0 (gate), the generator's original list at
+/// `gate_limit` follows in the `obadh_model_detailed` layout. See `crate::api` for every flag.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_session_rank(
+    session: *mut ObadhSession,
+    committed: *const u8,
+    committed_len: usize,
+    keys: *const u8,
+    keys_len: usize,
+    now_seconds: u64,
+    mode: u32,
+    gate_limit: u32,
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    guard(0, || {
+        let _ = now_seconds; // correction ranking reads no personal evidence (design 5.2)
+        let result = (|| {
+            let s = session.as_mut().ok_or(Status::NullHandle)?;
+            let response = api::rank(
+                &s.bundle,
+                &mut s.session,
+                text(committed, committed_len)?,
+                text(keys, keys_len)?,
+                mode,
+                gate_limit,
+            )?;
+            Ok(api::pack_rank(&response))
+        })();
+        reply(result, &api::EMPTY_RANK, out, cap, status)
     })
 }
 
@@ -1050,6 +1582,9 @@ mod tests {
             "obadh_autocorrect_free",
             "obadh_autosuggest_free",
             "obadh_neural_free",
+            "obadh_model_free",
+            "obadh_personal_free",
+            "obadh_session_free",
         ];
         let source = include_str!("cabi.rs");
         let source = &source[..source.find("#[cfg(test)]").unwrap()];

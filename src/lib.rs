@@ -22,6 +22,7 @@
 //! See the [README](https://github.com/nsssayom/obadh_engine#readme) for the
 //! Roman rule contract, the reference auto-insert policy, and performance numbers.
 
+pub mod api;
 pub mod autocorrect;
 pub mod autosuggest;
 pub mod bundle;

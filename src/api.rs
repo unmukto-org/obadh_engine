@@ -1,0 +1,525 @@
+//! The engine's operations as plain Rust over a [`Bundle`] (design 10 and 10.1). The C ABI and
+//! the web build are transports over these functions and the record packers below, so the two
+//! cannot answer differently. Every input bound and record layout of the design lives here.
+
+use std::sync::OnceLock;
+
+use crate::bundle::{Bundle, Status};
+use crate::generator::{engine_keys, DEPTH};
+use crate::neural_text;
+use crate::personal::{Event, ImportError, Personal, Unlearn};
+use crate::rank::{self, Evidence, Proposals};
+use crate::safety;
+use crate::session::Session;
+use crate::suggest::{self, Suggestion, MAX_SLOTS};
+use crate::ObadhEngine;
+
+/// Preedit (the keys of the word being typed): at most this many Unicode scalar values...
+pub const MAX_PREEDIT_SCALARS: usize = 64;
+/// ...and this many bytes.
+pub const MAX_PREEDIT_BYTES: usize = 256;
+/// The engine reads at most the last this many bytes of the committed text.
+pub const MAX_COMMITTED_BYTES: usize = 4096;
+/// `score`: at most this many words...
+pub const MAX_SCORE_WORDS: usize = 64;
+/// ...of at most this many bytes each...
+pub const MAX_SCORE_WORD_BYTES: usize = 256;
+/// ...and this many word bytes in all.
+pub const MAX_SCORE_TEXT_BYTES: usize = 16 * 1024;
+
+/// `rank` mode bit: append the generator's original list for the apps' auto-insert gate.
+pub const MODE_GATE: u32 = 1;
+
+/// `rank` response flags.
+pub const RANK_PROBABILITIES: u32 = 1;
+pub const RANK_RANKER_BOUND_ELSEWHERE: u32 = 1 << 1;
+pub const RANK_NO_RANKER: u32 = 1 << 2;
+pub const RANK_NO_MODEL: u32 = 1 << 3;
+/// `rank` item flags.
+pub const ITEM_LITERAL: u8 = 1;
+pub const ITEM_PROPOSED: u8 = 1 << 1;
+/// `suggest` entry flags.
+pub const SUGGEST_PERSONAL: u8 = 1;
+pub const SUGGEST_MODEL: u8 = 1 << 1;
+/// `score` word flags.
+pub const SCORE_KNOWN: u8 = 1;
+pub const SCORE_SUPPRESSED: u8 = 1 << 1;
+
+/// The committed text the engine reads: at most the last [`MAX_COMMITTED_BYTES`]. A start inside
+/// a UTF-8 sequence moves to the next character; a start right after whitespace keeps the first
+/// word (the cut fell on a real boundary); otherwise everything up to and including the first
+/// whitespace goes, so no word is cut and no boundary is invented; a tail with no whitespace is
+/// one partial word and gives no context at all.
+pub fn committed_window(text: &str) -> &str {
+    if text.len() <= MAX_COMMITTED_BYTES {
+        return text;
+    }
+    let mut start = text.len() - MAX_COMMITTED_BYTES;
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    if text[..start]
+        .chars()
+        .next_back()
+        .is_some_and(char::is_whitespace)
+    {
+        return &text[start..];
+    }
+    let tail = &text[start..];
+    match tail.char_indices().find(|(_, c)| c.is_whitespace()) {
+        Some((i, c)) => &tail[i + c.len_utf8()..],
+        None => "",
+    }
+}
+
+/// Check the preedit bounds.
+pub fn preedit(keys: &str) -> Result<&str, Status> {
+    if keys.len() > MAX_PREEDIT_BYTES || keys.chars().count() > MAX_PREEDIT_SCALARS {
+        return Err(Status::InputTooLong);
+    }
+    Ok(keys)
+}
+
+fn default_engine() -> &'static ObadhEngine {
+    static ENGINE: OnceLock<ObadhEngine> = OnceLock::new();
+    ENGINE.get_or_init(ObadhEngine::new)
+}
+
+/// The deterministic preview of raw keys: exactly the literal `rank` returns for them. Needs no
+/// model, so it works before one is open.
+pub fn transliterate_keys(keys: &str) -> Result<String, Status> {
+    Ok(default_engine().transliterate(&engine_keys(preedit(keys)?)))
+}
+
+/// The generator's corrections for raw keys in its own order, cut to `limit` (1 to 8) after
+/// generation: the list the apps' auto-insert gates read.
+pub fn detailed(bundle: &Bundle, keys: &str, limit: u32) -> Result<Vec<Evidence>, Status> {
+    let keys = engine_keys(preedit(keys)?);
+    let limit = (limit as usize).clamp(1, DEPTH);
+    Ok(bundle
+        .generator()
+        .suggest(&keys)
+        .map(|r| {
+            r.candidates
+                .iter()
+                .take(limit)
+                .map(Evidence::from)
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Other spellings for a committed Bangla word (a re-correction menu), lexicon only.
+pub fn alternatives(bundle: &Bundle, word: &str, limit: u32) -> Result<Vec<String>, Status> {
+    let word = preedit(word)?;
+    Ok(bundle.generator().alternatives(word, limit as usize))
+}
+
+/// One item of a ranked list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RankItem {
+    pub text: String,
+    pub literal: bool,
+    pub proposed: bool,
+    /// Index in the generator's original order and its evidence, if the generator offered it.
+    pub generator: Option<(u32, Evidence)>,
+    /// 0 without probabilities.
+    pub probability: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RankResponse {
+    pub flags: u32,
+    /// "None of these"; 0 without probabilities.
+    pub none: f32,
+    /// Best first.
+    pub items: Vec<RankItem>,
+    /// With [`MODE_GATE`]: the generator's original list at the caller's limit.
+    pub gate: Option<Vec<Evidence>>,
+}
+
+/// Rank the candidates for the word being typed after `committed`. Correction ranking reads no
+/// personal evidence (design 5.2), so every store takes the cold path.
+pub fn rank(
+    bundle: &Bundle,
+    session: &mut Session,
+    committed: &str,
+    keys: &str,
+    mode: u32,
+    gate_limit: u32,
+) -> Result<RankResponse, Status> {
+    if mode & !MODE_GATE != 0 {
+        return Err(Status::UnsupportedMode);
+    }
+    let keys = preedit(keys)?;
+    let committed = committed_window(committed);
+    let mut flags = 0;
+    if bundle.ranker().is_none() {
+        flags |= if bundle.parts().ranker == Status::BoundToOtherFiles {
+            RANK_RANKER_BOUND_ELSEWHERE
+        } else {
+            RANK_NO_RANKER
+        };
+    }
+    if bundle.language_model().is_none() {
+        flags |= RANK_NO_MODEL;
+    }
+    let typed = bundle.generator().typed(keys);
+    let gate = (mode & MODE_GATE != 0).then(|| {
+        let limit = (gate_limit as usize).clamp(1, DEPTH);
+        typed.candidates.iter().take(limit).cloned().collect()
+    });
+    if keys.trim().is_empty() {
+        return Ok(RankResponse {
+            flags,
+            none: 0.0,
+            items: Vec::new(),
+            gate,
+        });
+    }
+    let ranking = rank::rank(
+        session,
+        bundle.ranker(),
+        &typed.query(committed, Proposals::DEFAULT),
+    );
+    let probabilities = ranking.probabilities.as_deref();
+    if probabilities.is_some() {
+        flags |= RANK_PROBABILITIES;
+    }
+    let items = ranking
+        .order
+        .iter()
+        .map(|&i| {
+            let item = &ranking.items[i];
+            RankItem {
+                text: item.text.clone(),
+                literal: item.literal,
+                proposed: item.proposed,
+                generator: item
+                    .generator_index
+                    .map(|g| (g as u32, typed.candidates[g].clone())),
+                probability: probabilities.map_or(0.0, |p| p[i]),
+            }
+        })
+        .collect();
+    Ok(RankResponse {
+        flags,
+        none: ranking.none.unwrap_or(0.0),
+        items,
+        gate,
+    })
+}
+
+/// Next words after `committed` (design 6.1), best first, at most `limit` (clamped to 8). This
+/// call serves next words only: a non-empty preedit gives [`Status::UnsupportedMode`].
+pub fn next_words(
+    session: &mut Session,
+    personal: Option<&Personal>,
+    committed: &str,
+    keys: &str,
+    limit: u32,
+    now: u64,
+) -> Result<Vec<Suggestion>, Status> {
+    if !preedit(keys)?.is_empty() {
+        return Err(Status::UnsupportedMode);
+    }
+    let limit = (limit as usize).min(MAX_SLOTS);
+    Ok(suggest::next_words(
+        session,
+        personal,
+        committed_window(committed),
+        now,
+        limit,
+    ))
+}
+
+/// Read `score`'s packed word list: `[u32 count]` then `count` times `[u32 len][utf8]`, consumed
+/// exactly, within the bounds above.
+pub fn parse_words(bytes: &[u8]) -> Result<Vec<&str>, Status> {
+    let u32_at = |at: usize| -> Option<usize> {
+        let b = bytes.get(at..at + 4)?;
+        Some(u32::from_le_bytes(b.try_into().ok()?) as usize)
+    };
+    let count = u32_at(0).ok_or(Status::MalformedInput)?;
+    if count > MAX_SCORE_WORDS {
+        return Err(Status::InputTooLong);
+    }
+    let (mut at, mut total, mut words) = (4, 0, Vec::with_capacity(count));
+    for _ in 0..count {
+        let len = u32_at(at).ok_or(Status::MalformedInput)?;
+        at += 4;
+        if len > MAX_SCORE_WORD_BYTES {
+            return Err(Status::InputTooLong);
+        }
+        total += len;
+        if total > MAX_SCORE_TEXT_BYTES {
+            return Err(Status::InputTooLong);
+        }
+        let raw = bytes.get(at..at + len).ok_or(Status::MalformedInput)?;
+        words.push(std::str::from_utf8(raw).map_err(|_| Status::InvalidUtf8)?);
+        at += len;
+    }
+    if at != bytes.len() {
+        return Err(Status::MalformedInput);
+    }
+    Ok(words)
+}
+
+/// obadh-lm's log-probability of each word as the next word after `committed`, with flags.
+pub fn score(
+    session: &mut Session,
+    committed: &str,
+    words: &[&str],
+) -> Result<Vec<(f32, u8)>, Status> {
+    if !session.has_model() {
+        return Err(Status::NoModel);
+    }
+    let committed = committed_window(committed);
+    let previous = neural_text::sentence_context(committed).pop();
+    let scores = session.score(committed, words).ok_or(Status::NoModel)?;
+    Ok(words
+        .iter()
+        .zip(scores)
+        .map(|(w, s)| {
+            let hidden = match &previous {
+                Some(p) => safety::is_suppressed_after(p, w),
+                None => safety::is_suppressed(w),
+            };
+            let flags = (u8::from(s.known) * SCORE_KNOWN) | (u8::from(hidden) * SCORE_SUPPRESSED);
+            (s.log_prob, flags)
+        })
+        .collect())
+}
+
+/// Learn one committed word; returns its receipt, or 0 when nothing was learned. Without a
+/// bundle, lexicon membership is unknown and the weak protection of non-lexicon typed literals is
+/// skipped.
+pub fn learn(
+    personal: &mut Personal,
+    bundle: Option<&Bundle>,
+    committed: &str,
+    word: &str,
+    event: u32,
+    now: u64,
+) -> Result<u64, Status> {
+    let event = Event::from_code(event).ok_or(Status::UnknownEvent)?;
+    let in_lexicon = bundle.is_none_or(|b| b.generator().frequency(word) > 0);
+    Ok(personal
+        .learn(committed_window(committed), word, event, in_lexicon, now)
+        .unwrap_or(0))
+}
+
+pub fn unlearn(personal: &mut Personal, receipt: u64) -> Status {
+    match personal.unlearn(receipt) {
+        Unlearn::Done => Status::Ok,
+        Unlearn::Stale => Status::UnknownReceipt,
+    }
+}
+
+/// Replace `personal` with a stored snapshot, only when it parses.
+pub fn import(personal: &mut Personal, bytes: &[u8], marker: u64, now: u64) -> Status {
+    match Personal::import(bytes, personal.params(), marker, now) {
+        Ok(store) => {
+            *personal = store;
+            Status::Ok
+        }
+        Err(ImportError::Corrupt) => Status::PersonalStoreCorrupt,
+        Err(ImportError::NewerVersion) => Status::PersonalStoreNewer,
+        Err(ImportError::TooLarge) => Status::PersonalStoreTooLarge,
+        Err(ImportError::FutureGeneration) => Status::PersonalStoreBeforeClear,
+    }
+}
+
+// ------------------------------------------------------------------------- records
+
+fn put_str(out: &mut Vec<u8>, s: &str) {
+    out.extend_from_slice(&(s.len() as u32).to_le_bytes());
+    out.extend_from_slice(s.as_bytes());
+}
+
+fn put_evidence(out: &mut Vec<u8>, e: &Evidence) {
+    out.push(e.source);
+    out.extend_from_slice(&e.edit_cost.to_le_bytes());
+    out.extend_from_slice(&e.roman_repair_cost.unwrap_or(0xFFFF).to_le_bytes());
+    out.extend_from_slice(&e.frequency.to_le_bytes());
+    out.extend_from_slice(&e.confidence.unwrap_or(0xFFFF).to_le_bytes());
+}
+
+/// `[u32 count]`, then per correction `[str text][u8 source][u16 edit_cost]
+/// [u16 roman_repair_cost (0xFFFF none)][u64 frequency][u16 confidence (0xFFFF none)]`.
+pub fn pack_detailed(list: &[Evidence]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + list.len() * 40);
+    out.extend_from_slice(&(list.len() as u32).to_le_bytes());
+    for e in list {
+        put_str(&mut out, &e.text);
+        put_evidence(&mut out, e);
+    }
+    out
+}
+
+/// `[u32 count]`, then `[str]` per entry.
+pub fn pack_strings(list: &[String]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + list.iter().map(|s| 4 + s.len()).sum::<usize>());
+    out.extend_from_slice(&(list.len() as u32).to_le_bytes());
+    for s in list {
+        put_str(&mut out, s);
+    }
+    out
+}
+
+/// The empty `rank` result: the header with no items.
+pub const EMPTY_RANK: [u8; 12] = [0; 12];
+
+/// `[u32 count][u32 flags][f32 none]`, then per item best first `[str text][u8 item_flags]
+/// [u32 generator_index][u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency]
+/// [u16 confidence][f32 probability]` (sentinels 0xFFFFFFFF, 0xFF, 0, 0xFFFF, 0, 0xFFFF for an item
+/// the generator did not offer); with the gate, the [`pack_detailed`] list after it.
+pub fn pack_rank(r: &RankResponse) -> Vec<u8> {
+    let mut out = Vec::with_capacity(12 + r.items.len() * 64);
+    out.extend_from_slice(&(r.items.len() as u32).to_le_bytes());
+    out.extend_from_slice(&r.flags.to_le_bytes());
+    out.extend_from_slice(&r.none.to_le_bytes());
+    for item in &r.items {
+        put_str(&mut out, &item.text);
+        out.push(
+            (u8::from(item.literal) * ITEM_LITERAL) | (u8::from(item.proposed) * ITEM_PROPOSED),
+        );
+        match &item.generator {
+            Some((i, e)) => {
+                out.extend_from_slice(&i.to_le_bytes());
+                put_evidence(&mut out, e);
+            }
+            None => {
+                out.extend_from_slice(&u32::MAX.to_le_bytes());
+                out.push(0xFF);
+                out.extend_from_slice(&0u16.to_le_bytes());
+                out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+                out.extend_from_slice(&0u64.to_le_bytes());
+                out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+            }
+        }
+        out.extend_from_slice(&item.probability.to_le_bytes());
+    }
+    if let Some(gate) = &r.gate {
+        out.extend_from_slice(&pack_detailed(gate));
+    }
+    out
+}
+
+/// `[u32 count]`, then per entry `[str text][u8 flags][f32 score]`.
+pub fn pack_suggestions(list: &[Suggestion]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + list.len() * 48);
+    out.extend_from_slice(&(list.len() as u32).to_le_bytes());
+    for s in list {
+        put_str(&mut out, &s.text);
+        out.push((u8::from(s.evidence) * SUGGEST_PERSONAL) | (u8::from(s.model) * SUGGEST_MODEL));
+        out.extend_from_slice(&s.score.to_le_bytes());
+    }
+    out
+}
+
+/// `[u32 count]`, then per word in the order given `[f32 log_probability][u8 flags]`.
+pub fn pack_scores(list: &[(f32, u8)]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + list.len() * 5);
+    out.extend_from_slice(&(list.len() as u32).to_le_bytes());
+    for (lp, flags) in list {
+        out.extend_from_slice(&lp.to_le_bytes());
+        out.push(*flags);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn committed_text_is_cut_without_cutting_a_word() {
+        let short = "আমি ভাত খাই";
+        assert_eq!(committed_window(short), short);
+
+        let word = "ক".repeat(10); // 30 bytes
+        let mut long = String::new();
+        while long.len() < MAX_COMMITTED_BYTES + 100 {
+            long.push_str(&word);
+            long.push(' ');
+        }
+        let w = committed_window(&long);
+        assert!(w.len() <= MAX_COMMITTED_BYTES);
+        assert!(w.starts_with(&word) && long.ends_with(w));
+
+        // A cut that falls right after whitespace keeps the word that starts there.
+        let mut exact = "x".repeat(10);
+        exact.push(' ');
+        exact.push_str(&"ab ".repeat(MAX_COMMITTED_BYTES / 3));
+        exact.push('a');
+        assert_eq!(exact.len() - MAX_COMMITTED_BYTES, 11);
+        assert_eq!(committed_window(&exact), &exact[11..]);
+
+        // A cut inside a character moves forward, then drops the partial word.
+        let mut mid = "আ".to_string();
+        mid.push_str(&"খ".repeat(MAX_COMMITTED_BYTES / 3));
+        mid.push_str(" শেষ।");
+        assert_eq!(committed_window(&mid), "শেষ।");
+
+        // No whitespace in the tail: one partial word, no context.
+        assert_eq!(committed_window(&"ক".repeat(2000)), "");
+    }
+
+    #[test]
+    fn preedit_bounds() {
+        assert!(preedit(&"a".repeat(64)).is_ok());
+        assert_eq!(preedit(&"a".repeat(65)), Err(Status::InputTooLong));
+        assert_eq!(preedit(&"আ".repeat(86)), Err(Status::InputTooLong)); // 258 bytes
+        assert!(preedit(&"আ".repeat(64)).is_ok()); // 192 bytes
+    }
+
+    fn words(list: &[&[u8]]) -> Vec<u8> {
+        let mut out = (list.len() as u32).to_le_bytes().to_vec();
+        for w in list {
+            out.extend_from_slice(&(w.len() as u32).to_le_bytes());
+            out.extend_from_slice(w);
+        }
+        out
+    }
+
+    #[test]
+    fn score_words_are_parsed_exactly() {
+        assert_eq!(parse_words(&words(&[])), Ok(vec![]));
+        assert_eq!(
+            parse_words(&words(&["আমি".as_bytes(), b"x"])),
+            Ok(vec!["আমি", "x"])
+        );
+        let mut trailing = words(&[b"a"]);
+        trailing.push(0);
+        assert_eq!(parse_words(&trailing), Err(Status::MalformedInput));
+        let mut short = words(&[b"abc"]);
+        short.pop();
+        assert_eq!(parse_words(&short), Err(Status::MalformedInput));
+        assert_eq!(parse_words(&[1, 0]), Err(Status::MalformedInput));
+        assert_eq!(parse_words(&words(&[&[0xff]])), Err(Status::InvalidUtf8));
+        let many: Vec<&[u8]> = vec![b"a"; MAX_SCORE_WORDS + 1];
+        assert_eq!(parse_words(&words(&many)), Err(Status::InputTooLong));
+        let long = vec![b'a'; MAX_SCORE_WORD_BYTES + 1];
+        assert_eq!(parse_words(&words(&[&long])), Err(Status::InputTooLong));
+        // 64 words of 256 bytes is exactly 16 KiB: the largest accepted list.
+        let full = vec![b'a'; MAX_SCORE_WORD_BYTES];
+        let max: Vec<&[u8]> = vec![&full; MAX_SCORE_WORDS];
+        let packed = words(&max);
+        assert_eq!(packed.len(), 16_644);
+        assert_eq!(parse_words(&packed).map(|w| w.len()), Ok(64));
+    }
+
+    #[test]
+    fn the_preview_is_the_literal_of_the_escaped_keys() {
+        assert_eq!(
+            transliterate_keys("utqpol").unwrap(),
+            ObadhEngine::new().transliterate("ut``pol")
+        );
+        assert_eq!(transliterate_keys("").unwrap(), "");
+        assert_eq!(
+            transliterate_keys(&"a".repeat(65)),
+            Err(Status::InputTooLong)
+        );
+    }
+}

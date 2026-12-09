@@ -15,7 +15,7 @@ use std::borrow::Cow;
 
 /// The edit search's candidate budget.
 pub const POOL: usize = 24;
-/// Corrections returned: the depth the ranker was trained and measured on.
+/// Corrections returned: the depth the ranker is trained and measured at.
 pub const DEPTH: usize = 8;
 
 /// Artifact bytes from any owner: a memory map, a heap buffer, a static slice.

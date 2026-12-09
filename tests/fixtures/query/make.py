@@ -1,11 +1,10 @@
-"""Freeze the query fixture from the pipeline the ranker was trained and measured on.
+"""Write the query fixture with the tools the ranker is trained and measured with.
 
     python3 make.py --harness BIN --features BIN --data DATA --model obadh-lm.obnlm > harness.jsonl
 
-BIN are `obadh_romanization_eval` (tools/eval/romanization/harness) and `obadh-rank-features`,
-built from the engine before the shared query builder existed (7500895^); DATA holds bn.fst,
-en_bn_loanwords.fst and translit.bin. The first line records the artifacts' fingerprints; each
-other line is one query: raw keys, committed text, the literal and its frequency, the generator's
+BIN are `obadh_romanization_eval` (tools/eval/romanization/harness) and `obadh-rank-features`;
+DATA holds bn.fst, en_bn_loanwords.fst and translit.bin. The first line records the artifacts'
+fingerprints; each other line is one query: raw keys, committed text, the literal and its frequency, the generator's
 corrections with provenance, and the ranked items, each with the first 16 hex digits of the
 SHA-256 of its inputs as little-endian f32 bytes ("xh").
 """

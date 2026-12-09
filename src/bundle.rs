@@ -5,7 +5,7 @@
 //! same files as named bytes ([`Bundle::load`]); both reach the same loader. The lexicon is
 //! required. Every other part is optional and never fatal: a missing, unreadable or invalid part
 //! is left out and reported in [`Parts`]. The ranker's binding (the exact obadh-lm,
-//! transliteration, lexicon and loanword files it was trained with, and the input version) is
+//! transliteration, lexicon and loanword files it is trained with, and the input version) is
 //! checked here, once, against the parts that actually loaded; a ranker bound to anything else is
 //! left out too, and ranking falls back to the generator's order. Nothing in a bundle changes
 //! after it is opened, so no later call can pair it with other files.

@@ -33,6 +33,10 @@ pub struct Suggestion {
     pub score: f32,
     /// Whether the personal store offered the word.
     pub personal: bool,
+    /// Whether personal evidence contributed to the score (`Q > 0`).
+    pub evidence: bool,
+    /// Whether obadh-lm's list offered the word.
+    pub model: bool,
 }
 
 /// The suggestions after `committed` (the committed text before the cursor), best first, at most
@@ -62,6 +66,8 @@ pub fn cold(session: &mut Session, committed: &str, limit: usize) -> Vec<Suggest
             text,
             score,
             personal: false,
+            evidence: false,
+            model: true,
         })
         .collect()
 }
@@ -108,6 +114,7 @@ pub fn merge_offering(
         lm: Option<f32>,
         q: f64,
         offered: bool,
+        pooled: bool,
     }
     let mut entries: Vec<Entry> = Vec::with_capacity(pool.len() + ours.len());
     let mut at: HashMap<String, usize> = HashMap::with_capacity(pool.len() + ours.len());
@@ -119,6 +126,7 @@ pub fn merge_offering(
                 lm: Some(*lp),
                 q: 0.0,
                 offered: false,
+                pooled: true,
             });
         }
     }
@@ -133,6 +141,7 @@ pub fn merge_offering(
                 lm: None,
                 q: 0.0,
                 offered: false,
+                pooled: false,
             });
             entries.len() - 1
         });
@@ -160,6 +169,8 @@ pub fn merge_offering(
             score: personal.mix_with(e.lm, e.q, now),
             text: e.text,
             personal: e.offered,
+            evidence: e.q > 0.0,
+            model: e.pooled,
         })
         .filter(|s| s.score > f32::NEG_INFINITY)
         .collect();

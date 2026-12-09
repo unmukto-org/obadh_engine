@@ -1,8 +1,7 @@
-//! The shared query builder against the frozen harness fixture (tests/fixtures/query): for every
-//! query, the literal and its frequency, the generator's corrections with their provenance, and
-//! the ranked items with their inputs must be exactly what the measured pipeline produced (the
-//! romanization harness through the C ABI, then `obadh-rank-features`), on the artifacts the
-//! fixture names by SHA-256.
+//! The shared query builder against the harness fixture (tests/fixtures/query): for every query,
+//! the literal and its frequency, the generator's corrections with their provenance, and the
+//! ranked items with their inputs must equal what the measurement tools record (the romanization
+//! harness, then `obadh-rank-features`), on the artifacts the fixture names by SHA-256.
 //!
 //! Needs data/autocorrect/models/{bn.fst, en_bn_loanwords.fst, translit.bin} and
 //! models/obadh-lm.obnlm. Without them the test reports what is missing and passes, unless
