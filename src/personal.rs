@@ -11,7 +11,7 @@
 //! - **protection**: a user-control contract, separate from ranking. An explicit keep or an undo
 //!   protects a word at once; weak evidence accumulates only from typed-literal commits of words
 //!   the built-in lexicon lacks (three close uses cross the threshold). Evidence halves every 30
-//!   days, as in the shipped keyboard.
+//!   days.
 //!
 //! Time. The engine never reads a clock: calls take `now` in seconds. The store keeps one effective
 //! time, the latest it has seen; every change happens at that time, so a clock set back neither
@@ -124,7 +124,7 @@ pub struct CacheParams {
 }
 
 impl CacheParams {
-    /// Placeholder values until the prequential fit replaces them.
+    /// Starting values, not fitted: design 5.2 selects the values the apps use.
     pub const DEFAULT: Self = Self {
         half_life: 14.0 * 24.0 * 3600.0,
         mix: 0.2,
@@ -543,8 +543,8 @@ impl Personal {
             .is_some_and(|e| e.protection.at(t, PROTECT_HALF_LIFE) >= PROTECT_THRESHOLD)
     }
 
-    /// Carry over a protected word from the 0.x keyboard store: its score as of `updated`
-    /// (seconds since the Unix epoch). Keeps the stronger of the two if the word is known; a
+    /// Restore a protected word from an app's own records: its score as of `updated` (seconds
+    /// since the Unix epoch). Keeps the stronger of the two if the word is known; a
     /// replaced protection is a new entry, so no earlier receipt subtracts from it.
     pub fn restore_protection(&mut self, word: &str, score: f64, updated: u64, now: u64) -> bool {
         let Some(w) = storage_word(word) else {
@@ -554,12 +554,12 @@ impl Personal {
             return false;
         }
         let t = self.advance(now);
-        let migrated = decay(score, updated, t, PROTECT_HALF_LIFE);
+        let restored = decay(score, updated, t, PROTECT_HALF_LIFE);
         let current = self
             .words
             .get(&w)
             .map_or(0.0, |e| e.protection.at(t, PROTECT_HALF_LIFE));
-        if migrated <= current || migrated <= EMPTY {
+        if restored <= current || restored <= EMPTY {
             return self.words.contains_key(&w);
         }
         self.insert_word(&w);
@@ -567,7 +567,7 @@ impl Personal {
         let e = self.words.get_mut(&w).expect("inserted above");
         e.prot_inc = prot_inc;
         e.protection = Decayed {
-            value: migrated,
+            value: restored,
             at: t,
         };
         self.enforce_bounds();

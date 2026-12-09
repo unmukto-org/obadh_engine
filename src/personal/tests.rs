@@ -60,7 +60,7 @@ fn parameters_are_valid_by_construction() {
 }
 
 #[test]
-fn protection_follows_the_shipped_rules() {
+fn protection_thresholds_and_half_life() {
     let mut p = Personal::default();
     // Weak evidence: three close typed commits of a word the lexicon lacks.
     for i in 0..2 {
@@ -233,16 +233,16 @@ fn a_clock_set_back_neither_decays_nor_breaks_an_undo() {
 }
 
 #[test]
-fn migration_replaces_protection_without_exposing_it_to_old_receipts() {
+fn restored_protection_is_out_of_reach_of_earlier_receipts() {
     let mut p = Personal::default();
     let keep = p.learn("", "রাফি", Event::ExplicitKeep, false, T0).unwrap();
     assert!(p.restore_protection("রাফি", 40.0, T0 - DAY, T0));
     p.unlearn(keep);
     assert!(
         p.is_protected("রাফি", T0 + 90 * DAY),
-        "the migrated score stays"
+        "the restored score holds"
     );
-    // A weaker migrated score leaves the live one alone.
+    // A weaker restored score leaves the live one alone.
     let mut q = Personal::default();
     q.learn("", "রাফি", Event::ExplicitKeep, false, T0);
     assert!(q.restore_protection("রাফি", 1.0, T0 - 60 * DAY, T0));
@@ -880,7 +880,7 @@ fn evidence_stops_at_its_bound_and_undo_takes_only_what_was_added() {
     let e = &q.words["রাফি"];
     assert_eq!(
         e.protection.value, MAX_COUNT,
-        "the migrated protection is untouched"
+        "the restored protection is untouched"
     );
     assert_eq!(
         e.count.value, 0.0,

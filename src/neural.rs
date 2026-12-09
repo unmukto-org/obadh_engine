@@ -1174,8 +1174,8 @@ mod tests {
         );
     }
 
-    /// Files the fuzzer once broke the runtime with: each must now be refused, or load and give
-    /// finite (or impossible) scores without panicking.
+    /// Files found by the fuzzer: each must be refused, or load and give finite (or impossible)
+    /// scores without panicking.
     #[test]
     fn fuzz_regressions_stay_fixed() {
         let dir = concat!(

@@ -13,8 +13,8 @@
 //!
 //! Output, one line per word and prefix length p (1 to --max-prefix and the whole word):
 //!   {"id", "p", "n" (letters in the word), "whole", "known" (in obadh-lm's vocabulary),
-//!    "bar": rank of the intended word in today's bar (the literal, then the generator's
-//!           candidates), or null,
+//!    "bar": rank of the intended word in the generator's bar (the literal, then the
+//!           generator's candidates), or null,
 //!    "<index>": its rank in that index's list for the prefix (most observations first),
 //!    "bpre": its rank among obadh-lm's words that begin with the literal or a candidate (most
 //!            frequent first),

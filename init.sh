@@ -153,7 +153,7 @@ verify_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Data/com.apple.CoreML/model
 verify_resolved_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Data/com.apple.CoreML/weights/weight.bin"
 
 info "Fetching runtime models (models.lock)"
-./tools/fetch-models.sh || warn "Some runtime models are missing; the neural features stay off until they are in models/"
+./tools/fetch-models.sh || warn "Some runtime models are missing from models/; the features that need them are off"
 
 info "Installing web dependencies"
 npm --prefix www install

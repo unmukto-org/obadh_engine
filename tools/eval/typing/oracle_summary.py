@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Summarize obadh-typing-oracle output: per letters typed, how often each candidate source holds
-the intended word, how big their union is, and top-2 / top-5 for today's bar against obadh-lm
+the intended word, how big their union is, and top-2 / top-5 for the generator's bar against obadh-lm
 alone within the union.
 
   oracle_summary.py out.jsonl [--cap 64] [--indices dlex,aks,aksnd]
@@ -40,7 +40,7 @@ def main():
               + " ".join(f"{pct(lambda r, i=i: within(r.get(i), a.cap)):10.1f}" for i in idx)
               + f" {pct(lambda r: within(r['bpre'], a.cap)):9.1f} | {pct(in_union):6.1f} {size:5.0f} | "
               f"{pct(lambda r: within(r['lm'], 2)):6.1f} {pct(lambda r: within(r['lm'], 5)):6.1f}")
-    print("(% of words at that many letters typed; bar = today's bar: the literal, then the generator; "
+    print("(% of words at that many letters typed; bar = the generator's bar: the literal, then the generator; "
           "source@cap = among that source's first cap; union = any source; lm = obadh-lm alone within "
           "the union, with the gold words before as context)")
 

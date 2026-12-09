@@ -1,28 +1,24 @@
 # Engine 1.0: design
 
-Status: revision 4. Revision 2 answered an adversarial review (appendix A). Revision 3 recorded
-the design discussion with Codex (appendix B). Revision 4 applies the owner's simplification: the
-engine ranks, the apps decide. Branch `feature/engine-1.0`.
-
-Engine 1.0 replaces the n-gram with obadh-lm, a neural word language model, and makes it the source
-of context for every feature that ranks words: next-word suggestions, suggestions while a word is
-typed, correction candidates, swipe and personal learning.
+In engine 1.0, obadh-lm, a neural word language model, is the source of context for every feature
+that ranks words: next-word suggestions, suggestions while a word is typed, correction candidates,
+swipe and personal learning. The engine ranks; the apps decide.
 
 ## 0. Constraints from the owner
 
-- The engine will be used to write a whole language. Optimize for accuracy on real Bangla typing
+- The engine is used to write a whole language. Optimize for accuracy on real Bangla typing
   in general; never tune for isolated test cases or for one benchmark.
 - No hand-written linguistic rules. What decides language behaviour is learned from data, or
-  copied exactly from what the model was trained on. Inherited engineered parts (the candidate
-  generator's channels and costs) stay fixed for 1.0 and are used only as inputs to learned
-  models; they are described as what they are.
+  copied exactly from what the model is trained on. The candidate generator's engineered channels
+  and costs are fixed in 1.0 and used only as inputs to learned models; they are described as what
+  they are.
 - Engine and model first: finished, tested, fuzzed and stable before any app adopts 1.0.
 - obadh-lm is published only once the engine's own autocorrect has been measured, so the paper
   reports what users get.
 - The model runs on the best hardware block of each platform, chosen by measurement.
 - The engine never replaces what the user typed. It always returns the deterministic
   transliteration (the literal) and ranks the alternatives as well as possible; whether anything is
-  replaced automatically is the app's decision, as it is today. The target is accuracy of that
+  replaced automatically is the app's decision. The target is accuracy of that
   ranking: the intended word in the top two.
 
 ## 1. Goals and non-goals
@@ -41,7 +37,7 @@ Goals
 Non-goals for 1.0
 
 - Changes to obadh-lm's weights or to the autocorrect candidate generator.
-- Context across sentences (measured later, 4.3).
+- Context across sentences (4.3).
 - Phrase prediction. Any use of the network.
 
 ## 2. Invariants
@@ -49,10 +45,10 @@ Non-goals for 1.0
 Every invariant has a test (section 11).
 
 - I1. **Determinism.** Outputs are a pure function of (committed text before the cursor, the
-  composition, model, policy artifact, personal state). A session that has been typing for an hour
+  composition, model, ranker artifact, personal state). A session that has been typing for an hour
   and a fresh one give bit-identical results on the CPU reference.
 - I2. **Learning is explicit.** Only learning events change personal state; scoring, suggesting and
-  deciding never do.
+  ranking never do.
 - I3. **No suppressed word is offered or inserted.** Suggestions, completions, decisions and swipe
   results are filtered after all sources are merged. Exemption from the safety contract: the
   user's own literal is never hidden or changed because it is listed.
@@ -75,12 +71,12 @@ Every invariant has a test (section 11).
 
 ```
 apps            UI, field policy, file I/O of opaque bytes, the auto-replace decision
---------------------------------------------------------------------------------- C ABI v4 / wasm
+------------------------------------------------------------------------------------ C ABI / wasm
 L3  features    suggest (next word, while typing)   rank (corrections)   rerank (swipe)
 L2  session     context window + cache, personal model, protection, safety, combination
 L1  model       obadh-lm: vocabulary, embeddings, softmax bands, scoring, top-k, prefix search
 L0  trunk       CPU int8 (reference)   |   accelerated trunk behind an internal seam (section 9)
---------------------------------------------------------------------------------- existing, fixed
+------------------------------------------------------------------------------------------- fixed
     candidate generator (FST lexicon, loanwords, transliteration channel), provenance and costs
 ```
 
@@ -108,14 +104,14 @@ The cost of that move (a context drop from 63 to 32 words and a 32-position repl
 long held-out sentences; if it matters, the replacement window is built off the keystroke path.
 
 The session caches keys, values and the hidden vector of every position of the last window, and
-reruns only the positions after the first difference (implemented: `src/session.rs`, with a
-600-step random-edit test showing bit-identical results against fresh sessions).
+reruns only the positions after the first difference (`src/session.rs`; a 600-step random-edit
+test shows bit-identical results against fresh sessions).
 
-### 4.3 Across sentences (measured, not shipped)
+### 4.3 Across sentences
 
-Compared later on held-out documents: current sentence only, against one and two previous
-sentences with `<s>` markers as in training; slices for sentence starts, chat turn changes,
-paragraphs, topic changes and field switches, at host-sized truncations. Missing host context is
+The context is the current sentence. One and two previous sentences with `<s>` markers as in
+training are compared against it on held-out documents, with slices for sentence starts, chat
+turn changes, paragraphs, topic changes and field switches, at host-sized truncations. Missing host context is
 never filled from another field or app.
 
 ## 5. Personal learning
@@ -172,7 +168,7 @@ separate personal inputs: `Q`, the decayed word count and the count after the pr
 `log1p`), and the store's evidence weight `a`, so one sighting and a well-supported cache read
 differently. Protection is not a ranking input: it is the user's direct control, can exist with no
 ranking evidence, and would tie what the bar shows to the protection policy. A store with no
-ranking evidence (empty, cleared or switched off) takes the cold path exactly: the shipped
+ranking evidence (empty, cleared or switched off) takes the cold path exactly: the bundle's
 generator, ranker and calibration with the same candidates and ties, not a retrained model given
 zeros, since a retrained ensemble does not reproduce the cold order or probabilities. For a warm
 store two forms are compared: a small fitted correction on top of the frozen cold scores, scaled by
@@ -190,23 +186,21 @@ three schedules: steady typing, daily sessions, weekly sessions. A configuration
 if, on every schedule, the lower 95% bound of its bar2 and bar5 change from cold on words the model
 knows is at least -0.10 points, and it pushes the next word out of the cold bar at no more than 0.5%
 of positions, at width 2 and at width 5. Among eligible ones, the best worst-schedule bar2 change
-wins if that gain is resolved (interval above 0) on every schedule; otherwise the engine ships
-cold. Among eligible configurations whose own gain is resolved on every schedule and that are not
+wins if that gain is resolved (interval above 0) on every schedule; otherwise next words take the
+cold path. Among eligible configurations whose own gain is resolved on every schedule and that are not
 resolved worse than the winner, the one that takes the fewest bar slots is chosen. It is then evaluated once, on the eval writers under the same schedules, reported
 weighted by words and by writers with position and writer counts, for writers known by author
 and writers that are a single document, and on these slices: known words, repeated unknown words,
 early use, the first field after an hour without typing, and the first fields after a topic
-change. Books decide what goes on to a conversational check; they do not set the shipping default
-alone.
+change. Books decide what goes on to a conversational check; they do not set the default alone.
 
 ### 5.3 Protection
 
-Protection is a user-control contract, separate from ranking. Today's shipped behaviour is kept,
-with tighter provenance: explicit keep or undo protects at once (even a lexicon word); weak evidence
-accumulates only from genuine typed-literal commits of words absent from the built-in lexicon
-(three close uses cross the threshold, with a 30-day half-life, as today). Existing protected words
-migrate with their score and timestamp, epoch converted. The engine never reads a clock; apps pass
-`now`.
+Protection is a user-control contract, separate from ranking. Explicit keep or undo protects at
+once (even a lexicon word); weak evidence accumulates only from genuine typed-literal commits of
+words absent from the built-in lexicon (three close uses cross the threshold, with a 30-day
+half-life). A protected word from an app's own records is restored with its score and timestamp
+(`obadh_personal_restore_protection`). The engine never reads a clock; apps pass `now`.
 
 ### 5.4 Storage
 
@@ -228,8 +222,8 @@ everything the store's own operations can produce (fuzzed: load, learn, unlearn,
 again), so properties that hold only up to rounding (a word outweighs its pairs; a receipt takes
 no more than its entry holds) are kept by construction and checked exactly against a reference
 ledger in tests, not required on load, where a tolerance would let a later subtraction make the
-user's own store unloadable. A word the safety list hides now (a newer list than the one that
-learned it) is dropped on load, with its pairs, rather than losing the whole store.
+user's own store unloadable. A stored word the safety list hides (the list can be larger than the
+one that learned it) is dropped on load, with its pairs, rather than losing the whole store.
 
 - One writer process (the keyboard). The containing app requests a clear through a durable
   generation marker. From the moment the marker is written, every reader treats older generations
@@ -239,7 +233,8 @@ learned it) is dropped on load, with its pairs, rather than losing the whole sto
   processes could write, the check and the atomic replace are serialized by an interprocess lock.
 - `import` returns ok, corrupt, newer version or too large; on anything but ok the app moves the
   file to `<name>.unreadable-<timestamp>` before saving again.
-- 0.x snapshots (owner): not migrated; identified by magic, deleted once; v4 uses a new file name.
+- The store has its own file name; a file in any other format is not a personal store and is
+  deleted once (identified by magic).
 
 ## 6. Suggestions
 
@@ -282,11 +277,10 @@ Every candidate also carries its provenance and its index in the generator's ori
 Two consumers, kept apart:
 
 - the suggestion bar shows the learned order;
-- each app's auto-replace gate keeps consuming the original order, provenance and eligibility, so
-  automatic replacement is genuinely unchanged in 1.0. Feeding the learned order into a gate is a
-  change to automatic behaviour: it is made per app only after a replay of that app's actual code
-  path shows it helps (7.4). Candidates that only normalize a valid spelling stay available for a
-  tap and gain no auto-eligible provenance.
+- each app's auto-replace gate consumes the generator's original order, provenance and
+  eligibility. Feeding the learned order into a gate changes automatic behaviour: an app does it
+  only after a replay of its actual code path shows it helps (7.4). Candidates that only normalize
+  a valid spelling are available for a tap and carry no auto-eligible provenance.
 
 ### 7.2 Candidates and ranker inputs (production allowlist)
 
@@ -296,8 +290,8 @@ search run over a lexicon of just those words), and the best by channel score pl
 added. This is a retrieval step in the spirit of the noisy-channel pairing typing systems use (the
 model says which words fit the sentence, the channel which words explain the letters typed); the
 sum is not a factored posterior, and the ranker sees both scores separately. The caps (draw 200,
-20 matches, keep 3) are resource bounds; widening the draw is measured on dev for bar gain and
-latency before it changes. No item but the literal may be a word the safety list hides, alone or
+20 matches, keep 3) are resource bounds; a wider draw is adopted only if dev shows bar gain at
+acceptable latency. No item but the literal may be a word the safety list hides, alone or
 after the previous word, whichever source offered it.
 
 Inputs (`src/rank/mod.rs`, `FEATURES`), all computed by the engine: candidate provenance including
@@ -352,8 +346,8 @@ two-part beats linear by 0.004 [0.003, 0.006]. On "none", linear is the best cal
 word, 2.0% for 2.1% when it is; the constant form said 9.1% and 3.0%), while two-part is better
 when the literal is not a lexicon word (ECE 0.007 against 0.011). So two-part wins held-out NLL and the
 slice where the literal is not a lexicon word, and linear wins the aggregate calibration of "none".
-Linear is kept for 1.0 because nothing acts on the probabilities yet: the order of the items is the
-same under every form, which makes the choice low-impact today rather than showing that linear's
+Linear is used because nothing in 1.0 acts on the probabilities: the order of the items is the
+same under every form, which makes the choice low-impact rather than showing that linear's
 probabilities are better. A consumer that uses a "none" cutoff or acts on a probability must first
 state its loss and reliability at its operating point, with two-part as the leading comparator.
 Linear's "none" reads only the five query inputs, and the format enforces that.
@@ -379,7 +373,7 @@ intervals clustered by source sentence or conversation:
 - unperturbed human romanizations separately from synthetic keystroke noise (c6, s6, s9), with
   sentences shared across noise variants grouped;
 - for any app that considers feeding the learned order to its gate: a paired replay of the app's
-  actual path, old order against new, reporting new changes, lost fixes, breakage per initially
+  actual path, the generator's order against the learned order, reporting new changes, lost fixes, breakage per initially
   correct literal, wrong substitutions per 1,000 commits and per accepted change, and acceptance
   rate;
 - real typing: the owner and one or two more people type prompted sentences in a test build;
@@ -400,28 +394,28 @@ gestures from several people; synthetic gestures and the owner's gestures suppor
 
 1. The CPU int8 path, the feature schema and the decision semantics are frozen first.
 2. Accelerated trunks (Core ML on Apple, LiteRT on Android) sit behind an internal seam; a public
-   registration ABI is defined only if a shipping backend needs one.
-3. A backend ships on a device class only if it improves the whole app workflow there: energy per
+   registration ABI is defined only if a backend in use needs one.
+3. A backend is used on a device class only if it improves the whole app workflow there: energy per
    fixed replay and end-to-end p95/p99 including cold start and compile, transfers, softmax,
-   contention and a forced fallback, with the Release app and the exact model. CPU stays wherever
-   acceleration loses on load or memory.
+   contention and a forced fallback, with the Release app and the exact model. The CPU path serves
+   every device class where acceleration loses on load or memory.
 4. Acceptance against the CPU reference is by final outcomes, with tolerances declared before
    measuring: agreement of the visible suggestion order and of the top two correction candidates,
    and of what each app's gate would insert, with every flip examined. On failure the session
    replays the same committed prefix on the CPU, so a cache never mixes backends. No key waits for
    an optional backend.
 
-Measured so far (M3 Max, Python harness): Rust int8 CPU 1.08 ms per word and 13 ms load; Core ML
+Measured (M3 Max, Python harness): Rust int8 CPU 1.08 ms per word and 13 ms load; Core ML
 on the Neural Engine 1.16 ms per word with about 3 s compile-load per new process. A float16 Core ML
 trunk adds about 26 MB to a keyboard measuring 44 to 51 MB, so a smaller-precision trunk is the
 likely requirement.
 
-## 10. C ABI v4
+## 10. C ABI
 
-A clean break (owner, 2026-12-09): every 0.x function goes (autosuggest, the autocorrect handle,
-the neural probe); the deterministic transliteration call stays for callers that send escapes on
-purpose. Kept conventions: UTF-8 in, packed little-endian records out, snprintf-style sizing with
-documented maximum output sizes so a client allocates once.
+`obadh_abi_version` is 4. Conventions: UTF-8 in, packed little-endian records out, snprintf-style
+sizing with documented maximum output sizes so a client allocates once. Beside the calls below,
+`obadh_transliterate` turns Roman input into Bangla exactly as given, for callers that send
+escapes on purpose.
 
 ```c
 typedef struct ObadhModel    ObadhModel;     /* immutable, thread-safe; optional ranker inside */
@@ -433,6 +427,7 @@ ObadhModel    *obadh_model_open(const uint8_t *dir, size_t len,       /* every a
                                 uint32_t *status, uint32_t *parts);
 void           obadh_model_free(ObadhModel *m);
 uint64_t       obadh_model_fingerprint(const ObadhModel *m);
+uint32_t       obadh_model_part_status(const ObadhModel *m, uint32_t part);   /* diagnostics */
 size_t         obadh_model_detailed(const ObadhModel *m, const uint8_t *keys, size_t klen,
                                     uint32_t limit, uint8_t *out, size_t cap,
                                     uint32_t *status);                         /* app gates */
@@ -484,10 +479,7 @@ size_t         obadh_session_rank(ObadhSession *s, const uint8_t *committed, siz
   because the web build aborts on panic. The web build exposes the same operations through
   `wasm-bindgen`.
 
-### 10.1 Details (revision 4.3)
-
-Owner, 2026-12-09: no backward compatibility; the best design for accuracy and efficiency, and the
-apps take a major release. Revision 4.3 therefore folds the generator into the model handle.
+### 10.1 Details
 
 **One handle for every artifact.** `obadh_model_open(dir, dir_len, &status, &parts)` opens a
 directory of fixed names: `bn.fst` (lexicon, required), `en_bn_loanwords.fst`, `translit.bin`,
@@ -498,18 +490,18 @@ mismatch cannot arise later. A non-null handle always belongs to the caller; `st
 null handle was returned (lexicon missing or invalid); `parts` is a bit set of what loaded and a
 ranker outcome (loaded, not supplied, unreadable, invalid, bound to other files). A missing or
 mismatched optional part is never fatal: next words need obadh-lm, ranking falls back without the
-ranker (below). The web build opens the same files from bytes through the same Rust code. The
-`ObadhAutocorrect` handle and its per-call binding check are gone; `rank`, `learn` and the
-generator's own detailed list (for the apps' existing auto-insert gate) take the model handle.
+ranker (below). The web build opens the same files from bytes through the same Rust code. `rank`
+(through its session), `learn` and the generator's own detailed list (for the apps' auto-insert
+gates) take the model handle.
 
 **Packaging.** Native clients pass a versioned directory of fixed names (explicit paths or buffers
 sit below it, for tools and tests); the web passes the same named byte inputs; both reach one Rust
 loader. An app bundles its directory read-only, or for downloads stages a new versioned directory,
 validates it (open succeeds and `parts` has the intended components), and switches one
 current-generation reference atomically; open resolves that reference once and reads every file
-from it; sessions keep the handle they opened; old directories are removed only after their
-readers are gone. A new obadh-lm ships with the ranker trained on it, or with none (then
-ranking falls back), never with a stale one. The web assembles one generation from a manifest of
+from it; sessions keep the handle they opened; a directory that is no longer current is removed
+only after its readers are gone. An obadh-lm is always bundled with the ranker trained on it, or
+with none (then ranking falls back). The web assembles one generation from a manifest of
 versioned URLs. `obadh_model_fingerprint` identifies the whole opened set: a hash of every part's
 fingerprint and the `parts` mask, not the bytes of one file. Diagnostics report every optional part
 that was missing or invalid, because a fallback changes what the generator offers and therefore
@@ -521,16 +513,15 @@ clear, export and free must not run concurrently with those sessions (the app's 
 Import replaces the store only when parsing succeeds, including the deliberate result that a
 snapshot older than the clear marker gives an empty store; every path reports a status.
 
-**One raw-key preparation path.** Every v4 call that reads typing takes the Roman keys as typed.
-The engine prepares them once: the escaped input (today the khanda-ta escape, `t` or `T` followed
+**One raw-key preparation path.** Every call that reads typing takes the Roman keys as typed.
+The engine prepares them once: the escaped input (the khanda-ta escape, `t` or `T` followed
 by a single lower-case `q`, whose `q` becomes two backticks; `tqq` and `Q` are unchanged) goes to
 the literal and the generator; the raw keys go to the Roman-length input and to the
 transliteration channel. The deterministic preview (`obadh_transliterate_keys`, sessionless, so it
 works before a model is open) uses the same path, so the marked text and the literal `rank` returns
-cannot disagree. iOS, Android
-(`RomanInputRules.kt`) and macOS (`CompositionSession.swift`) move their preview and ranking to
-it together; the low-level transliterate call keeps its contract for callers that send escapes on
-purpose. Composition behaviour stays in the apps: emoticons, literal mode, the single-quote
+cannot disagree. iOS, Android (`RomanInputRules.kt`) and macOS (`CompositionSession.swift`) take
+their preview and ranking from it; `obadh_transliterate` takes escapes as given, for callers that
+send them on purpose. Composition behaviour belongs to the apps: emoticons, literal mode, the single-quote
 preview, fragment and resume exclusions, exact-loanword commits, Roman numeric alternatives,
 deletion units. The web's Bangla normalization output is never fed back as Roman keys. Tests:
 `t`/`T` plus a single `q`, `qq` precedence, `Q`, matches inside a word, already escaped input,
@@ -539,16 +530,16 @@ punctuation.
 **The query `rank` builds is the measured one**, from one Rust builder shared by the C ABI, the
 web build and `obadh-rank-features`: the literal (the default engine's transliteration of the
 escaped input) and its lexicon frequency; the generator's detailed list at response depth 8 (its
-internal search budget stays 24), engine channels only; the transliteration channel if loaded;
+internal search budget is 24), engine channels only; the transliteration channel if loaded;
 proposals at the engine defaults. The ranker's feature version is bound to that generator profile
 and those proposal defaults. At most 1 + 8 + the proposal keep items before duplicates are
 removed; the literal is item 0 in the builder's input order (the response is best first and marks
 the literal by its flag); on a duplicate, the first generator occurrence keeps its
 provenance. Fallback (no ranker, or a binding mismatch): no proposals; the literal and the
 generator's alternatives in its order, with their original indices, no probabilities, status ok,
-and a flag that says which fallback, so callers decode it as usual. An empty ranking on a usable query is a separate outcome. Until an
-adoption replay clears it, apps keep sourcing auto-insert from their existing detailed query and
-gate (12.3).
+and a flag that says which fallback, so callers decode it as usual. An empty ranking on a usable
+query is a separate outcome. Apps take auto-insert from the generator's detailed list and their
+own gate (7.1).
 
 **Time and membership.** `suggest` and `rank` take `now_seconds` from the query snapshot (personal
 evidence decays with it). `obadh_personal_learn` takes the model handle too, so the engine looks
@@ -569,25 +560,25 @@ of word bytes in all (at most 16,644 bytes with the count and length prefixes), 
 Anything else returns the empty result with a status. Fixtures cover each boundary, including a
 clipped tail with sentence punctuation.
 
-**Results.** Every new entry point returns the bytes needed (`size_t`, including for a sizing call
+**Results.** Every entry point that writes a record returns the bytes needed (`size_t`, including for a sizing call
 with a short or null buffer, which writes nothing) and takes an optional `uint32_t *status`.
 Records are little-endian, floats IEEE 754 binary32, strings `[u32 byte_len][utf8]`, and a clean
 empty result is `[u32 0]` (plus the fixed header where a record has one).
 - `transliterate_keys`: the literal as raw UTF-8 (no framing); a clean empty result is zero bytes.
 - `model_detailed`: the generator's corrections in its own order, cut to the caller's `limit` after
-  generation (as the 0.x call did), with provenance as in `rank`; the apps' gates read this list,
-  including exact loanwords, at the limit they use today.
+  generation, with provenance as in `rank`; the apps' gates read this list, including exact
+  loanwords, at the limit each gate uses.
 - `model_alternatives`: other spellings for a committed Bangla word (the re-correction menu iOS and
   Android show for the word at the cursor), lexicon only, as a string list.
 - `suggest`: `[u32 count]`, then per entry `[str text][u8 flags][f32 score]`. Flags bit 0: personal
   evidence supplied score (Q > 0); bit 1: the model's list offered it. `score` orders the list
   (5.2) and is not a probability. `limit` is clamped to 8. An empty preedit gives next words (6.1);
-  a non-empty one returns status "unsupported" and `[u32 0]` until 6.2 ships, and apps fall back.
+  a non-empty one returns status "unsupported" and `[u32 0]`, and apps fall back.
 - `rank` is the one call per keystroke while a word is typed: the ranked display list plus, when
   the caller asks with `GATE` in `mode`, the generator's original list at the caller's `gate_limit`,
   appended as a second section, computed from the same generation (before contextual filtering,
-  deduplication or proposals), so the gate needs no second call. Next words stay a separate call
-  at the commit boundary; `score` stays separate for swipe and batches. Layout of the first section:
+  deduplication or proposals), so the gate needs no second call. Next words are a separate call
+  at the commit boundary; `score` is separate for swipe and batches. Layout of the first section:
   `[u32 count][u32 flags][f32 none]`, then per item `[str text][u8 item_flags]
   [u32 generator_index][u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency]
   [u16 confidence][f32 probability]`, best first. Flags bit 0: probabilities present; bit 1:
@@ -608,31 +599,30 @@ unknown event code, 16 unknown receipt, 17 not supplied. `parts`: bit 0 loanword
 transliteration, bit 2 obadh-lm, bit 3 ranker loaded; bits 8 to 15 the ranker's outcome in the
 same enum (0 loaded, 17 not supplied, 8, 9 or 10).
 
-**Equivalence.** Beside the shared builder, frozen fixtures from the existing harness (literal
+**Equivalence.** Beside the shared builder, fixtures written by the measurement tools (literal
 bytes and frequency, ordered candidates with provenance, selected proposals, input f32 bits) on
 the same artifacts and committed text, so shared code cannot drift and still agree with itself;
 plus fallback (no ranker, generator mismatch), empty and short-buffer fixtures, and cold and warm
-checks once warm ranking lands. `obadh_abi_version` becomes 4; the 0.x `obadh_autosuggest_*` and
-`obadh_neural_*` probe functions are removed with the n-gram code.
+checks for every form of ranking with personal evidence.
 
 ## 11. Acceptance tests
 
 Engine phase (before any app adopts 1.0):
 
-1. Tokenizer parity with the training code (done).
-2. Determinism: incremental against fresh sessions over random edit scripts (done for scoring and
-   next words; extended to every feature), including 63/64 and 95/96 word sentences.
-3. Golden vectors: model outputs (done), decision features and decisions written by the engine and
-   reproduced by the lab, personal-store round trips, protection migration.
+1. Tokenizer parity with the training code.
+2. Determinism: incremental against fresh sessions over random edit scripts, for every feature,
+   including 63/64 and 95/96 word sentences.
+3. Golden vectors: model outputs, ranker inputs and scores written by the engine and reproduced by
+   the lab, personal-store round trips, restored protection.
 4. Correction ranking through the engine: the measurements of 7.4 on dev and the frozen test,
-   against the current order on the same candidates.
+   against the generator's order on the same candidates.
 5. Next-word and while-typing accuracy through the engine, as the bar shows it, reported separately
-   from model-only accuracy; no regression against 0.12.
+   from model-only accuracy; no regression against the n-gram baseline.
 6. Personal learning: the prequential results of 5.2; clear while the keyboard is absent, a stale
    in-flight save across a clear, kill during save, undo across eviction, repeated name, repeated
    automatic substitutions, repeated taps, decay around the threshold.
-7. Fuzzing: model loader and neural ABI (done), tokenizer and context, personal import, policy
-   artifact, every v4 entry point; at least one hour per target with no finding before release;
+7. Fuzzing: model loader, model scoring and its cache, tokenizer and context, personal import,
+   ranker artifact, every C ABI entry point; at least one hour per target with no finding before release;
    every finding kept as a regression test.
 8. Invariants I1 to I8 as stated.
 9. Soak: 100,000 simulated keystrokes with random edits per session, flat memory and latency.
@@ -656,67 +646,47 @@ App phase (per app):
    the client gives none), then Android (`getTextBeforeCursor(512)`, `modelsReady` decoupled, after
    its Play gate), then the web playground (every feature; model in the Cache API with its SHA-256
    checked; personal bytes in IndexedDB).
-3. Each app keeps its own auto-replace gate on the original order; the bar shows the learned order.
+3. Each app's auto-replace gate reads the generator's order; the bar shows the learned order.
    Moving a gate to the learned order is a separate per-app change that needs its replay (7.4).
-4. 0.x n-gram code is deleted from the engine in 1.0.
 
 ## 13. Decisions
 
-Owner, 2026-12-09: no 0.x snapshot migration (protected words are migrated); no next-word list on
-macOS; the web gets every feature; publish obadh-lm after the engine's ranking is measured; no
-hand-written linguistic rules; accuracy for the whole language, not for test cases; the engine
-ranks and never replaces text, the apps decide, and the target is top-two accuracy; the owner and
-one or two more people do the real-typing check.
-
-Design choices discussed with Codex are recorded in appendix B.
+Fixed: the constraints of section 0; no next-word list on macOS; the web gets every feature; the
+owner and one or two more people do the real-typing check.
 
 Decided by measurement: the hardware per device class (9); the personal parameters (5.2); the
 window move (4.2); cross-sentence context (4.3).
 
-## Appendix A. Review findings (revision 2) and resolutions
+## Appendix. Rationale
 
-| finding | resolution |
-|---|---|
-| B1 context sync and window | 4.2: quantized start, per-position cache; determinism test |
-| B2 tokenization differs from training | `neural_text` (I7), parity test |
-| B3 decider trained on gold context and float scores | 7.2 |
-| B4 inputs the engine cannot compute | 7.1 allowlist |
-| B5 out-of-vocabulary scoring | 5.2 (personal mass only), known flags in 7.1 |
-| B6 int8 against float agreement | 9: CPU int8 is the reference |
-| B7 macOS context source | 12 |
-| B8 context included the word being typed | 4.1: committed text and preedit are separate inputs |
-| B9 persistence and protection | 5.3, 5.4 |
-| B10 latency | 4.2, 11.11 |
-| S1 to S10 | sections 5 to 11 |
-
-## Appendix B. Design discussion with Codex (2026-12-09)
-
-Codex reviewed revision 2, the lab decider and the exp8 result. Changes it brought, all adopted:
-
-- The lab's "broke" counts damage to a correct literal over all rows, which differs from the
-  design's "wrong change"; both are reported now, with acceptance rate and raw counts (7.3).
-- The lab keep model dropped both-wrong rows, so its threshold was not a calibrated probability of
-  helping; the keep head was to train on every proposed change with help, harm and neither
-  (superseded by revision 4: no keep head).
-- The fallback is the untouched legacy gate, not a ported gate with a context tie-break, which would
-  have been a third unmeasured baseline (superseded by revision 4: the apps keep their gates and
-  the engine only ranks).
-- Personal learning: interpolation instead of a log-linear bonus, `<unk>` mass not given to learned
-  words, prequential fitting on realistic episodes, receipts for undo, one writer (5).
-- While typing: the Bangla prefix of the leading candidate loses valid words (k is ক while kh is
-  খ); candidates come from Roman-prefix coverage and a fitted score (6.2).
-- The "last three words" repetition rule would have blocked না না and ধীরে ধীরে; removed (6.1).
-- Dialect standardization needs native-reader evidence before it is automatic (7.4); a default
-  replacement of the legacy gate needs prompted typing from several writers (superseded by revision
-  4: nothing changes automatically from the engine).
-- Features computed from hand-written phonetic keys, including `vowel_dist`, are excluded, and both
-  stages are retrained on the allowlist so no excluded rule is carried in indirectly (7.1).
-- The accelerator is measured within 1.0 behind an internal seam, after the CPU reference is frozen
-  (9), accepted against predeclared tolerances rather than identity.
-
-After revision 3 the owner simplified the scope: the engine ranks and the apps decide. This removed
-the keep-or-change head, the `Keep` and `Unavailable` statuses, the dialect review set and the
-question of promoting an engine decision to the default. Codex then added: the gates keep the
-original order so automatic behaviour is genuinely unchanged, the raw ranking and the visible bar
-are measured separately, and the returned probability models "none of these" and carries no
-replacement meaning (7.1, 7.3, 7.4).
+- **The engine ranks; the apps decide.** A ranking can be measured and improved without changing
+  what any app inserts. Each gate reads the generator's order, so automatic behaviour depends only
+  on the gate, and a change to it is measured on that app's own path (7.4). The raw ranking and the
+  visible bar are measured separately because filtering, pinning and reserved slots change what a
+  user sees.
+- **The probability models "none of these" and has no replacement meaning.** The intended word is
+  often missing from the pool; a probability over the items alone would overstate every item.
+  Whether replacing text is safe depends on an app's gate and its costs, which the engine does not
+  know (7.3).
+- **Two counts of harm.** Damage to a correct literal counted over all words and a wrong change
+  counted over changes answer different questions; both are reported, with acceptance rate and raw
+  counts (7.4).
+- **Interpolation for personal learning.** A log-linear bonus lets one sighting outweigh the model;
+  interpolation with a weight that grows with the evidence (5.2) leaves a weak store close to the
+  model. Learned words take no `<unk>` mass, so one learned name does not take every unknown
+  word's probability. Prequential fitting on composed episodes, undo receipts and a single writer
+  keep the store's behaviour measurable and recoverable (5).
+- **Roman-prefix candidates while typing.** The Bangla prefix of the leading transliteration loses
+  valid words: `k` is ক while `kh` is খ, so a word reached through `kh` never shares the prefix of
+  `k`. Candidates come from coverage of observed Roman spellings, scored by a fitted input
+  compatibility (6.2).
+- **No repetition rule.** Bangla repeats words on purpose (না না, ধীরে ধীরে); a rule against recent
+  words would block them (6.1).
+- **No hand-written phonetic features.** Inputs computed from hand-written sound keys (`sounds_same`,
+  `sounds_near`, `skel_sim`, `vowel_dist`) are excluded, and both ranking stages are trained on the
+  allowlist only, so no excluded rule reaches the ranker through another stage (7.2).
+- **Dialect and casual spellings.** A standard form is a ranked candidate like any other; nothing
+  changes the user's text without the app's decision (7.4).
+- **Accelerators behind a seam.** The CPU int8 path is the reference; an accelerated trunk is
+  accepted against it on final outcomes with tolerances declared before measuring, rather than on
+  bit identity, which no accelerator gives (9).

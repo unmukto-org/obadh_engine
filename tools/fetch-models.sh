@@ -31,7 +31,7 @@ while read -r name source sha bytes; do
     continue
   fi
   if [ "$source" = "-" ]; then
-    echo "MISSING  $name: not published yet; copy it into $DEST/ (SHA-256 $sha)" >&2; status=1; continue
+    echo "MISSING  $name: no release URL; copy it into $DEST/ (SHA-256 $sha)" >&2; status=1; continue
   fi
   if [ "$check_only" = 1 ]; then
     echo "MISSING  $name (run tools/fetch-models.sh)" >&2; status=1; continue
