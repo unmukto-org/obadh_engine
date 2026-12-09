@@ -411,9 +411,10 @@ likely requirement.
 
 ## 10. C ABI v4
 
-Removed: every `obadh_autosuggest_*` function. Kept: engine, transliteration, candidates, compose,
-and the existing conventions (UTF-8 in, packed little-endian records out, snprintf-style sizing
-with documented maximum output sizes so a client allocates once).
+A clean break (owner, 2026-12-09): every 0.x function goes (autosuggest, the autocorrect handle,
+the neural probe); the deterministic transliteration call stays for callers that send escapes on
+purpose. Kept conventions: UTF-8 in, packed little-endian records out, snprintf-style sizing with
+documented maximum output sizes so a client allocates once.
 
 ```c
 typedef struct ObadhModel    ObadhModel;     /* immutable, thread-safe; optional ranker inside */
@@ -421,11 +422,13 @@ typedef struct ObadhPersonal ObadhPersonal;  /* the user's store */
 typedef struct ObadhSession  ObadhSession;   /* one thread at a time */
 /* uint32_t *status: optional (may be NULL) on every call below that has it. */
 
-ObadhModel    *obadh_model_open(const uint8_t *path, size_t len,
-                                const uint8_t *ranker_path, size_t ranker_len,
-                                uint32_t *status, uint32_t *ranker_status);
+ObadhModel    *obadh_model_open(const uint8_t *dir, size_t len,       /* every artifact */
+                                uint32_t *status, uint32_t *parts);
 void           obadh_model_free(ObadhModel *m);
 uint64_t       obadh_model_fingerprint(const ObadhModel *m);
+size_t         obadh_model_detailed(const ObadhModel *m, const uint8_t *keys, size_t klen,
+                                    uint8_t *out, size_t cap, uint32_t *status); /* app gates */
+uint64_t       obadh_model_frequency(const ObadhModel *m, const uint8_t *word, size_t wlen);
 
 ObadhPersonal *obadh_personal_new(void);
 void           obadh_personal_free(ObadhPersonal *p);
@@ -434,7 +437,7 @@ uint32_t       obadh_personal_import(ObadhPersonal *p, const uint8_t *bytes, siz
 size_t         obadh_personal_export(const ObadhPersonal *p, uint8_t *out, size_t cap);
 uint64_t       obadh_personal_generation(const ObadhPersonal *p);
 void           obadh_personal_clear(ObadhPersonal *p, uint64_t generation);
-uint64_t       obadh_personal_learn(ObadhPersonal *p, const ObadhAutocorrect *a,
+uint64_t       obadh_personal_learn(ObadhPersonal *p, const ObadhModel *m,
                                     const uint8_t *committed, size_t clen,
                                     const uint8_t *word, size_t wlen, uint32_t event,
                                     uint64_t now_seconds, uint32_t *status);  /* a receipt */
@@ -445,7 +448,7 @@ uint32_t       obadh_personal_restore_protection(ObadhPersonal *p, const uint8_t
 uint32_t       obadh_personal_is_protected(const ObadhPersonal *p, const uint8_t *word, size_t wlen,
                                            uint64_t now_seconds);
 
-ObadhSession  *obadh_session_new(const ObadhModel *m, ObadhPersonal *p);   /* either may be NULL */
+ObadhSession  *obadh_session_new(const ObadhModel *m, ObadhPersonal *p);   /* p may be NULL */
 void           obadh_session_free(ObadhSession *s);
 uint32_t       obadh_session_sync(ObadhSession *s, const uint8_t *committed, size_t len);
 size_t         obadh_session_preview(const uint8_t *keys, size_t klen,
@@ -457,8 +460,7 @@ size_t         obadh_session_suggest(ObadhSession *s, const uint8_t *committed, 
 size_t         obadh_session_score(ObadhSession *s, const uint8_t *committed, size_t clen,
                                    const uint8_t *words, size_t wlen, uint8_t *out, size_t cap,
                                    uint32_t *status);
-size_t         obadh_session_rank(ObadhSession *s, const ObadhAutocorrect *a,
-                                  const uint8_t *committed, size_t clen,
+size_t         obadh_session_rank(ObadhSession *s, const uint8_t *committed, size_t clen,
                                   const uint8_t *keys, size_t klen, uint64_t now_seconds,
                                   uint8_t *out, size_t cap, uint32_t *status);
 ```
@@ -471,18 +473,23 @@ size_t         obadh_session_rank(ObadhSession *s, const ObadhAutocorrect *a,
   because the web build aborts on panic. The web build exposes the same operations through
   `wasm-bindgen`.
 
-### 10.1 Details (revision 4.2, reviewed with Codex; owner approval before code)
+### 10.1 Details (revision 4.3)
 
-**One model handle, an optional ranker.** `obadh_model_open(model, model_len, ranker, ranker_len,
-&status, &ranker_status)`. A non-null handle always belongs to the caller and always serves next
-words and scores; `status` says why a null handle was returned. `ranker_status` is a separate
-diagnostic: loaded, none given, unreadable, invalid, or bound to another model file. Any of the
-last four means ranking falls back (below); it is never fatal. The ranker's model binding is
-checked at open. Its generator binding (transliteration, lexicon, loanwords) is compared on every
-`rank` call with the fingerprints the `ObadhAutocorrect` handle holds at that moment, so loading
-another transliteration model later is seen at once; an artifact that is not loaded has
-fingerprint 0, and a binding that names a file the handle lacks does not match. The web build
-opens the same formats from bytes through the same Rust code.
+Owner, 2026-12-09: no backward compatibility; the best design for accuracy and efficiency, and the
+apps take a major release. Revision 4.3 therefore folds the generator into the model handle.
+
+**One handle for every artifact.** `obadh_model_open(dir, dir_len, &status, &parts)` opens a
+directory of fixed names: `bn.fst` (lexicon, required), `en_bn_loanwords.fst`, `translit.bin`,
+`obadh-lm.obnlm`, `ranker.obrank` (each optional). The handle holds the generator and, when
+present, obadh-lm and the ranker; the ranker's whole binding (model, transliteration, lexicon,
+loanwords, feature version) is checked once at open against the files actually opened, so a
+mismatch cannot arise later. A non-null handle always belongs to the caller; `status` says why a
+null handle was returned (lexicon missing or invalid); `parts` is a bit set of what loaded and a
+ranker outcome (loaded, not supplied, unreadable, invalid, bound to other files). A missing or
+mismatched optional part is never fatal: next words need obadh-lm, ranking falls back without the
+ranker (below). The web build opens the same files from bytes through the same Rust code. The
+`ObadhAutocorrect` handle and its per-call binding check are gone; `rank`, `learn` and the
+generator's own detailed list (for the apps' existing auto-insert gate) take the model handle.
 
 **Ownership and threads.** A session retains its model (shared ownership) and borrows its
 personal store: the store must outlive every session attached to it, and learn, unlearn, import,
@@ -519,10 +526,9 @@ adoption replay clears it, apps keep sourcing auto-insert from their existing de
 gate (12.3).
 
 **Time and membership.** `suggest` and `rank` take `now_seconds` from the query snapshot (personal
-evidence decays with it). `obadh_personal_learn` takes the generator handle too, so the engine
-looks up lexicon membership itself; with a null handle membership is unknown and the weak
-protection of non-lexicon typed literals is skipped (ranking evidence, explicit keep and undo
-still work).
+evidence decays with it). `obadh_personal_learn` takes the model handle too, so the engine looks
+up lexicon membership itself; with a null handle membership is unknown and the weak protection of
+non-lexicon typed literals is skipped (ranking evidence, explicit keep and undo still work).
 
 **Inputs and bounds.** Spans are `(ptr, len)`; NULL with length 0 is the empty string, NULL with a
 non-zero length is an invalid argument. Preedit: at most 64 Unicode scalar values and 256 bytes.
@@ -550,7 +556,7 @@ empty result is `[u32 0]` (plus the fixed header where a record has one).
 - `rank`: `[u32 count][u32 flags][f32 none]`, then per item `[str text][u8 item_flags]
   [u32 generator_index][u8 source][u16 edit_cost][u16 roman_repair_cost][u64 frequency]
   [u16 confidence][f32 probability]`, best first. Flags bit 0: probabilities present; bit 1:
-  ranker binding mismatch; bit 2: no ranker; bit 3: no model. item_flags bit 0: the literal; bit
+  ranker bound to other files; bit 2: no ranker; bit 3: no obadh-lm. item_flags bit 0: the literal; bit
   1: proposed by the model. Sentinels: `generator_index` `0xFFFFFFFF`, then `0xFF` / `0` /
   `0xFFFF` / `0` / `0xFFFF` for an item the generator did not offer. Without probabilities,
   `none` and every `probability` are 0.
@@ -561,10 +567,11 @@ empty result is `[u32 0]` (plus the fixed header where a record has one).
 
 **Status** (one enum): 0 ok, 1 null handle, 2 invalid argument, 3 invalid UTF-8, 4 malformed
 packed input, 5 input too long, 6 unsupported mode, 7 no model, 8 unreadable file, 9 invalid
-artifact, 10 ranker bound to another model, 11 personal store from a newer engine, 12 personal
+artifact, 10 ranker bound to other files, 11 personal store from a newer engine, 12 personal
 store corrupt, 13 personal store newer than the clear marker, 14 personal store too large, 15
-unknown event code, 16 unknown receipt, 17 not supplied. `ranker_status` uses the same enum: 0
-loaded, 17 no ranker path given, 8, 9 or 10 otherwise.
+unknown event code, 16 unknown receipt, 17 not supplied. `parts`: bit 0 loanwords, bit 1
+transliteration, bit 2 obadh-lm, bit 3 ranker loaded; bits 8 to 15 the ranker's outcome in the
+same enum (0 loaded, 17 not supplied, 8, 9 or 10).
 
 **Equivalence.** Beside the shared builder, frozen fixtures from the existing harness (literal
 bytes and frequency, ordered candidates with provenance, selected proposals, input f32 bits) on
