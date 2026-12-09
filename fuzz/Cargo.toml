@@ -32,5 +32,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "personal_import"
+path = "fuzz_targets/personal_import.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
 members = ["."]
