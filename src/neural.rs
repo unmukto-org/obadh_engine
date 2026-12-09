@@ -494,18 +494,31 @@ impl<'a> NeuralLm<'a> {
         if st.lse_tail.is_empty() {
             st.lse_tail = vec![None; nb];
         }
-        ids.iter()
-            .map(|&id| {
-                let id = id as usize;
-                let band = self.band_of(id);
-                if band == 0 {
-                    return head[id];
-                }
-                let logits = self.band_logits(band, &st.hidden);
-                let lse = *st.lse_tail[band].get_or_insert_with(|| log_sum_exp(&logits));
-                head[n0 + band - 1] + logits[id - self.edges[band]] - lse
-            })
-            .collect()
+        // Per tail band: the projected hidden state once per call, the band's normalizer once per
+        // context (cached in the state), and one row dot product per candidate.
+        let mut z: Vec<Option<Vec<f32>>> = vec![None; nb];
+        let mut out = Vec::with_capacity(ids.len());
+        for &id in ids {
+            let id = (id as usize).min(self.vocab_size - 1);
+            let band = self.band_of(id);
+            if band == 0 {
+                out.push(head[id]);
+                continue;
+            }
+            if st.lse_tail[band].is_none() {
+                st.lse_tail[band] = Some(log_sum_exp(&self.band_logits(band, &st.hidden)));
+            }
+            let zb = z[band].get_or_insert_with(|| {
+                let mut v = vec![0.0; self.proj[band].rows];
+                self.proj[band].matvec(&st.hidden, &mut v);
+                v
+            });
+            let e = &self.emb[band];
+            let row = id - self.edges[band];
+            let logit = dot_q8(e.row(row), zb) * e.scale[row];
+            out.push(head[n0 + band - 1] + logit - st.lse_tail[band].unwrap_or(0.0));
+        }
+        out
     }
 
     /// The `k` most likely next words, excluding `<s>` and `<unk>`, with natural-log probabilities.
@@ -737,7 +750,7 @@ mod tests {
         lm.push(&mut st, lm.bos);
         let (mut push_t, mut score_t, mut top_t) = (0.0, 0.0, 0.0);
         for w in words {
-            let cands: Vec<u32> = ["করব", "করবো", "কোরবো", "তোমাকে", "ফোন"]
+            let cands: Vec<u32> = ["করব", "করবো", "কোরবো", "কোর্বো", "করবু"]
                 .iter()
                 .map(|c| lm.id(c))
                 .collect();
