@@ -146,14 +146,16 @@ second half, with a guard that the personal model never lowers accuracy on a fre
 - strings in a single UTF-8 pool, entries reference offsets;
 - no model ids and no model fingerprint: the store is valid with any model.
 
-### 5.4 Migration from 0.x snapshots
+### 5.4 0.x snapshots
 
-0.x snapshots store n-gram token ids. 1.0 ships the 0.x n-gram vocabulary as a word list (its
-fingerprint is in the snapshot header) for one release cycle. On first load, a v1 to v3 snapshot
-whose fingerprint matches is converted to v4; the original file is kept as a backup until the
-converted file has been written and read back. A snapshot with an unknown fingerprint is kept and
-reported (I6). Apps stop deleting snapshot files on import failure (iOS
-`KeyboardViewController.swift`, Android `PersonalAutosuggestStore.kt`).
+Decision (owner, 2026-12-09): no migration. The user base is small, so 0.x personal snapshots
+(n-gram token ids) are not converted. On first launch of a 1.0 app, the app removes the 0.x
+snapshot file by its known 0.x path and starts a v4 store; the engine never reads 0.x bytes.
+
+From 1.0 on, I6 holds: a v4 store that cannot be read is kept on disk and reported, never deleted.
+Apps stop deleting snapshot files on import failure (iOS `KeyboardViewController.swift`, Android
+`PersonalAutosuggestStore.kt`). Because v4 is keyed by strings, later model updates need no
+migration.
 
 ### 5.5 Word protection
 
@@ -314,17 +316,28 @@ Exact record layouts are specified with the implementation and checked by the he
 1. Engine 1.0.0-rc on this branch, with the lab decider artifact and obadh-lm v1 pinned.
 2. iOS adopts it on a branch: context session, decide (advisory first, then switched), swipe
    refit, snapshot migration. Device budgets measured.
-3. macOS adopts it (decision and, if chosen, suggestions; Q2).
+3. macOS adopts it: the autocorrect decision and context-ranked mid-word suggestions. The Mac
+   candidate window has no place for a suggestion before the next word is started, so macOS does
+   not show next-word suggestions (6.1); it shows suggestions once the user has typed at least one
+   letter of the next word (6.2), with the previous words as context.
 4. Android adopts it after its Play gate; `modelsReady` decoupled first.
-5. Web playground: neural WASM binding or suggestions removed (Q3).
-6. 0.x n-gram code is deleted only after every app is on 1.0 (the migration word list stays one
-   more release).
+5. Web playground gets every feature: a neural WASM binding (CPU trunk), next-word and mid-word
+   suggestions, the autocorrect decision, swipe if present, and personal learning persisted in
+   localStorage as v4 bytes. The model is a 31 MB download, fetched once and cached by the browser.
+6. 0.x n-gram code is deleted from the engine in 1.0; apps on 0.x keep using their pinned 0.x
+   engine until they adopt 1.0.
 
 ## 13. Open questions
 
-- Q1. Personal learning migration: ship the 0.x vocabulary word list for one release (proposed)?
-- Q2. macOS: add next-word suggestions in 1.0, or context for autocorrect only?
-- Q3. Web playground: neural binding (31 MB download) or no suggestions?
+Decided (owner, 2026-12-09):
+
+- Q1. No migration of 0.x personal snapshots (5.4).
+- Q2. macOS: no next-word suggestions; context-ranked suggestions once the next word is started
+  (rollout step 3).
+- Q3. Web playground gets every feature (rollout step 5).
+
+Open:
+
 - Q4. Context span: within-sentence only or cross-sentence (N = 48)? To be measured on the replay
   set and the next-word tests before 7.2 is trained.
 - Q5. Decider artifact home: inside the obadh-lm Hugging Face repo (versioned with the model) or a
