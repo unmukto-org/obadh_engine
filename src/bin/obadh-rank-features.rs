@@ -1,19 +1,23 @@
 //! Ranking inputs for evaluation and training, computed by the engine's own code.
 //!
-//!   obadh-rank-features --model obadh-lm.obnlm [--translit translit.bin] [--threads N]
-//!       < queries.jsonl > items.jsonl
+//!   obadh-rank-features --model obadh-lm.obnlm [--translit translit.bin] [--no-proposals]
+//!       [--threads N] < queries.jsonl > items.jsonl
 //!
 //! Each input line: {"id", "c" (committed text before the word), "roman", "literal",
 //! "literal_frequency", "detailed" (the generator's candidates as the C ABI reports them)}.
 //! Each output line, in input order: {"id", "items": [{"t", "lit", "g", "p"}], "x": [[inputs...]]},
 //! with the inputs named by `rank::FEATURES` (printed by `--names`). Lines of one sentence should
 //! be consecutive and in order, so each thread's session reuses its cached context.
+//!
+//! A query may carry "gold" (the intended word) for diagnosis only; the inputs never see it. The
+//! output then adds "trace": whether the gold was among the model's drawn words, and the words
+//! the channel found as [word, channel score, log-probability in context, at a sentence start].
 
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 
 use obadh_engine::autocorrect::{translit_channel_input, TranslitModel, TRANSLIT_BEAM};
-use obadh_engine::rank::{self, Channel, Evidence, Query};
+use obadh_engine::rank::{self, Channel, Evidence, ProposalTrace, Query};
 use obadh_engine::session::{Model, Session};
 use serde_json::{json, Value};
 
@@ -48,7 +52,12 @@ impl Channel for TranslitChannel<'_> {
     }
 }
 
-fn process(session: &mut Session, translit: Option<&TranslitModel>, line: &str) -> String {
+fn process(
+    session: &mut Session,
+    translit: Option<&TranslitModel>,
+    propose: bool,
+    line: &str,
+) -> String {
     let v: Value = serde_json::from_str(line).expect("input line is JSON");
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
     // Negative source codes are lab-only channels; the engine never produces them.
@@ -70,14 +79,26 @@ fn process(session: &mut Session, translit: Option<&TranslitModel>, line: &str) 
             .unwrap_or(0),
         candidates: &cands,
         committed: s("c"),
+        propose,
     };
-    let items = rank::items(session, &q);
-    json!({
+    let gold = v.get("gold").and_then(Value::as_str);
+    let mut trace = ProposalTrace::default();
+    let items = rank::items_traced(session, &q, gold.map(|_| &mut trace));
+    let mut out = json!({
         "id": v.get("id"),
         "items": items.iter().map(|i| json!({"t": i.text, "lit": i.literal, "g": i.generator_index, "p": i.proposed})).collect::<Vec<_>>(),
         "x": items.iter().map(|i| i.features.to_vec()).collect::<Vec<_>>(),
-    })
-    .to_string()
+    });
+    if let Some(g) = gold {
+        out["trace"] = json!({
+            "in_draw": trace.drawn.iter().any(|d| d.0 == g),
+            "found": trace.found.iter().map(|&(i, c)| {
+                let (w, lp, lp0) = &trace.drawn[i];
+                json!([w, c, lp, lp0])
+            }).collect::<Vec<_>>(),
+        });
+    }
+    out.to_string()
 }
 
 fn main() {
@@ -96,6 +117,7 @@ fn main() {
             Model::open(std::path::Path::new(p)).unwrap_or_else(|e| panic!("model {p}: {e:?}")),
         )
     });
+    let propose = !args.iter().any(|a| a == "--no-proposals");
     let translit = arg("--translit").map(|p| {
         TranslitModel::from_data(std::fs::read(p).unwrap_or_else(|e| panic!("translit {p}: {e}")))
             .unwrap_or_else(|e| panic!("translit {p}: {e}"))
@@ -118,7 +140,7 @@ fn main() {
                 scope.spawn(move || {
                     let mut session = Session::new(model);
                     part.iter()
-                        .map(|l| process(&mut session, translit, l))
+                        .map(|l| process(&mut session, translit, propose, l))
                         .collect::<Vec<_>>()
                 })
             })

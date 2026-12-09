@@ -169,6 +169,19 @@ impl Session {
         Some(Self::scores(lm, &ids, lps))
     }
 
+    /// How likely a word the model does not know is as the next word after `committed` (all
+    /// unknown words together). `None` without a model.
+    pub fn unknown_log_prob(&mut self, committed: &str) -> Option<f32> {
+        if !self.sync(committed) {
+            return None;
+        }
+        let model = self.model.as_ref()?;
+        let lm = model.lm();
+        lm.log_probs_of(self.state.as_mut()?, &[lm.unk])?
+            .first()
+            .copied()
+    }
+
     /// How likely each of `words` is as the first word of a sentence (no context). Comparing
     /// with [`Session::score`] shows what the context changed. `None` without a model.
     pub fn score_at_start(&mut self, words: &[&str]) -> Option<Vec<WordScore>> {

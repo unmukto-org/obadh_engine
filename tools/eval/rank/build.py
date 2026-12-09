@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Ranking inputs for every word of a romanization run, computed by the engine.
 
-For each word, the committed text before it is rebuilt from the same sentence under one of two
+For each word, the committed text before it is rebuilt from the same sentence under one of three
 policies, and the engine's `obadh-rank-features` scores every candidate in that context:
 
-  default  the user never taps: each earlier word is what the app commits by default (the exact
-           loanword when the generator has one, else the literal). The realistic floor.
+  auto     the app's default: Auto-Insert on (the iOS default), each earlier word is what the
+           client gate commits (score.py's offline copy of the iOS gate, an approximation), and
+           the user taps nothing.
+  literal  Auto-Insert off and no taps: the exact loanword or the literal. A stress floor.
   gold     every earlier word is the intended word: the user fixed everything. The ceiling.
 
-  build.py --run DIR --set NAME --ctx default|gold --model obadh-lm.obnlm --out FILE.jsonl.gz
+Pools: "aug" lets obadh-lm propose words; "base" switches proposals off before any input is
+computed. With "aug", the intended word goes to the tool for the proposal trace only.
+
+  build.py --run DIR --set NAME --ctx auto|literal|gold --pool base|aug --out FILE.jsonl.gz
 """
 import argparse, collections, gzip, json, os, subprocess, sys
 
@@ -32,7 +37,8 @@ def sentences(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True); ap.add_argument("--set", required=True)
-    ap.add_argument("--ctx", choices=["default", "gold"], required=True)
+    ap.add_argument("--ctx", choices=["auto", "literal", "gold"], required=True)
+    ap.add_argument("--pool", choices=["base", "aug"], required=True)
     ap.add_argument("--model", default=os.path.join(repo, "models", "obadh-lm.obnlm"))
     ap.add_argument("--translit", default=os.path.join(repo, "data", "autocorrect", "models", "translit.bin"),
                     help="transliteration channel ('' to rank without it)")
@@ -40,19 +46,26 @@ def main():
     a = ap.parse_args()
     queries, meta = [], []
     for rows in sentences(os.path.join(a.run, f"{a.set}.active.jsonl")):
-        committed = []
+        committed, correct = [], 0
         for r in rows:
-            queries.append(json.dumps({
-                "id": r["id"], "c": "".join(w + " " for w in committed), "roman": r["roman"],
-                "literal": r["baseline"], "literal_frequency": r["baseline_freq"],
-                "detailed": r["detailed"]}, ensure_ascii=False))
-            bar, default, _ = client_bar(r)
+            q = {"id": r["id"], "c": "".join(w + " " for w in committed), "roman": r["roman"],
+                 "literal": r["baseline"], "literal_frequency": r["baseline_freq"],
+                 "detailed": r["detailed"]}
+            if a.pool == "aug":
+                q["gold"] = r["gold"]
+            queries.append(json.dumps(q, ensure_ascii=False))
+            bar, literal_commit, auto_commit = client_bar(r)
             alts = [norm(t) for t in bar if norm(t) != norm(r["baseline"])]
             meta.append({"id": r["id"], "gold": norm(r["gold"]), "ctx_words": len(committed),
-                         "current_alt": alts[0] if alts else None})
-            committed.append(default if a.ctx == "default" else r["gold"])
+                         "prefix_correct": correct, "current_alt": alts[0] if alts else None,
+                         "current_bar": [norm(t) for t in bar]})
+            word = {"auto": auto_commit, "literal": literal_commit, "gold": r["gold"]}[a.ctx]
+            committed.append(word)
+            correct += norm(word) == norm(r["gold"])
     bin_ = os.path.join(repo, "target", "release", "obadh-rank-features")
     cmd = [bin_, "--model", a.model] + (["--translit", a.translit] if a.translit else [])
+    if a.pool == "base":
+        cmd.append("--no-proposals")
     out = subprocess.run(cmd, input="\n".join(queries) + "\n",
                          capture_output=True, text=True, check=True).stdout.splitlines()
     assert len(out) == len(meta)
@@ -62,7 +75,7 @@ def main():
             assert d["id"] == m["id"]
             d.update(m)
             f.write(json.dumps(d, ensure_ascii=False) + "\n")
-    print(f"{a.set} {os.path.basename(a.run)} {a.ctx}: {len(meta)} words", flush=True)
+    print(f"{a.set} {os.path.basename(a.run)} {a.ctx} {a.pool}: {len(meta)} words", flush=True)
 
 
 if __name__ == "__main__":

@@ -10,20 +10,26 @@
 //!
 //! The literal (the deterministic transliteration) is always one of the items, exactly once.
 
+mod ranker;
+
+pub use ranker::{
+    floor_f32, pack, Binding, PackNode, Ranked, Ranker, RankerError, MAX_NODES, MAX_TREES,
+};
+
 use crate::autocorrect::FstCandidate;
 use crate::neural_text;
 use crate::safety;
 use crate::session::Session;
 
 /// Version of the input list below; a ranker artifact names the version it was trained on.
-pub const FEATURE_VERSION: u32 = 2;
+pub const FEATURE_VERSION: u32 = 3;
 
 /// Candidate source codes (the C ABI's stable codes) that get their own input, in order.
 const SOURCES: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
 /// The emoticon channel offers symbols, not spellings; it is never ranked.
 const SOURCE_EMOTICON: u8 = 11;
 
-pub const FEATURES: [&str; 42] = [
+pub const FEATURES: [&str; 43] = [
     "is_literal",
     "src_exact",
     "src_edit",
@@ -66,6 +72,7 @@ pub const FEATURES: [&str; 42] = [
     "channel_rank",
     "nc",
     "nc_rel",
+    "ctx_unk_lp",
 ];
 pub const N_FEATURES: usize = FEATURES.len();
 
@@ -124,6 +131,20 @@ pub struct Query<'a> {
     /// letters and a given word, `None` when it cannot produce the word. Absent for input the
     /// channel does not read.
     pub channel: Option<&'a dyn Channel>,
+    /// Whether the model may propose words (off to measure the generator's pool alone).
+    pub propose: bool,
+}
+
+/// Where each of the model's proposals came from, for measuring the proposal path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProposalTrace {
+    /// The model's likely next words searched against the typing: (word, log-probability in
+    /// context, log-probability at a sentence start).
+    pub drawn: Vec<(String, f32, f32)>,
+    /// The channel's best matches among them: (index into `drawn`, channel score).
+    pub found: Vec<(usize, f32)>,
+    /// The words added to the items.
+    pub kept: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -142,10 +163,26 @@ fn log_freq(f: u64) -> f32 {
 }
 
 /// The items to rank and their inputs: the literal first, then each distinct candidate in the
-/// generator's order, without emoticons and without words the safety list hides (the literal is
-/// never hidden). `session` supplies the model's view; without a model those inputs are zero and
-/// `model` is 0.
+/// generator's order, then the model's proposals. Emoticons are never ranked, and no item but the
+/// literal may be a word the safety list hides, alone or after the previous word. `session`
+/// supplies the model's view; without a model those inputs are zero and `model` is 0. Model
+/// evidence about a word exists only for words the model knows; relative inputs compare known
+/// words only.
 pub fn items(session: &mut Session, q: &Query<'_>) -> Vec<Item> {
+    items_traced(session, q, None)
+}
+
+/// [`items`], also recording the proposal path.
+pub fn items_traced(
+    session: &mut Session,
+    q: &Query<'_>,
+    trace: Option<&mut ProposalTrace>,
+) -> Vec<Item> {
+    let previous = neural_text::sentence_context(q.committed).pop();
+    let allowed = |w: &str| match &previous {
+        Some(p) => !safety::is_suppressed_after(p, w),
+        None => !safety::is_suppressed(w),
+    };
     // Distinct texts, the literal first, with the generator's evidence when it offered the text.
     let mut entries: Vec<(String, Option<(usize, &Evidence)>)> =
         vec![(q.literal.to_string(), None)];
@@ -159,30 +196,40 @@ pub fn items(session: &mut Session, q: &Query<'_>) -> Vec<Item> {
             }
             continue;
         }
-        if safety::is_suppressed(&c.text) {
+        if !allowed(&c.text) {
             continue;
         }
         entries.push((c.text.clone(), Some((i, c))));
     }
     let generated = entries.len();
 
-    // The model's proposals: its likely next words (already filtered for safety) that the channel
-    // can produce from the typed letters, best by the product of the two.
-    if let Some(channel) = q.channel {
+    // The model's proposals: its likely next words (filtered for safety after the previous word)
+    // that the channel can produce from the typed letters. The channel finds the best matches;
+    // the model's score then chooses among them.
+    if let (true, Some(channel)) = (q.propose, q.channel) {
         let next: Vec<(String, f32)> = session
             .next_words(q.committed, PROPOSE_DRAW)
             .into_iter()
             .filter(|(w, _)| !entries.iter().any(|(t, _)| t == w))
             .collect();
         let words: Vec<&str> = next.iter().map(|(w, _)| w.as_str()).collect();
-        let mut proposals: Vec<(String, f32)> = channel
-            .best(&words, PROPOSE_MATCHES)
-            .into_iter()
-            .map(|(i, c)| (next[i].0.clone(), c + next[i].1))
-            .collect();
+        let found = channel.best(&words, PROPOSE_MATCHES);
+        let mut proposals: Vec<(usize, f32)> =
+            found.iter().map(|&(i, c)| (i, c + next[i].1)).collect();
         proposals.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for (w, _) in proposals.into_iter().take(PROPOSE_KEEP) {
-            entries.push((w, None));
+        proposals.truncate(PROPOSE_KEEP);
+        if let Some(t) = trace {
+            let start = session.score_at_start(&words).unwrap_or_default();
+            t.drawn = next
+                .iter()
+                .enumerate()
+                .map(|(i, (w, lp))| (w.clone(), *lp, start.get(i).map_or(0.0, |s| s.log_prob)))
+                .collect();
+            t.found = found.clone();
+            t.kept = proposals.iter().map(|&(i, _)| next[i].0.clone()).collect();
+        }
+        for (i, _) in proposals {
+            entries.push((next[i].0.clone(), None));
         }
     }
 
@@ -191,12 +238,23 @@ pub fn items(session: &mut Session, q: &Query<'_>) -> Vec<Item> {
     let ctx_words = neural_text::sentence_context(q.committed).len().min(64) as f32;
     let scores = session.score(q.committed, &texts);
     let start = scores.as_ref().and_then(|_| session.score_at_start(&texts));
+    let unk = scores
+        .as_ref()
+        .and_then(|_| session.unknown_log_prob(q.committed));
     let model = scores.is_some() && start.is_some();
-    let lp = |i: usize| scores.as_ref().map_or(0.0, |s| s[i].log_prob.max(LP_FLOOR));
-    let known = |i: usize| scores.as_ref().is_some_and(|s| s[i].known);
-    let best_known = (0..n)
-        .filter(|&i| known(i))
-        .map(lp)
+    // Word-level model evidence, only for words the model knows.
+    let lm: Vec<Option<(f32, f32)>> = (0..n)
+        .map(|i| match (&scores, &start) {
+            (Some(s), Some(st)) if s[i].known => {
+                Some((s[i].log_prob.max(LP_FLOOR), st[i].log_prob.max(LP_FLOOR)))
+            }
+            _ => None,
+        })
+        .collect();
+    let best_lp = lm
+        .iter()
+        .flatten()
+        .map(|v| v.0)
         .fold(f32::NEG_INFINITY, f32::max);
     let chan: Vec<Option<f32>> = texts
         .iter()
@@ -211,8 +269,12 @@ pub fn items(session: &mut Session, q: &Query<'_>) -> Vec<Item> {
         .flatten()
         .copied()
         .fold(f32::NEG_INFINITY, f32::max);
-    let nc = |i: usize| chan[i].map(|c| c + lp(i));
-    let best_nc = (0..n).filter_map(nc).fold(f32::NEG_INFINITY, f32::max);
+    let nc: Vec<Option<f32>> = (0..n).map(|i| Some(chan[i]? + lm[i]?.0)).collect();
+    let best_nc = nc
+        .iter()
+        .flatten()
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
 
     let literal_lf = log_freq(q.literal_frequency);
     let literal_chars = q.literal.chars().count().max(1) as f32;
@@ -254,20 +316,17 @@ pub fn items(session: &mut Session, q: &Query<'_>) -> Vec<Item> {
             put(roman_len);
             put(n as f32);
             put(model as u8 as f32);
-            let kn = model && known(i);
-            put(kn as u8 as f32);
-            put(lp(i));
-            put(match (&scores, &start) {
-                (Some(_), Some(st)) => lp(i) - st[i].log_prob.max(LP_FLOOR),
+            put(lm[i].is_some() as u8 as f32);
+            put(lm[i].map_or(0.0, |v| v.0));
+            put(lm[i].map_or(0.0, |v| v.0 - v.1));
+            put(match (lm[i], lm[0]) {
+                (Some(a), Some(l)) => a.0 - l.0,
                 _ => 0.0,
             });
-            put(if kn && known(0) { lp(i) - lp(0) } else { 0.0 });
-            put(if kn { lp(i) - best_known } else { 0.0 });
-            put(if kn {
-                (0..n).filter(|&j| known(j) && lp(j) > lp(i)).count() as f32
-            } else {
-                n as f32
-            });
+            put(lm[i].map_or(0.0, |v| v.0 - best_lp));
+            put(lm[i].map_or(n as f32, |v| {
+                lm.iter().flatten().filter(|o| o.0 > v.0).count() as f32
+            }));
             put(ctx_words);
             put((i >= generated) as u8 as f32);
             put(chan[i].is_some() as u8 as f32);
@@ -276,9 +335,9 @@ pub fn items(session: &mut Session, q: &Query<'_>) -> Vec<Item> {
             put(chan[i].map_or(n as f32, |c| {
                 chan.iter().flatten().filter(|&&o| o > c).count() as f32
             }));
-            let nci = if model { nc(i) } else { None };
-            put(nci.unwrap_or(0.0));
-            put(nci.map_or(0.0, |v| v - best_nc));
+            put(nc[i].unwrap_or(0.0));
+            put(nc[i].map_or(0.0, |v| v - best_nc));
+            put(unk.map_or(0.0, |u| u.max(LP_FLOOR)));
             debug_assert_eq!(k, N_FEATURES);
             Item {
                 text: text.clone(),
@@ -297,7 +356,7 @@ mod tests {
     use crate::session::Model;
     use std::sync::Arc;
 
-    const FIXTURE: &[u8] = include_bytes!("../tests/fixtures/neural/tiny.obnlm");
+    const FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/neural/tiny.obnlm");
 
     fn ev(text: &str, source: u8, frequency: u64) -> Evidence {
         Evidence {
@@ -333,6 +392,7 @@ mod tests {
             candidates: &cands,
             committed: "",
             channel: None,
+            propose: true,
         };
         let items = items(&mut s, &q);
         let texts: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
@@ -378,6 +438,7 @@ mod tests {
             candidates: &cands,
             committed: "",
             channel: None,
+            propose: true,
         };
         assert!(items(&mut s, &base).iter().all(|i| !i.proposed));
         let with = items(
@@ -393,6 +454,28 @@ mod tests {
             .map(|i| i.text.as_str())
             .collect();
         assert_eq!(proposed, [target.as_str()]);
+        let mut trace = ProposalTrace::default();
+        let traced = items_traced(
+            &mut s,
+            &Query {
+                channel: Some(&only_target),
+                ..base
+            },
+            Some(&mut trace),
+        );
+        assert_eq!(traced, with);
+        assert_eq!(trace.kept, std::slice::from_ref(&target));
+        assert_eq!(trace.found.len(), 1);
+        assert_eq!(trace.drawn[trace.found[0].0].0, target);
+        let off = items(
+            &mut s,
+            &Query {
+                channel: Some(&only_target),
+                propose: false,
+                ..base
+            },
+        );
+        assert!(off.iter().all(|i| !i.proposed));
         let p = with.iter().find(|i| i.proposed).unwrap();
         assert_eq!(p.features[col("src_context")], 1.0);
         assert_eq!(p.features[col("has_channel")], 1.0);
@@ -400,6 +483,70 @@ mod tests {
         assert_eq!(p.generator_index, None);
         // Items the channel cannot produce carry no channel score.
         assert_eq!(with[0].features[col("has_channel")], 0.0);
+    }
+
+    #[test]
+    fn unknown_candidates_do_not_move_known_candidates_inputs() {
+        fn query(c: &[Evidence]) -> Query<'_> {
+            Query {
+                roman: "x",
+                literal: "",
+                literal_frequency: 5,
+                candidates: c,
+                committed: "",
+                channel: None,
+                propose: false,
+            }
+        }
+        let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
+        let w = |i| model.lm().word(i).unwrap().to_string();
+        let (a, b) = (w(6), w(7));
+        let known_only = [ev(&a, 1, 10), ev(&b, 1, 10)];
+        let with_unknown = [ev(&a, 1, 10), ev("অজানাশব্দ", 1, 10), ev(&b, 1, 10)];
+        let mut s = Session::new(Some(model.clone()));
+        let x = items(&mut s, &query(&known_only));
+        let y = items(&mut s, &query(&with_unknown));
+        let unknown = y.iter().find(|i| i.text == "অজানাশব্দ").unwrap();
+        for name in ["known", "lp", "lift", "d_lp_best", "nc"] {
+            assert_eq!(unknown.features[col(name)], 0.0, "{name}");
+        }
+        assert!(unknown.features[col("ctx_unk_lp")] < 0.0);
+        for (text, name) in [
+            (&a, "lp"),
+            (&a, "d_lp_best"),
+            (&a, "lp_rank"),
+            (&b, "lp_rank"),
+            (&b, "d_lp_best"),
+        ] {
+            let get =
+                |v: &Vec<Item>| v.iter().find(|i| &i.text == text).unwrap().features[col(name)];
+            assert_eq!(get(&x), get(&y), "{name} of {text}");
+        }
+    }
+
+    #[test]
+    fn candidates_banned_after_the_previous_word_are_not_ranked() {
+        let (context, next) = crate::safety::suppressed_bigrams()
+            .iter()
+            .find(|(_, n)| !crate::safety::is_suppressed(n))
+            .copied()
+            .expect("a context-only pair");
+        let cands = [ev(next, 1, 10), ev("আমি", 1, 10)];
+        let mut s = Session::new(None);
+        let committed = format!("{context} ");
+        let q = Query {
+            roman: "x",
+            literal: "আমী",
+            literal_frequency: 0,
+            candidates: &cands,
+            committed: &committed,
+            channel: None,
+            propose: true,
+        };
+        let texts: Vec<String> = items(&mut s, &q).into_iter().map(|i| i.text).collect();
+        assert_eq!(texts, ["আমী", "আমি"]);
+        let fresh = items(&mut s, &Query { committed: "", ..q });
+        assert_eq!(fresh.len(), 3, "allowed at a sentence start");
     }
 
     #[test]
@@ -413,6 +560,7 @@ mod tests {
             candidates: &cands,
             committed: "তুমি ",
             channel: None,
+            propose: true,
         };
         let items = items(&mut s, &q);
         assert_eq!(items.len(), 2);
@@ -437,6 +585,7 @@ mod tests {
             candidates: &cands,
             committed: &committed,
             channel: None,
+            propose: true,
         };
         let mut long = Session::new(Some(model.clone()));
         let _ = items(&mut long, &Query { committed: "", ..q });
