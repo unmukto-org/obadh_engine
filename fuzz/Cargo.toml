@@ -26,6 +26,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "neural_cache"
+path = "fuzz_targets/neural_cache.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "ranker_load"
 path = "fuzz_targets/ranker_load.rs"
 test = false
