@@ -98,138 +98,94 @@ fn deliberate_signals_are_recognised() {
     }
 }
 
-/// The same inputs through the suggestion layers, on the shipped artifacts.
-/// Skips when the LFS data is not checked out.
-#[cfg(feature = "cabi")]
+/// The same inputs through the engine's calls on the release artifacts (data/autocorrect/models
+/// and models/): the literal is always ranked, no listed word is offered, a deliberate spelling
+/// keeps the transliteration channel out and is only ever extended, and no next word after the
+/// typed output is listed. Skips when an artifact is missing, unless OBADH_REQUIRE_ARTIFACTS is set.
+#[cfg(unix)]
 #[test]
 fn suggestions_respect_deliberate_crowded_area_spellings() {
-    use obadh_engine::cabi::*;
-    use obadh_engine::safety::is_suppressed;
+    use obadh_engine::api;
+    use obadh_engine::bundle::{self, Bundle};
+    use obadh_engine::safety::{is_suppressed, is_suppressed_after};
+    use obadh_engine::session::Session;
 
-    let data = concat!(env!("CARGO_MANIFEST_DIR"), "/data");
-    let fst = format!("{data}/autocorrect/models/bn.fst");
-    let loanwords = format!("{data}/autocorrect/models/en_bn_loanwords.fst");
-    let translit = format!("{data}/autocorrect/models/translit.bin");
-    let ngram = format!("{data}/autosuggest/models/ngram/autosuggest-ngram-c64.bin");
-    let resolved = |path: &str| std::fs::metadata(path).is_ok_and(|meta| meta.len() > 4096);
-    if ![&fst, &loanwords, &translit, &ngram]
-        .iter()
-        .all(|path| resolved(path))
-    {
-        eprintln!("skipped: runtime artifacts are not checked out");
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let m = root.join("data/autocorrect/models");
+    let files = [
+        (bundle::LEXICON, m.join("bn.fst")),
+        (bundle::LOANWORDS, m.join("en_bn_loanwords.fst")),
+        (bundle::TRANSLITERATION, m.join("translit.bin")),
+        (bundle::LANGUAGE_MODEL, root.join("models/obadh-lm.obnlm")),
+        (bundle::RANKER, root.join("models/obadh-rank.obrank")),
+    ];
+    let real = |p: &std::path::Path| std::fs::metadata(p).is_ok_and(|m| m.len() > 200);
+    if let Some((_, missing)) = files.iter().find(|(_, p)| !real(p)) {
+        assert!(
+            std::env::var_os("OBADH_REQUIRE_ARTIFACTS").is_none(),
+            "missing artifact {}",
+            missing.display()
+        );
+        eprintln!("skipped: missing artifact {}", missing.display());
         return;
     }
-
-    fn strings(bytes: &[u8]) -> Vec<String> {
-        let count = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
-        let mut offset = 4;
-        let mut items = Vec::with_capacity(count);
-        for _ in 0..count {
-            let len = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
-            offset += 4;
-            items.push(String::from_utf8(bytes[offset..offset + len].to_vec()).unwrap());
-            offset += len;
-        }
-        items
+    let dir = std::env::temp_dir().join(format!("obadh-crowded-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, path) in &files {
+        let link = dir.join(name);
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(path, &link).unwrap();
     }
-    /// `(text, source)` for each detailed record.
-    fn detailed(bytes: &[u8]) -> Vec<(String, u8)> {
-        let count = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
-        let mut offset = 4;
-        let mut items = Vec::with_capacity(count);
-        for _ in 0..count {
-            let len = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
-            offset += 4;
-            let text = String::from_utf8(bytes[offset..offset + len].to_vec()).unwrap();
-            offset += len;
-            items.push((text, bytes[offset]));
-            offset += 15;
-        }
-        items
-    }
+    let bundle = Bundle::open_dir(&dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    let bundle = bundle.expect("the release artifacts open");
+    assert_eq!(bundle.parts().mask() & 0b1111, 0b1111, "every part loads");
+    let mut session = Session::new(bundle.language_model().cloned());
 
-    let engine = ObadhEngine::new();
-    let mut buffer = vec![0_u8; 1 << 16];
     let mut failures = Vec::new();
-    unsafe {
-        let autocorrect =
-            obadh_autocorrect_open(fst.as_ptr(), fst.len(), loanwords.as_ptr(), loanwords.len());
-        assert!(!autocorrect.is_null());
-        assert!(obadh_autocorrect_load_transliteration(
-            autocorrect,
-            translit.as_ptr(),
-            translit.len()
-        ));
-        let autosuggest = obadh_autosuggest_open(ngram.as_ptr(), ngram.len());
-        assert!(!autosuggest.is_null());
+    for row in rows() {
+        let input = row.input;
+        let baseline = api::transliterate_keys(input).unwrap();
 
-        for row in rows() {
-            let input = row.input;
-            let baseline = engine.transliterate(input);
-            let (out, cap) = (buffer.as_mut_ptr(), buffer.len());
-
-            // The strip always leads with what was typed.
-            let needed =
-                obadh_compose_suggestions(autocorrect, input.as_ptr(), input.len(), 8, out, cap);
-            let strip = strings(&buffer[..needed]);
-            if obadh_engine::emoticon_emoji(input).is_none() && strip.first() != Some(&baseline) {
-                failures.push(format!("{input}: strip starts with {:?}", strip.first()));
+        let ranked = api::rank(&bundle, &mut session, "", input, 0, 0).unwrap();
+        let literal_ranked = ranked.items.iter().any(|i| i.literal && i.text == baseline);
+        if obadh_engine::emoticon_emoji(input).is_none() && !literal_ranked {
+            failures.push(format!("{input}: the literal {baseline} is not ranked"));
+        }
+        for item in ranked.items.iter().filter(|i| !i.literal) {
+            if is_suppressed(&item.text) {
+                failures.push(format!("{input}: ranked listed word {}", item.text));
             }
-
-            let needed = obadh_autocorrect_suggest_detailed(
-                autocorrect,
-                input.as_ptr(),
-                input.len(),
-                8,
-                out,
-                cap,
-            );
-            let corrections = if needed == 0 {
-                Vec::new()
-            } else {
-                detailed(&buffer[..needed])
-            };
-            let frequency =
-                obadh_autocorrect_word_frequency(autocorrect, baseline.as_ptr(), baseline.len());
-            for (text, source) in &corrections {
-                if *text != baseline && is_suppressed(text) {
-                    failures.push(format!("{input}: offered listed word {text}"));
-                }
-                if !is_deliberate_roman_input(input) {
-                    continue;
-                }
-                // Deliberate input: the channel stays out, and a real word is
-                // only ever extended, never swapped for a neighbour.
-                if *source == 12 {
-                    failures.push(format!("{input}: channel proposed {text}"));
-                }
-                if frequency > 0 && *text != baseline && !matches!(*source, 0 | 4 | 5 | 9 | 11) {
-                    failures.push(format!(
-                        "{input}: deliberate word {baseline} offered {text} (source {source})"
-                    ));
-                }
-            }
-
-            // Next word after the typed output: never a listed word.
-            let needed = obadh_autosuggest_suggest_for_context(
-                autosuggest,
-                baseline.as_ptr(),
-                baseline.len(),
-                8,
-                out,
-                cap,
-            );
-            for next in strings(&buffer[..needed]) {
-                if obadh_engine::safety::is_suppressed_after(&baseline, &next) {
-                    failures.push(format!("{input}: next word {next} is listed"));
-                }
-            }
-            obadh_autosuggest_commit(autosuggest, baseline.as_ptr(), baseline.len());
-            obadh_autosuggest_suggest(autosuggest, 8, out, cap);
         }
 
-        obadh_autosuggest_free(autosuggest);
-        obadh_autocorrect_free(autocorrect);
+        let frequency = bundle.generator().frequency(&baseline);
+        for e in api::detailed(&bundle, input, 8).unwrap() {
+            let (text, source) = (&e.text, e.source);
+            if *text != baseline && is_suppressed(text) {
+                failures.push(format!("{input}: offered listed word {text}"));
+            }
+            if !is_deliberate_roman_input(input) {
+                continue;
+            }
+            // Deliberate input: the channel stays out, and a real word is only ever extended,
+            // never swapped for a neighbour.
+            if source == 12 {
+                failures.push(format!("{input}: channel proposed {text}"));
+            }
+            if frequency > 0 && *text != baseline && !matches!(source, 0 | 4 | 5 | 9 | 11) {
+                failures.push(format!(
+                    "{input}: deliberate word {baseline} offered {text} (source {source})"
+                ));
+            }
+        }
+
+        // Next word after the typed output: never a listed word.
+        let committed = format!("{baseline} ");
+        for next in api::next_words(&mut session, None, &committed, "", 8, 0).unwrap() {
+            if is_suppressed_after(&baseline, &next.text) {
+                failures.push(format!("{input}: next word {} is listed", next.text));
+            }
+        }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
