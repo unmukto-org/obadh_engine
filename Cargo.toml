@@ -66,7 +66,7 @@ required-features = ["cli"]
 name = "obadh-typing-oracle"
 path = "src/bin/obadh-typing-oracle.rs"
 bench = false
-required-features = ["cli", "cabi"]
+required-features = ["cli"]
 
 [[bin]]
 name = "obadh-autosuggest"

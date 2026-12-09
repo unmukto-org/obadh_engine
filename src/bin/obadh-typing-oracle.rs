@@ -27,7 +27,9 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufWriter, Write};
 use std::rc::Rc;
 
-use obadh_engine::cabi::*;
+use obadh_engine::api;
+use obadh_engine::bundle::{Bundle, Input, Inputs};
+use obadh_engine::generator::Bytes;
 use obadh_engine::session::{Model, Session};
 use serde_json::{json, Map, Value};
 
@@ -37,37 +39,13 @@ fn norm(w: &str) -> String {
         .replace('\u{09DF}', "\u{09AF}\u{09BC}")
 }
 
-fn call_sized(mut f: impl FnMut(*mut u8, usize) -> usize) -> Vec<u8> {
-    let mut buf = vec![0u8; 4096];
-    let need = f(buf.as_mut_ptr(), buf.len());
-    if need > buf.len() {
-        buf = vec![0u8; need];
-        f(buf.as_mut_ptr(), buf.len());
+fn file(path: Option<String>) -> Input {
+    match path.filter(|p| !p.is_empty()) {
+        None => Input::Missing,
+        Some(p) => Input::Bytes(Bytes::new(
+            std::fs::read(&p).unwrap_or_else(|e| panic!("{p}: {e}")),
+        )),
     }
-    buf.truncate(need);
-    buf
-}
-
-/// The texts of a detailed candidate list, engine channels only, in order.
-fn detailed_texts(b: &[u8]) -> Vec<String> {
-    let u32_at = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
-    if b.len() < 4 {
-        return Vec::new();
-    }
-    let mut o = 4;
-    let mut out = Vec::new();
-    for _ in 0..u32_at(0) {
-        let len = u32_at(o);
-        o += 4;
-        let text = String::from_utf8_lossy(&b[o..o + len]).into_owned();
-        o += len;
-        let source = b[o] as i8;
-        o += 1 + 2 + 2 + 8 + 2;
-        if source >= 0 {
-            out.push(text);
-        }
-    }
-    out
 }
 
 struct Words {
@@ -160,12 +138,21 @@ fn main() {
     );
     let mut session = Session::new(Some(model.clone()));
     let lm = model.lm();
-    let (fst, loan) = (need("--fst"), need("--loanwords"));
-    let engine = obadh_engine_new();
-    let ac = unsafe { obadh_autocorrect_open(fst.as_ptr(), fst.len(), loan.as_ptr(), loan.len()) };
-    assert!(!ac.is_null(), "autocorrect artifacts open");
-    if let Some(t) = arg(&args, "--translit").filter(|t| !t.is_empty()) {
-        assert!(unsafe { obadh_autocorrect_load_transliteration(ac, t.as_ptr(), t.len()) });
+    let bundle = Bundle::load(Inputs {
+        lexicon: file(Some(need("--fst"))),
+        loanwords: file(Some(need("--loanwords"))),
+        transliteration: file(arg(&args, "--translit")),
+        language_model: Input::Missing,
+        ranker: Input::Missing,
+    })
+    .expect("the generator's artifacts load");
+    let parts = bundle.parts();
+    assert_eq!(parts.loanwords as u32, 0, "loanwords load");
+    if arg(&args, "--translit").is_some_and(|t| !t.is_empty()) {
+        assert_eq!(
+            parts.transliteration as u32, 0,
+            "the transliteration channel loads"
+        );
     }
 
     let mut words = Words {
@@ -221,14 +208,14 @@ fn main() {
         lengths.push(n);
         for p in lengths {
             let prefix: String = keys[..p].iter().collect();
-            let input = obadh_engine::generator::engine_keys(&prefix);
-            let literal = String::from_utf8_lossy(&call_sized(|o, c| unsafe {
-                obadh_transliterate(engine, input.as_ptr(), input.len(), o, c)
-            }))
-            .into_owned();
-            let detailed = detailed_texts(&call_sized(|o, c| unsafe {
-                obadh_autocorrect_suggest_detailed(ac, input.as_ptr(), input.len(), 8, o, c)
-            }));
+            let literal = api::transliterate_keys(&prefix).unwrap_or_default();
+            // The generator's list, engine channels only, in order.
+            let detailed: Vec<String> = api::detailed(&bundle, &prefix, 8)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|e| (e.source as i8) >= 0)
+                .map(|e| e.text)
+                .collect();
             // The union, by normalized text, in first-seen order; texts kept as offered.
             let mut union: Vec<String> = Vec::new();
             let mut in_union: HashMap<String, usize> = HashMap::new();
@@ -306,8 +293,4 @@ fn main() {
         committed.push(' ');
     }
     out.flush().unwrap();
-    unsafe {
-        obadh_autocorrect_free(ac);
-        obadh_engine_free(engine);
-    }
 }
