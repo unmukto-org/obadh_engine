@@ -221,7 +221,11 @@ pub struct Ranking {
 /// artifacts ([`Ranker::binding`]); without one, the items stay in the generator's order (the
 /// literal first), carry no probabilities, and the model proposes nothing, since only a ranker
 /// can place a proposal.
-pub fn rank(session: &mut Session, ranker: Option<&Ranker>, q: &Query<'_>) -> Ranking {
+pub fn rank<D: AsRef<[u8]>>(
+    session: &mut Session,
+    ranker: Option<&Ranker<D>>,
+    q: &Query<'_>,
+) -> Ranking {
     let Some(ranker) = ranker else {
         let items = items(
             session,
@@ -524,7 +528,7 @@ mod tests {
             channel: Some(&Any),
             proposals: Proposals::DEFAULT,
         };
-        let plain = rank(&mut s, None, &q);
+        let plain = rank(&mut s, None::<&Ranker>, &q);
         assert_eq!(plain.order, [0, 1, 2]);
         assert!(plain.items.iter().all(|i| !i.proposed));
         assert_eq!((plain.probabilities, plain.none), (None, None));

@@ -24,6 +24,7 @@
 
 pub mod autocorrect;
 pub mod autosuggest;
+pub mod bundle;
 #[cfg(all(feature = "cabi", not(target_arch = "wasm32")))]
 pub mod cabi;
 pub mod definitions;

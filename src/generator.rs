@@ -52,6 +52,22 @@ impl std::fmt::Display for GeneratorError {
 
 impl std::error::Error for GeneratorError {}
 
+/// Check a lexicon FST whole (its stored checksum), so lookups cannot meet a damaged body.
+pub fn parse_lexicon(bytes: Bytes) -> Result<FstLexicon<Bytes>, GeneratorError> {
+    let map = fst::Map::new(bytes).map_err(|_| GeneratorError::Lexicon)?;
+    let lexicon = FstLexicon::from_map(map);
+    lexicon.verify().map_err(|_| GeneratorError::Lexicon)?;
+    Ok(lexicon)
+}
+
+pub fn parse_loanwords(bytes: Vec<u8>) -> Result<LoanwordLexicon<Vec<u8>>, GeneratorError> {
+    LoanwordLexicon::from_bytes(bytes).map_err(|_| GeneratorError::Loanwords)
+}
+
+pub fn parse_transliteration(bytes: Bytes) -> Result<TranslitModel<Bytes>, GeneratorError> {
+    TranslitModel::from_data(bytes).map_err(|_| GeneratorError::Transliteration)
+}
+
 pub struct Generator {
     engine: ObadhEngine,
     lexicon: FstLexicon<Bytes>,
@@ -68,31 +84,30 @@ impl Generator {
         loanwords: Option<Vec<u8>>,
         translit: Option<Bytes>,
     ) -> Result<Self, GeneratorError> {
-        let map = fst::Map::new(lexicon).map_err(|_| GeneratorError::Lexicon)?;
-        let lexicon = FstLexicon::from_map(map);
-        lexicon.verify().map_err(|_| GeneratorError::Lexicon)?;
-        let loanwords = loanwords
-            .map(LoanwordLexicon::from_bytes)
-            .transpose()
-            .map_err(|_| GeneratorError::Loanwords)?;
-        let translit = translit
-            .map(TranslitModel::from_data)
-            .transpose()
-            .map_err(|_| GeneratorError::Transliteration)?;
-        Ok(Self {
+        Ok(Self::from_parts(
+            parse_lexicon(lexicon)?,
+            loanwords.map(parse_loanwords).transpose()?,
+            translit.map(parse_transliteration).transpose()?,
+        ))
+    }
+
+    /// A generator over parts already checked by the `parse_*` functions.
+    pub fn from_parts(
+        lexicon: FstLexicon<Bytes>,
+        loanwords: Option<LoanwordLexicon<Vec<u8>>>,
+        translit: Option<TranslitModel<Bytes>>,
+    ) -> Self {
+        Self {
             engine: ObadhEngine::new(),
             lexicon,
             loanwords,
             translit,
-        })
+        }
     }
 
     /// Replace (or remove) the transliteration model.
     pub fn set_transliteration(&mut self, translit: Option<Bytes>) -> Result<(), GeneratorError> {
-        self.translit = translit
-            .map(TranslitModel::from_data)
-            .transpose()
-            .map_err(|_| GeneratorError::Transliteration)?;
+        self.translit = translit.map(parse_transliteration).transpose()?;
         Ok(())
     }
 
