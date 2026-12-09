@@ -1106,7 +1106,9 @@ pub unsafe extern "C" fn obadh_neural_score(
             return 0;
         };
         let ids: Vec<u32> = words.iter().map(|w| n.lm.id(w)).collect();
-        let lps = n.lm.log_probs_of(&mut n.state, &ids);
+        let Some(lps) = n.lm.log_probs_of(&mut n.state, &ids) else {
+            return 0;
+        };
         let mut packed = Vec::with_capacity(4 + 5 * ids.len());
         packed.extend_from_slice(&(ids.len() as u32).to_le_bytes());
         for (id, lp) in ids.iter().zip(lps) {

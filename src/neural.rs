@@ -23,6 +23,18 @@ const KIND_F32: u32 = 0;
 const KIND_I8: u32 = 1;
 const KIND_F16: u32 = 2;
 const MAX_BANDS: usize = 4;
+// Upper bounds on every header dimension. They are far above any real model and keep a damaged or
+// hostile header from requesting gigabytes before a size check fails (or from overflowing `usize`
+// arithmetic on 32-bit targets such as wasm32).
+const MAX_VOCAB: usize = 1 << 24;
+const MAX_DIM: usize = 4096;
+const MAX_LAYERS: usize = 64;
+const MAX_HEADS: usize = 64;
+const MAX_FF: usize = 16384;
+const MAX_CTX: usize = 4096;
+const MAX_TENSORS: usize = 4096;
+/// Most f32 values in one attention cache (keys or values) or rotary table: 16 MB each.
+const MAX_STATE: usize = 1 << 22;
 pub const BOS: &str = "<s>";
 pub const UNK: &str = "<unk>";
 
@@ -257,13 +269,29 @@ fn u32_at(b: &[u8], at: usize, what: &'static str) -> Result<u32, NeuralLoadErro
         .ok_or(NeuralLoadError::Truncated(what))
 }
 
+/// `b[at..at + len]`, with the end computed without overflow.
+fn bytes_at<'b>(
+    b: &'b [u8],
+    at: usize,
+    len: Option<usize>,
+    what: &'static str,
+) -> Result<&'b [u8], NeuralLoadError> {
+    len.and_then(|len| at.checked_add(len))
+        .and_then(|end| b.get(at..end))
+        .ok_or(NeuralLoadError::Truncated(what))
+}
+
+/// `n` little-endian f32 values at `at`; every value must be finite.
 fn f32s(b: &[u8], at: usize, n: usize, what: &'static str) -> Result<Vec<f32>, NeuralLoadError> {
-    let s = b
-        .get(at..at + 4 * n)
-        .ok_or(NeuralLoadError::Truncated(what))?;
-    Ok(s.chunks_exact(4)
+    let s = bytes_at(b, at, n.checked_mul(4), what)?;
+    let v: Vec<f32> = s
+        .chunks_exact(4)
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        .collect())
+        .collect();
+    if v.iter().any(|x| !x.is_finite()) {
+        return Err(NeuralLoadError::InvalidHeader("non-finite weight"));
+    }
+    Ok(v)
 }
 
 fn align16(n: usize) -> usize {
@@ -287,6 +315,14 @@ impl<'a> NeuralLm<'a> {
             (h(0)?, h(1)?, h(2)?, h(3)?, h(4)?, h(5)?, h(6)?, h(7)?);
         if nb == 0
             || nb > MAX_BANDS
+            || vocab > MAX_VOCAB
+            || dim == 0
+            || dim > MAX_DIM
+            || layers_n > MAX_LAYERS
+            || heads > MAX_HEADS
+            || ff == 0
+            || ff > MAX_FF
+            || ctx > MAX_CTX
             || heads == 0
             || kv_heads == 0
             || heads % kv_heads != 0
@@ -295,8 +331,11 @@ impl<'a> NeuralLm<'a> {
             return Err(NeuralLoadError::InvalidHeader("shape"));
         }
         let dh = dim / heads;
-        if dh % 2 != 0 || ctx == 0 || vocab < 2 {
+        if dh % 2 != 0 || ctx < 2 || vocab < 2 {
             return Err(NeuralLoadError::InvalidHeader("shape"));
+        }
+        if layers_n * ctx * kv_heads * dh > MAX_STATE || ctx * dh > MAX_STATE {
+            return Err(NeuralLoadError::InvalidHeader("state size"));
         }
         let mut edges = Vec::with_capacity(nb + 1);
         for i in 0..=nb {
@@ -306,7 +345,13 @@ impl<'a> NeuralLm<'a> {
             return Err(NeuralLoadError::InvalidHeader("band edges"));
         }
         let rope_base = f32::from_le_bytes(b[88..92].try_into().unwrap());
+        if !rope_base.is_finite() || rope_base <= 1.0 {
+            return Err(NeuralLoadError::InvalidHeader("rope base"));
+        }
         let ntens = u32_at(b, 92, "header")? as usize;
+        if ntens > MAX_TENSORS {
+            return Err(NeuralLoadError::InvalidHeader("tensor count"));
+        }
         let vbytes = u32_at(b, 96, "header")? as usize;
 
         let table_at = align16(HEADER_LEN);
@@ -322,7 +367,8 @@ impl<'a> NeuralLm<'a> {
             let kind = u32_at(raw, 32, "tensor table")?;
             let rows = u32_at(raw, 36, "tensor table")? as usize;
             let cols = u32_at(raw, 40, "tensor table")? as usize;
-            let off = u64::from_le_bytes(raw[48..56].try_into().unwrap()) as usize;
+            let off = usize::try_from(u64::from_le_bytes(raw[48..56].try_into().unwrap()))
+                .map_err(|_| NeuralLoadError::Truncated("tensor data"))?;
             table.insert(name.to_string(), (kind, rows, cols, off));
         }
         let q8 = |name: &str, rows: usize, cols: usize| -> Result<Q8<'a>, NeuralLoadError> {
@@ -343,10 +389,13 @@ impl<'a> NeuralLm<'a> {
                     half: &[],
                 });
             }
+            let n = rows.checked_mul(cols);
             if kind == KIND_F16 {
-                let half = b
-                    .get(off..off + 2 * rows * cols)
-                    .ok_or(NeuralLoadError::Truncated("tensor data"))?;
+                let half = bytes_at(b, off, n.and_then(|n| n.checked_mul(2)), "tensor data")?;
+                // Exponent all ones is an infinity or a NaN.
+                if half.chunks_exact(2).any(|h| h[1] & 0x7c == 0x7c) {
+                    return Err(NeuralLoadError::InvalidHeader("non-finite weight"));
+                }
                 return Ok(Q8 {
                     rows,
                     cols,
@@ -357,9 +406,7 @@ impl<'a> NeuralLm<'a> {
                 });
             }
             let scale = f32s(b, off, rows, "tensor data")?;
-            let q = b
-                .get(off + 4 * rows..off + 4 * rows + rows * cols)
-                .ok_or(NeuralLoadError::Truncated("tensor data"))?;
+            let q = bytes_at(b, off + 4 * rows, n, "tensor data")?;
             Ok(Q8 {
                 rows,
                 cols,
@@ -373,7 +420,7 @@ impl<'a> NeuralLm<'a> {
             let &(kind, r, c, off) = table
                 .get(name)
                 .ok_or_else(|| NeuralLoadError::MissingTensor(name.into()))?;
-            if kind != KIND_F32 || r * c != n {
+            if kind != KIND_F32 || r.checked_mul(c) != Some(n) {
                 return Err(NeuralLoadError::TensorShape(name.into()));
             }
             f32s(b, off, n, "tensor data")
@@ -383,6 +430,9 @@ impl<'a> NeuralLm<'a> {
         let mut proj = Vec::with_capacity(nb);
         for i in 0..nb {
             let di = u32_at(b, 72 + 4 * i, "header")? as usize;
+            if di == 0 || di > dim {
+                return Err(NeuralLoadError::InvalidHeader("band width"));
+            }
             let e = q8(&format!("emb.{i}"), edges[i + 1] - edges[i], di)?;
             emb.push(e);
             proj.push(q8(&format!("proj.{i}"), di, dim)?);
@@ -403,19 +453,14 @@ impl<'a> NeuralLm<'a> {
         }
         let norm = vecf("norm", dim)?;
 
+        // Bounded by MAX_TENSORS and MAX_VOCAB, so none of this overflows even on 32-bit targets.
         let vocab_at = align16(table_at + ntens * TABLE_ENTRY_LEN);
         let offs_len = 4 * (vocab + 1);
-        let bytes_at = vocab_at + offs_len;
-        let text = b
-            .get(bytes_at..bytes_at + vbytes)
-            .ok_or(NeuralLoadError::Truncated("vocabulary"))?;
-        let offsets = b
-            .get(vocab_at..vocab_at + offs_len)
-            .ok_or(NeuralLoadError::Truncated("vocabulary"))?;
-        let sorted_at = align16(bytes_at + vbytes);
-        let sorted = b
-            .get(sorted_at..sorted_at + 4 * vocab)
-            .ok_or(NeuralLoadError::Truncated("vocabulary index"))?;
+        let text_at = vocab_at + offs_len;
+        let offsets = bytes_at(b, vocab_at, Some(offs_len), "vocabulary")?;
+        let text = bytes_at(b, text_at, Some(vbytes), "vocabulary")?;
+        let sorted_at = align16(text_at + vbytes);
+        let sorted = bytes_at(b, sorted_at, Some(4 * vocab), "vocabulary index")?;
         // Validate once, so reads in place never fail: offsets rise within the text, every word is
         // UTF-8 on its own, and the index holds valid ids in strictly increasing word order.
         let view = VocabView {
@@ -429,7 +474,7 @@ impl<'a> NeuralLm<'a> {
         }
         for i in 0..vocab {
             let (lo, hi) = (view.off(i), view.off(i + 1));
-            if lo > hi || str::from_utf8(&text[lo..hi]).is_err() {
+            if lo > hi || hi > vbytes || str::from_utf8(&text[lo..hi]).is_err() {
                 return Err(NeuralLoadError::InvalidVocabulary);
             }
         }
@@ -507,6 +552,12 @@ impl<'a> NeuralLm<'a> {
         out.iter_mut().for_each(|o| *o *= s);
     }
 
+    /// Whether `st` has the shape this model writes (it was made by a model of this shape).
+    fn owns(&self, st: &NeuralState) -> bool {
+        let kvd = self.kv_heads * (self.dim / self.heads);
+        st.hidden.len() == self.dim && st.k.len() == self.layers_n * self.ctx * kvd
+    }
+
     pub fn new_state(&self) -> NeuralState {
         let kvd = self.kv_heads * (self.dim / self.heads);
         NeuralState {
@@ -520,9 +571,13 @@ impl<'a> NeuralLm<'a> {
     }
 
     /// Feed one word id. When the window is full, the older half is dropped and the rest replayed.
+    /// A state made by another model is reset first.
     pub fn push(&self, st: &mut NeuralState, id: u32) {
-        if st.tokens.len() == self.ctx {
-            let keep: Vec<u32> = st.tokens[self.ctx / 2..].to_vec();
+        if !self.owns(st) {
+            *st = self.new_state();
+        }
+        if st.tokens.len() >= self.ctx {
+            let keep: Vec<u32> = st.tokens[st.tokens.len() - self.ctx / 2..].to_vec();
             st.tokens.clear();
             for t in keep {
                 self.step(st, t);
@@ -621,10 +676,12 @@ impl<'a> NeuralLm<'a> {
         head
     }
 
-    /// Log-probabilities (natural log) of the given word ids as the next word.
-    /// Feed at least one id (the sentence start, [`NeuralLm::bos`]) first.
-    pub fn log_probs_of(&self, st: &mut NeuralState, ids: &[u32]) -> Vec<f32> {
-        assert!(st.has_hidden, "feed the sentence start before scoring");
+    /// Log-probabilities (natural log) of the given word ids as the next word, or `None` before
+    /// any word (feed the sentence start, [`NeuralLm::bos`], first) or for another model's state.
+    pub fn log_probs_of(&self, st: &mut NeuralState, ids: &[u32]) -> Option<Vec<f32>> {
+        if !st.has_hidden || !self.owns(st) {
+            return None;
+        }
         let head = self.head(&st.hidden);
         let n0 = self.edges[1];
         let nb = self.edges.len() - 1;
@@ -655,12 +712,15 @@ impl<'a> NeuralLm<'a> {
             let logit = e.row_dot(row, zb);
             out.push(head[n0 + band - 1] + logit - st.lse_tail[band].unwrap_or(0.0));
         }
-        out
+        Some(out)
     }
 
     /// The `k` most likely next words, excluding `<s>` and `<unk>`, with natural-log probabilities.
+    /// Empty before any word or for another model's state.
     pub fn top_k(&self, st: &NeuralState, k: usize) -> Vec<(u32, f32)> {
-        assert!(st.has_hidden, "feed the sentence start before predicting");
+        if !st.has_hidden || !self.owns(st) || k == 0 {
+            return Vec::new();
+        }
         let head = self.head(&st.hidden);
         let n0 = self.edges[1];
         let (bos, unk) = (self.bos, self.unk);
@@ -851,7 +911,7 @@ mod tests {
                 lm.push(&mut st, id);
             }
             let probe = ids(&case["probe_ids"]);
-            let got = lm.log_probs_of(&mut st, &probe);
+            let got = lm.log_probs_of(&mut st, &probe).unwrap();
             for (g, want) in got.iter().zip(floats(&case["probe_lp"])) {
                 assert!(
                     (g - want).abs() < 2e-3,
@@ -879,7 +939,12 @@ mod tests {
         let mut st = lm.new_state();
         lm.push(&mut st, lm.bos);
         let all: Vec<u32> = (0..lm.vocab_size as u32).collect();
-        let total: f32 = lm.log_probs_of(&mut st, &all).iter().map(|l| l.exp()).sum();
+        let total: f32 = lm
+            .log_probs_of(&mut st, &all)
+            .unwrap()
+            .iter()
+            .map(|l| l.exp())
+            .sum();
         assert!((total - 1.0).abs() < 1e-3, "probabilities sum to {total}");
     }
 
@@ -908,7 +973,7 @@ mod tests {
                 .map(|c| lm.id(c))
                 .collect();
             let t = std::time::Instant::now();
-            let lp = lm.log_probs_of(&mut st, &cands);
+            let lp = lm.log_probs_of(&mut st, &cands).unwrap();
             score_t += t.elapsed().as_secs_f64();
             let t = std::time::Instant::now();
             let top = lm.top_k(&st, 3);
