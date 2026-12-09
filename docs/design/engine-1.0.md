@@ -510,10 +510,11 @@ escaped input) and its lexicon frequency; the generator's detailed list at respo
 internal search budget stays 24), engine channels only; the transliteration channel if loaded;
 proposals at the engine defaults. The ranker's feature version is bound to that generator profile
 and those proposal defaults. At most 1 + 8 + the proposal keep items before duplicates are
-removed; the literal is item 0; on a duplicate, the first generator occurrence keeps its
+removed; the literal is item 0 in the builder's input order (the response is best first and marks
+the literal by its flag); on a duplicate, the first generator occurrence keeps its
 provenance. Fallback (no ranker, or a binding mismatch): no proposals; the literal and the
-generator's alternatives in its order, with their original indices, no probabilities, and a flag
-that says which fallback. An empty ranking on a usable query is a separate outcome. Until an
+generator's alternatives in its order, with their original indices, no probabilities, status ok,
+and a flag that says which fallback, so callers decode it as usual. An empty ranking on a usable query is a separate outcome. Until an
 adoption replay clears it, apps keep sourcing auto-insert from their existing detailed query and
 gate (12.3).
 
@@ -525,17 +526,23 @@ still work).
 
 **Inputs and bounds.** Spans are `(ptr, len)`; NULL with length 0 is the empty string, NULL with a
 non-zero length is an invalid argument. Preedit: at most 64 Unicode scalar values and 256 bytes.
-Committed text is the text before the cursor; the engine reads at most its last 4096 bytes, and if
-it cuts, it starts after the first whitespace in that slice so no word is cut and no boundary is
-invented (the model reads only the last sentence window, far shorter). The same rule applies to
-sync, suggest, score and rank. `score` takes the words as a count-prefixed string list: at most 64
-words of at most 256 bytes each, 16 KiB in all, consumed exactly. Anything else returns the empty
-result with a status.
+Committed text is the text before the cursor; the engine reads at most its last 4096 bytes (the
+model reads only the last sentence window, far shorter). When it cuts: a start inside a UTF-8
+sequence moves to the next character; a start right after whitespace keeps the first word (the
+cut fell on a real boundary); otherwise the text up to and including the first whitespace is
+dropped, so no word is cut and no boundary is invented; a tail with no whitespace is one partial
+token and gives an empty context. Sync, suggest, score, rank, and learn's previous-word lookup all
+use this same effective start, so learning and querying see the same previous word. `score` takes
+the words as a count-prefixed string list: at most 64 words of at most 256 bytes each and 16 KiB
+of word bytes in all (at most 16,644 bytes with the count and length prefixes), consumed exactly.
+Anything else returns the empty result with a status. Fixtures cover each boundary, including a
+clipped tail with sentence punctuation.
 
 **Results.** Every new entry point returns the bytes needed (`size_t`, including for a sizing call
 with a short or null buffer, which writes nothing) and takes an optional `uint32_t *status`.
 Records are little-endian, floats IEEE 754 binary32, strings `[u32 byte_len][utf8]`, and a clean
 empty result is `[u32 0]` (plus the fixed header where a record has one).
+- `preview`: the literal as raw UTF-8 (no framing); a clean empty result is zero bytes.
 - `suggest`: `[u32 count]`, then per entry `[str text][u8 flags][f32 score]`. Flags bit 0: personal
   evidence supplied score (Q > 0); bit 1: the model's list offered it. `score` orders the list
   (5.2) and is not a probability. `limit` is clamped to 8. An empty preedit gives next words (6.1);
@@ -556,7 +563,8 @@ empty result is `[u32 0]` (plus the fixed header where a record has one).
 packed input, 5 input too long, 6 unsupported mode, 7 no model, 8 unreadable file, 9 invalid
 artifact, 10 ranker bound to another model, 11 personal store from a newer engine, 12 personal
 store corrupt, 13 personal store newer than the clear marker, 14 personal store too large, 15
-unknown event code, 16 unknown receipt.
+unknown event code, 16 unknown receipt, 17 not supplied. `ranker_status` uses the same enum: 0
+loaded, 17 no ranker path given, 8, 9 or 10 otherwise.
 
 **Equivalence.** Beside the shared builder, frozen fixtures from the existing harness (literal
 bytes and frequency, ordered candidates with provenance, selected proposals, input f32 bits) on
