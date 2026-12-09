@@ -3,10 +3,14 @@
 //!
 //! A store with no live ranking evidence (none given, empty, cleared or long unused) takes the
 //! cold path exactly: the model's list as [`Session::next_words`] returns it. Otherwise the model's
-//! words and the store's are merged, one entry per word in the model's form, shown in the user's
-//! own spelling when the store has it, and ordered by the mixture (ties keep the model's order, then
-//! the store's). Only those two lists are scored, so a word low in both could in principle be
-//! missed; the replay harness measures that against scoring every stored word.
+//! words and the store's are merged, one entry per word in the model's form. Its `Q` is the sum
+//! over the stored spellings the store offers for it, and it is shown in the most likely of them.
+//! Entries are ordered by the mixture; ties keep the model's order, then the store's.
+//!
+//! Every request draws the same depth from both sides and is cut to its limit, so a shorter list
+//! is always the start of a longer one (a two-slot bar shows the first two of a five-slot one).
+//! Only the two lists are scored, so a word low in both, or a spelling of a model word the store
+//! does not offer, could be missed; the replay measures that against scoring every stored word.
 
 use std::collections::HashMap;
 
@@ -14,8 +18,10 @@ use crate::neural_text;
 use crate::personal::Personal;
 use crate::session::Session;
 
-/// How many words each side offers per requested slot.
-const POOL_PER_SLOT: usize = 2;
+/// The most suggestions one request returns; longer requests are cut to it.
+pub const MAX_SLOTS: usize = 8;
+/// How many words each side offers to every request.
+const DEPTH: usize = 2 * MAX_SLOTS;
 
 /// One suggested next word.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,7 +47,7 @@ pub fn next_words(
     match personal.filter(|p| p.weight(now) > 0.0) {
         None => cold(session, committed, limit),
         Some(p) => {
-            let pool = model_pool(session, committed, limit);
+            let pool = model_pool(session, committed);
             merge(session, &pool, p, committed, now, limit)
         }
     }
@@ -49,9 +55,9 @@ pub fn next_words(
 
 /// The cold path: obadh-lm's list alone.
 pub fn cold(session: &mut Session, committed: &str, limit: usize) -> Vec<Suggestion> {
-    session
-        .next_words(committed, limit)
-        .into_iter()
+    let mut list = session.next_words(committed, MAX_SLOTS);
+    list.truncate(limit);
+    list.into_iter()
         .map(|(text, score)| Suggestion {
             text,
             score,
@@ -60,10 +66,10 @@ pub fn cold(session: &mut Session, committed: &str, limit: usize) -> Vec<Suggest
         .collect()
 }
 
-/// The model's side of a warm request for `limit` slots, best first. Separate from [`merge`] so
-/// a replay can draw it once and merge it with several stores.
-pub fn model_pool(session: &mut Session, committed: &str, limit: usize) -> Vec<(String, f32)> {
-    session.next_words(committed, limit.saturating_mul(POOL_PER_SLOT))
+/// The model's side of a warm request, best first. Separate from [`merge`] so a replay can draw it
+/// once and merge it with several stores.
+pub fn model_pool(session: &mut Session, committed: &str) -> Vec<(String, f32)> {
+    session.next_words(committed, DEPTH)
 }
 
 /// Merge the model's `pool` for `committed` with the store's words and rank them by the mixture.
@@ -75,15 +81,7 @@ pub fn merge(
     now: u64,
     limit: usize,
 ) -> Vec<Suggestion> {
-    merge_offering(
-        session,
-        pool,
-        personal,
-        committed,
-        now,
-        limit,
-        limit.saturating_mul(POOL_PER_SLOT),
-    )
+    merge_offering(session, pool, personal, committed, now, limit, DEPTH)
 }
 
 /// [`merge`] with `offered` of the store's words; `usize::MAX` scores every stored word (the
@@ -97,6 +95,7 @@ pub fn merge_offering(
     limit: usize,
     offered: usize,
 ) -> Vec<Suggestion> {
+    let limit = limit.min(MAX_SLOTS);
     if limit == 0 {
         return Vec::new();
     }
@@ -104,44 +103,63 @@ pub fn merge_offering(
     let previous = previous.as_deref();
     let ours = personal.candidates(previous, now, offered);
 
-    // (text shown, obadh-lm's log-probability if it knows the word, offered by the store)
-    let mut entries: Vec<(String, Option<f32>, bool)> = Vec::with_capacity(pool.len() + ours.len());
+    struct Entry {
+        text: String,
+        lm: Option<f32>,
+        q: f64,
+        offered: bool,
+    }
+    let mut entries: Vec<Entry> = Vec::with_capacity(pool.len() + ours.len());
     let mut at: HashMap<String, usize> = HashMap::with_capacity(pool.len() + ours.len());
     for (w, lp) in pool {
         if !at.contains_key(w) {
             at.insert(w.clone(), entries.len());
-            entries.push((w.clone(), Some(*lp), false));
+            entries.push(Entry {
+                text: w.clone(),
+                lm: Some(*lp),
+                q: 0.0,
+                offered: false,
+            });
         }
     }
+    // The store's words come most likely first: the first spelling of a word is the one shown.
     let mut unscored = Vec::new();
-    for (w, _) in &ours {
+    for (w, q) in &ours {
         let key = neural_text::model_word(w).unwrap_or_else(|| w.clone());
-        match at.get(&key) {
-            Some(&i) => {
-                entries[i].0 = w.clone();
-                entries[i].2 = true;
-            }
-            None => {
-                at.insert(key, entries.len());
-                unscored.push(entries.len());
-                entries.push((w.clone(), None, true));
-            }
+        let i = *at.entry(key).or_insert_with(|| {
+            unscored.push(entries.len());
+            entries.push(Entry {
+                text: w.clone(),
+                lm: None,
+                q: 0.0,
+                offered: false,
+            });
+            entries.len() - 1
+        });
+        let e = &mut entries[i];
+        if !e.offered {
+            e.text = w.clone();
+            e.offered = true;
         }
+        e.q += q;
     }
     if !unscored.is_empty() {
-        let words: Vec<&str> = unscored.iter().map(|&i| entries[i].0.as_str()).collect();
+        let words: Vec<&str> = unscored.iter().map(|&i| entries[i].text.as_str()).collect();
         if let Some(scores) = session.score(committed, &words) {
             for (&i, s) in unscored.iter().zip(scores) {
-                entries[i].1 = s.known.then_some(s.log_prob);
+                entries[i].lm = s.known.then_some(s.log_prob);
             }
         }
+    }
+    for e in entries.iter_mut().filter(|e| !e.offered) {
+        e.q = personal.probability(previous, &e.text, now);
     }
     let mut out: Vec<Suggestion> = entries
         .into_iter()
-        .map(|(text, lm, offered)| Suggestion {
-            score: personal.mix(lm, previous, &text, now),
-            text,
-            personal: offered,
+        .map(|e| Suggestion {
+            score: personal.mix_with(e.lm, e.q, now),
+            text: e.text,
+            personal: e.offered,
         })
         .filter(|s| s.score > f32::NEG_INFINITY)
         .collect();
@@ -254,5 +272,66 @@ mod tests {
             .take(4)
             .collect();
         assert_eq!(rest, model_order);
+    }
+
+    #[test]
+    fn a_shorter_list_is_the_start_of_a_longer_one() {
+        let m = model();
+        let w = |i| m.lm().word(i).unwrap().to_string();
+        let mut s = Session::new(Some(m.clone()));
+        let committed = format!("{} ", w(3));
+        let mut p = Personal::new(strong());
+        for (k, word) in [w(8), w(9), "মিতুলরানি".to_string(), w(8)].iter().enumerate()
+        {
+            p.learn(&committed, word, Event::TypedLiteral, true, T0 + k as u64);
+        }
+        for store in [None, Some(&p)] {
+            let full = next_words(&mut s, store, &committed, T0 + 10, MAX_SLOTS);
+            assert_eq!(full.len(), MAX_SLOTS);
+            for k in 0..=MAX_SLOTS {
+                let short = next_words(&mut s, store, &committed, T0 + 10, k);
+                assert_eq!(short, full[..k], "{k} slots");
+            }
+            let huge = next_words(&mut s, store, &committed, T0 + 10, usize::MAX);
+            assert_eq!(huge, full, "a longer request is cut to the most slots");
+        }
+    }
+
+    /// Two stored spellings of one model word (with and without a joiner) are one entry: shown
+    /// in the more likely spelling, with the cache probability of both.
+    #[test]
+    fn spellings_of_one_word_are_one_entry_in_the_likelier_spelling() {
+        let m = model();
+        let w = |i| m.lm().word(i).unwrap().to_string();
+        let mut s = Session::new(Some(m.clone()));
+        let committed = format!("{} ", w(3));
+        let (joined, plain) = ("র\u{200D}্যাবিনা", "র্যাবিনা");
+        assert_eq!(neural_text::model_word(joined).as_deref(), Some(plain));
+        let mut p = Personal::new(strong());
+        let mut t = T0;
+        for word in [plain, joined, joined, joined] {
+            assert!(p
+                .learn(&committed, word, Event::TypedLiteral, false, t)
+                .is_some());
+            t += 1;
+        }
+        let got = next_words(&mut s, Some(&p), &committed, t, 5);
+        let hits: Vec<&Suggestion> = got
+            .iter()
+            .filter(|x| neural_text::model_word(&x.text).as_deref() == Some(plain))
+            .collect();
+        assert_eq!(hits.len(), 1, "{:?}", texts(&got));
+        assert_eq!(hits[0].text, joined, "shown in the spelling typed most");
+        let prev = Some(w(3));
+        let q =
+            p.probability(prev.as_deref(), joined, t) + p.probability(prev.as_deref(), plain, t);
+        assert!((hits[0].score - (p.weight(t) * q).ln() as f32).abs() < 1e-5);
+        // Typed more the other way, the other spelling is shown.
+        for _ in 0..5 {
+            p.learn(&committed, plain, Event::TypedLiteral, false, t);
+            t += 1;
+        }
+        let got = next_words(&mut s, Some(&p), &committed, t, 5);
+        assert!(texts(&got).contains(&plain) && !texts(&got).contains(&joined));
     }
 }

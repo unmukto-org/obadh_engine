@@ -231,8 +231,9 @@ impl Session {
             Some(p) => !safety::is_suppressed_after(p, w),
             None => !safety::is_suppressed(w),
         };
-        let cap = MAX_DRAW.max(4 * limit);
-        let mut draw = (2 * limit).min(cap);
+        let limit = limit.min(lm.vocab_size);
+        let cap = MAX_DRAW.max(limit.saturating_mul(4));
+        let mut draw = limit.saturating_mul(2).min(cap);
         loop {
             let out: Vec<(String, f32)> = lm
                 .top_k(state, draw)
@@ -245,7 +246,7 @@ impl Session {
             if out.len() >= limit || draw >= cap {
                 return out;
             }
-            draw = (draw * 4).min(cap);
+            draw = draw.saturating_mul(4).min(cap);
         }
     }
 }

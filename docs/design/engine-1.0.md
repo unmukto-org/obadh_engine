@@ -184,6 +184,21 @@ are split by writer before they are composed, keep the store across field bounda
 the typed context, and run on several timing schedules; synthetic schedules show which settings are
 robust to gaps but cannot identify a real-world half-life.
 
+Selection, fixed before any evaluation run. Configurations (weight, warmup, shrinkage, half-life)
+are fitted on the fit writers of the literature development split (held out from obadh-lm) under
+three schedules: steady typing, daily sessions, weekly sessions. A configuration is eligible only
+if, on every schedule, the lower 95% bound of its bar2 and bar5 change from cold on words the model
+knows is at least -0.10 points, and it pushes the next word out of the cold bar at no more than 0.5%
+of positions, at width 2 and at width 5. Among eligible ones, the best worst-schedule bar2 change
+wins if that gain is resolved (interval above 0) on every schedule; otherwise the engine ships
+cold. Among configurations not resolved worse than the winner, the one that takes the fewest bar
+slots is chosen. It is then evaluated once, on the eval writers under the same schedules, reported
+weighted by words and by writers with position and writer counts, for writers known by author
+and writers that are a single document, and on these slices: known words, repeated unknown words,
+early use, the first field after an hour without typing, and the first fields after a topic
+change. Books decide what goes on to a conversational check; they do not set the shipping default
+alone.
+
 ### 5.3 Protection
 
 Protection is a user-control contract, separate from ranking. Today's shipped behaviour is kept,
@@ -233,6 +248,9 @@ learned it) is dropped on load, with its pairs, rather than losing the whole sto
 Candidates: the model's top words, drawn as a beam and filtered for safety while drawing, refilled
 until the visible slots are full; plus personal candidates. Ranked by 5.2. No repetition rule
 (Bangla repeats words on purpose: না না, ধীরে ধীরে); only duplicates in the list are removed.
+Spellings of one word (with or without a joiner) are one entry, scored with the cache probability
+of all of them and shown in the one typed most. Every request draws the same depth, so a shorter bar
+is always the start of a longer one (`src/suggest.rs`).
 macOS does not show this list (owner).
 
 ### 6.2 While a word is typed
@@ -325,9 +343,13 @@ the items, from the scores and item aggregates, times a softmax). NLL: linear 0.
 two-part beats linear by 0.004 [0.003, 0.006]. On "none", linear is the best calibrated overall
 (ECE 0.003 against 0.005; predicted 10.7% where 10.8% happened when the literal is not a lexicon
 word, 2.0% for 2.1% when it is; the constant form said 9.1% and 3.0%), while two-part is better
-when the literal is not a lexicon word (ECE 0.007 against 0.011). Linear was kept: the order of the
-items is the same under every form, so only consumers of the probabilities see the difference,
-and its "none" reads only the query, which the format can enforce.
+when the literal is not a lexicon word (ECE 0.007 against 0.011). So two-part wins held-out NLL and the
+slice where the literal is not a lexicon word, and linear wins the aggregate calibration of "none".
+Linear is kept for 1.0 because nothing acts on the probabilities yet: the order of the items is the
+same under every form, which makes the choice low-impact today rather than showing that linear's
+probabilities are better. A consumer that uses a "none" cutoff or acts on a probability must first
+state its loss and reliability at its operating point, with two-part as the leading comparator.
+Linear's "none" reads only the five query inputs, and the format enforces that.
 
 ### 7.4 Measurement
 

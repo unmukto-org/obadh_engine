@@ -605,12 +605,21 @@ impl Personal {
     /// The mixture with obadh-lm: `ln((1 - a) P_LM + a Q)`, where `lm` is the model's natural-log
     /// probability (`None` for a word it does not know). With an empty store this is `lm`.
     pub fn mix(&self, lm: Option<f32>, previous: Option<&str>, word: &str, now: u64) -> f32 {
-        let a = self.weight(self.clock.max(now));
+        if self.weight(now) == 0.0 {
+            return lm.unwrap_or(f32::NEG_INFINITY);
+        }
+        self.mix_with(lm, self.probability(previous, word, now), now)
+    }
+
+    /// [`Personal::mix`] with the cache probability `q` given, e.g. summed over the stored
+    /// spellings of one word.
+    pub fn mix_with(&self, lm: Option<f32>, q: f64, now: u64) -> f32 {
+        let a = self.weight(now);
         if a == 0.0 {
             return lm.unwrap_or(f32::NEG_INFINITY);
         }
         let p_lm = lm.map_or(0.0, |l| f64::from(l).exp());
-        let p = (1.0 - a) * p_lm + a * self.probability(previous, word, now);
+        let p = (1.0 - a) * p_lm + a * q;
         if p > 0.0 {
             p.ln() as f32
         } else {

@@ -404,6 +404,64 @@ fn bench_personal(c: &mut Criterion) {
     group.finish();
 }
 
+/// obadh-lm per context, as a keyboard pays it: each iteration moves the cached context one word
+/// along a sentence, then asks one question. Skipped without the model file.
+fn bench_neural(c: &mut Criterion) {
+    use obadh_engine::session::{Model, Session};
+    use std::sync::Arc;
+    let Ok(model) = Model::open(std::path::Path::new("models/obadh-lm.obnlm")) else {
+        eprintln!("skipping neural benches: models/obadh-lm.obnlm missing");
+        return;
+    };
+    let model = Arc::new(model);
+    let sentence: Vec<&str> = "আমি আজ সকালে বাজারে গিয়ে কিছু সবজি আর মাছ কিনে বাড়ি ফিরলাম তারপর রান্না করলাম"
+        .split(' ')
+        .collect();
+    let prefixes: Vec<String> = (1..sentence.len())
+        .map(|n| sentence[..n].iter().map(|w| format!("{w} ")).collect())
+        .collect();
+    let lm = model.lm();
+    // Words spread over the vocabulary, so tail bands are scored too.
+    let spread: Vec<String> = (0..10)
+        .filter_map(|i| lm.word((i * 19_997 + 11) as u32).map(str::to_string))
+        .collect();
+    let spread: Vec<&str> = spread.iter().map(String::as_str).collect();
+    let mut group = c.benchmark_group("neural");
+    let run = |group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+               name: &str,
+               f: &dyn Fn(&mut Session, &str)| {
+        let mut s = Session::new(Some(model.clone()));
+        let mut i = 0usize;
+        group.bench_function(name, |b| {
+            b.iter(|| {
+                let c = &prefixes[i % prefixes.len()];
+                i += 1;
+                f(&mut s, c);
+            })
+        });
+    };
+    run(&mut group, "next_word_context_only", &|s, c| {
+        black_box(s.sync(c));
+    });
+    run(&mut group, "score_one_common_word", &|s, c| {
+        black_box(s.score(c, &["আর"]));
+    });
+    run(&mut group, "score_ten_spread_words", &|s, c| {
+        black_box(s.score(c, &spread));
+    });
+    run(&mut group, "next_words_5", &|s, c| {
+        black_box(s.next_words(c, 5));
+    });
+    run(&mut group, "next_words_10_then_score_10", &|s, c| {
+        black_box(s.next_words(c, 10));
+        black_box(s.score(c, &spread));
+    });
+    run(&mut group, "next_words_200", &|s, c| {
+        black_box(s.next_words(c, 200));
+    });
+    group.finish();
+}
+
 criterion_group! {
     name = hot_path;
     config = Criterion::default()
@@ -411,6 +469,6 @@ criterion_group! {
         .warm_up_time(Duration::from_millis(500))
         .measurement_time(Duration::from_secs(1));
     targets = bench_tokenizer, bench_transliterator, bench_autocorrect, bench_loanword_lookup, bench_autosuggest,
-        bench_personal
+        bench_personal, bench_neural
 }
 criterion_main!(hot_path);

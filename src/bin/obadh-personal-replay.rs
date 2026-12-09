@@ -6,20 +6,29 @@
 //!       [--threads N] [--oracle CONFIG --oracle-every N] < episodes.jsonl > counts.jsonl
 //!
 //! Each input line is one episode (one simulated user): {"id", "group" (the writer, for
-//! clustered intervals), "fields": [[time in seconds, document number, "word word ..."], ...]}.
-//! A field is one sentence typed into a fresh text field: the typed context resets, the store
-//! does not. Words are in obadh-lm's form; the i-th word of a field is committed at time + 2i.
+//! clustered intervals), "kind" ("author" or "document": how the writer is known), "fields":
+//! [[time in seconds, document number, "word word ..."], ...]}. A field is one sentence typed into
+//! a fresh text field: the typed context resets, the store does not. Words are in obadh-lm's form;
+//! the i-th word of a field is committed at time + 2i, and a field must start after the previous
+//! one ends.
+//!
+//! The shown list is a five-slot request; a two-slot bar is its first two (the engine guarantees
+//! it, and the replay checks it against real two- and five-slot requests as it goes).
 //!
 //! configs.json: [{"name", "half_life_days", "mix", "warmup", "shrink"}, ...]. Output: one line per
 //! episode and configuration (plus "cold") with counts:
-//!   "slices": {slice: [positions, hits at 1, 2, 3, 5]} for all, known / unknown words (to the
-//!     model), first sighting / repeat in the episode, and words of context 0, 1, 2, 3+;
+//!   "slices": {slice: [positions, hits at 1, 2, 3, 5]}: all; known / unknown to the model; first
+//!     sighting / repeat in the episode; words of context 0, 1, 2, 3+; early (the episode's first
+//!     EARLY words); after_gap (the first field after an hour or more without typing); after_topic
+//!     (the first TOPIC fields of every document but the first);
 //!   "rescued" / "displaced": [at 2, at 5], against cold;
 //!   "new_slots" / "new_hits" / "stale_slots": [at 2, at 5], slots holding a word the cold list
-//!     did not show there, those that were the next word, and those whose word does not occur
-//!     in the current document;
-//!   "oracle" (for --oracle): [positions sampled, top-5 differs from scoring every stored word,
-//!     the next word in the exact top 2 but not the shown, the same for 5].
+//!     did not show at that width, those that were the next word, and those whose word does not
+//!     occur in the current document; "new_positions": positions with at least one such slot;
+//!   "stale_first": positions whose first slot is such a word and stale;
+//!   "topic_stale": [at 2, at 5], stale slots at after_topic positions;
+//!   "oracle" (for --oracle): [positions sampled, top-5 order differs from scoring every stored
+//!     word, top-5 set differs, the next word in the exact top 2 but not the shown, same for 5].
 
 use std::collections::HashSet;
 use std::io::{BufRead, Write};
@@ -33,7 +42,11 @@ use serde_json::{json, Value};
 
 const KS: [usize; 4] = [1, 2, 3, 5];
 const SHOWN: usize = 5;
-const SLICES: [&str; 11] = [
+const EARLY: usize = 1000;
+const TOPIC: usize = 5;
+const GAP: u64 = 3600;
+const CHECK_EVERY: usize = 50;
+const SLICES: [&str; 14] = [
     "all",
     "known",
     "unknown",
@@ -45,6 +58,9 @@ const SLICES: [&str; 11] = [
     "ctx1",
     "ctx2",
     "ctx3+",
+    "early",
+    "after_gap",
+    "after_topic",
 ];
 
 struct Config {
@@ -60,7 +76,10 @@ struct Counts {
     new_slots: [u64; 2],
     new_hits: [u64; 2],
     stale_slots: [u64; 2],
-    oracle: [u64; 4],
+    new_positions: [u64; 2],
+    stale_first: u64,
+    topic_stale: [u64; 2],
+    oracle: [u64; 5],
 }
 
 impl Counts {
@@ -73,22 +92,22 @@ impl Counts {
             .collect();
         json!({"slices": slices, "rescued": self.rescued, "displaced": self.displaced,
                "new_slots": self.new_slots, "new_hits": self.new_hits,
-               "stale_slots": self.stale_slots, "oracle": self.oracle})
+               "stale_slots": self.stale_slots, "new_positions": self.new_positions,
+               "stale_first": self.stale_first, "topic_stale": self.topic_stale,
+               "oracle": self.oracle})
     }
-}
-
-fn rank_of(list: &[Suggestion], gold: &str) -> Option<usize> {
-    list.iter().position(|s| {
-        s.text == gold || obadh_engine::neural_text::model_word(&s.text).as_deref() == Some(gold)
-    })
-}
-
-fn within(r: Option<usize>, k: usize) -> bool {
-    r.is_some_and(|r| r < k)
 }
 
 fn key(s: &Suggestion) -> String {
     obadh_engine::neural_text::model_word(&s.text).unwrap_or_else(|| s.text.clone())
+}
+
+fn rank_of(list: &[Suggestion], gold: &str) -> Option<usize> {
+    list.iter().position(|s| key(s) == gold)
+}
+
+fn within(r: Option<usize>, k: usize) -> bool {
+    r.is_some_and(|r| r < k)
 }
 
 struct Field {
@@ -97,11 +116,16 @@ struct Field {
     words: Vec<String>,
 }
 
-fn parse(line: &str) -> (String, String, Vec<Field>) {
+struct Episode {
+    id: String,
+    group: String,
+    kind: String,
+    fields: Vec<Field>,
+}
+
+fn parse(line: &str) -> Episode {
     let v: Value = serde_json::from_str(line).expect("episode line is JSON");
-    let id = v["id"].as_str().expect("id").to_string();
-    let group = v["group"].as_str().unwrap_or("").to_string();
-    let fields = v["fields"]
+    let fields: Vec<Field> = v["fields"]
         .as_array()
         .expect("fields")
         .iter()
@@ -116,7 +140,16 @@ fn parse(line: &str) -> (String, String, Vec<Field>) {
                 .collect(),
         })
         .collect();
-    (id, group, fields)
+    for w in fields.windows(2) {
+        let end = w[0].t + 2 * w[0].words.len() as u64;
+        assert!(w[1].t >= end, "a field starts before the previous one ends");
+    }
+    Episode {
+        id: v["id"].as_str().expect("id").to_string(),
+        group: v["group"].as_str().unwrap_or("").to_string(),
+        kind: v["kind"].as_str().unwrap_or("").to_string(),
+        fields,
+    }
 }
 
 fn replay(
@@ -125,9 +158,9 @@ fn replay(
     oracle: Option<(usize, usize)>,
     line: &str,
 ) -> Vec<String> {
-    let (id, group, fields) = parse(line);
+    let ep = parse(line);
     let mut docs: Vec<HashSet<&str>> = Vec::new();
-    for f in &fields {
+    for f in &ep.fields {
         if docs.len() <= f.doc {
             docs.resize_with(f.doc + 1, HashSet::new);
         }
@@ -139,7 +172,17 @@ fn replay(
     let mut counts = vec![Counts::default(); configs.len()];
     let mut seen: HashSet<String> = HashSet::new();
     let mut position = 0usize;
-    for f in &fields {
+    let (mut doc_start, mut fields_in_doc) = (usize::MAX, 0usize);
+    let mut last_start: Option<u64> = None;
+    for f in &ep.fields {
+        if f.doc != doc_start {
+            doc_start = f.doc;
+            fields_in_doc = 0;
+        }
+        fields_in_doc += 1;
+        let after_topic = f.doc != ep.fields[0].doc && fields_in_doc <= TOPIC;
+        let after_gap = last_start.is_some_and(|s| f.t >= s + GAP);
+        last_start = Some(f.t);
         let mut committed = String::new();
         for (i, gold) in f.words.iter().enumerate() {
             let now = f.t + 2 * i as u64;
@@ -159,6 +202,9 @@ fn replay(
                     "repeat" => repeat,
                     "known_repeat" => known && repeat,
                     "unknown_repeat" => !known && repeat,
+                    "early" => position < EARLY,
+                    "after_gap" => after_gap,
+                    "after_topic" => after_topic,
                     s => s == ctx,
                 })
                 .map(|(j, _)| j)
@@ -175,44 +221,58 @@ fn replay(
             let cold = suggest::cold(&mut session, &committed, SHOWN);
             let cold_rank = rank_of(&cold, gold);
             tally(&mut cold_counts, cold_rank);
+            let check = position % CHECK_EVERY == 0;
             let mut pool: Option<Vec<(String, f32)>> = None;
             for (c, store) in counts.iter_mut().zip(stores.iter()) {
                 // As suggest::next_words, with the model's side drawn once for every store.
                 let list = if store.weight(now) > 0.0 {
-                    let pool = pool.get_or_insert_with(|| {
-                        suggest::model_pool(&mut session, &committed, SHOWN)
-                    });
+                    let pool =
+                        pool.get_or_insert_with(|| suggest::model_pool(&mut session, &committed));
                     suggest::merge(&mut session, pool, store, &committed, now, SHOWN)
                 } else {
                     cold.clone()
                 };
-                if position % 50 == 0 {
-                    let direct =
-                        suggest::next_words(&mut session, Some(store), &committed, now, SHOWN);
-                    assert_eq!(list, direct, "the replay's path is the engine's");
+                if check {
+                    for k in [2, SHOWN] {
+                        let direct =
+                            suggest::next_words(&mut session, Some(store), &committed, now, k);
+                        assert_eq!(
+                            direct,
+                            list[..k.min(list.len())],
+                            "the engine's {k}-slot list"
+                        );
+                    }
                 }
                 let r = rank_of(&list, gold);
                 tally(c, r);
-                for (n, k) in [2usize, 5].into_iter().enumerate() {
+                for (n, k) in [2usize, SHOWN].into_iter().enumerate() {
                     c.rescued[n] += u64::from(within(r, k) && !within(cold_rank, k));
                     c.displaced[n] += u64::from(!within(r, k) && within(cold_rank, k));
                     let shown_cold: HashSet<String> = cold.iter().take(k).map(key).collect();
+                    let mut any = false;
                     for (j, s) in list.iter().take(k).enumerate() {
-                        let k_s = key(s);
-                        if !shown_cold.contains(&k_s) {
-                            c.new_slots[n] += 1;
-                            c.new_hits[n] += u64::from(Some(j) == r);
-                            c.stale_slots[n] += u64::from(!docs[f.doc].contains(k_s.as_str()));
+                        let w = key(s);
+                        if shown_cold.contains(&w) {
+                            continue;
+                        }
+                        any = true;
+                        let stale = !docs[f.doc].contains(w.as_str());
+                        c.new_slots[n] += 1;
+                        c.new_hits[n] += u64::from(Some(j) == r);
+                        c.stale_slots[n] += u64::from(stale);
+                        c.topic_stale[n] += u64::from(stale && after_topic);
+                        if n == 0 && j == 0 && stale {
+                            c.stale_first += 1;
                         }
                     }
+                    c.new_positions[n] += u64::from(any);
                 }
             }
             if let Some((ci, every)) = oracle {
                 let store = &stores[ci];
                 if position % every == 0 && store.weight(now) > 0.0 {
-                    let pool = pool.get_or_insert_with(|| {
-                        suggest::model_pool(&mut session, &committed, SHOWN)
-                    });
+                    let pool =
+                        pool.get_or_insert_with(|| suggest::model_pool(&mut session, &committed));
                     let shown = suggest::merge(&mut session, pool, store, &committed, now, SHOWN);
                     let exact = suggest::merge_offering(
                         &mut session,
@@ -223,13 +283,16 @@ fn replay(
                         SHOWN,
                         usize::MAX,
                     );
+                    let keys = |v: &[Suggestion]| v.iter().map(key).collect::<Vec<_>>();
+                    let (a, b) = (keys(&shown), keys(&exact));
+                    let set = |v: &[String]| v.iter().cloned().collect::<HashSet<_>>();
+                    let (rs, re) = (rank_of(&shown, gold), rank_of(&exact, gold));
                     let o = &mut counts[ci].oracle;
                     o[0] += 1;
-                    let ks = |v: &[Suggestion]| v.iter().map(key).collect::<Vec<_>>();
-                    o[1] += u64::from(ks(&shown) != ks(&exact));
-                    let (rs, re) = (rank_of(&shown, gold), rank_of(&exact, gold));
-                    o[2] += u64::from(within(re, 2) && !within(rs, 2));
-                    o[3] += u64::from(within(re, 5) && !within(rs, 5));
+                    o[1] += u64::from(a != b);
+                    o[2] += u64::from(set(&a) != set(&b));
+                    o[3] += u64::from(within(re, 2) && !within(rs, 2));
+                    o[4] += u64::from(within(re, 5) && !within(rs, 5));
                 }
             }
             for store in stores.iter_mut() {
@@ -245,8 +308,9 @@ fn replay(
         .chain(configs.iter().map(|c| c.name.as_str()).zip(counts.iter()))
         .map(|(name, c)| {
             let mut v = c.json();
-            v["episode"] = json!(id);
-            v["group"] = json!(group);
+            v["episode"] = json!(ep.id);
+            v["group"] = json!(ep.group);
+            v["kind"] = json!(ep.kind);
             v["config"] = json!(name);
             v.to_string()
         })
@@ -309,7 +373,6 @@ fn main() {
     let mut order: Vec<usize> = (0..lines.len()).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(lines[i].len()));
     let next = AtomicUsize::new(0);
-    let mut outputs: Vec<Option<Vec<String>>> = vec![None; lines.len()];
     let done: Vec<(usize, Vec<String>)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads.max(1))
             .map(|_| {
@@ -331,6 +394,7 @@ fn main() {
             .flat_map(|h| h.join().expect("replay thread"))
             .collect()
     });
+    let mut outputs: Vec<Option<Vec<String>>> = vec![None; lines.len()];
     for (i, o) in done {
         outputs[i] = Some(o);
     }
