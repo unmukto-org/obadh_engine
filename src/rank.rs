@@ -1,0 +1,448 @@
+//! Correction ranking: what the learned ranker sees about each candidate.
+//!
+//! The engine computes these inputs at runtime, and the evaluation tools obtain them from the same
+//! code, so training and use cannot drift apart. The inputs are the candidate generator's own
+//! evidence (provenance, costs, frequencies), how well each candidate explains the typed letters
+//! (the learned transliteration channel, scored for every candidate), and the model's view of each
+//! candidate in the committed context. Beyond the generator's candidates, the model proposes the
+//! words it expects in this context that the channel says match the typing. Nothing here is a
+//! linguistic rule: how much each input matters is learned.
+//!
+//! The literal (the deterministic transliteration) is always one of the items, exactly once.
+
+use crate::autocorrect::FstCandidate;
+use crate::neural_text;
+use crate::safety;
+use crate::session::Session;
+
+/// Version of the input list below; a ranker artifact names the version it was trained on.
+pub const FEATURE_VERSION: u32 = 2;
+
+/// Candidate source codes (the C ABI's stable codes) that get their own input, in order.
+const SOURCES: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
+/// The emoticon channel offers symbols, not spellings; it is never ranked.
+const SOURCE_EMOTICON: u8 = 11;
+
+pub const FEATURES: [&str; 42] = [
+    "is_literal",
+    "src_exact",
+    "src_edit",
+    "src_diacritic",
+    "src_vowel_length",
+    "src_prefix",
+    "src_stem_suffix",
+    "src_skeleton",
+    "src_confusion",
+    "src_roman_repair",
+    "src_loan_exact",
+    "src_loan_fuzzy",
+    "src_translit",
+    "in_generator",
+    "generator_rank",
+    "edit_cost",
+    "has_repair",
+    "repair_cost",
+    "has_confidence",
+    "confidence",
+    "log_freq",
+    "d_log_freq",
+    "literal_log_freq",
+    "literal_in_lexicon",
+    "len_ratio",
+    "roman_len",
+    "n_items",
+    "model",
+    "known",
+    "lp",
+    "lift",
+    "d_lp_literal",
+    "d_lp_best",
+    "lp_rank",
+    "ctx_words",
+    "src_context",
+    "has_channel",
+    "channel_lp",
+    "channel_rel",
+    "channel_rank",
+    "nc",
+    "nc_rel",
+];
+pub const N_FEATURES: usize = FEATURES.len();
+
+/// Floor for log-probabilities, so every input is a finite number.
+const LP_FLOOR: f32 = -50.0;
+/// How many of the model's most likely next words are searched against the typing, how many
+/// matches the search returns, and how many of those may be added (resource bounds, not tuned to
+/// any test).
+const PROPOSE_DRAW: usize = 200;
+const PROPOSE_MATCHES: usize = 20;
+const PROPOSE_KEEP: usize = 3;
+
+/// The transliteration channel for one typed input.
+pub trait Channel {
+    /// Joint log-probability of the typed letters and `word`; `None` if it cannot produce it.
+    fn score(&self, word: &str) -> Option<f32>;
+    /// The words among `words` that best explain the typed letters, best first, as (index,
+    /// score), at most `limit`.
+    fn best(&self, words: &[&str], limit: usize) -> Vec<(usize, f32)>;
+}
+
+/// One candidate as the generator reports it (the fields of the C ABI's detailed record).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    pub text: String,
+    pub source: u8,
+    pub edit_cost: u16,
+    pub frequency: u64,
+    pub roman_repair_cost: Option<u16>,
+    pub confidence: Option<u16>,
+}
+
+impl From<&FstCandidate> for Evidence {
+    fn from(c: &FstCandidate) -> Self {
+        Self {
+            text: c.text.clone(),
+            source: c.source.stable_code(),
+            edit_cost: c.edit_cost,
+            frequency: c.frequency,
+            roman_repair_cost: c.roman_repair_cost,
+            confidence: c.confidence,
+        }
+    }
+}
+
+/// What is being ranked: the word being typed and the text committed before it.
+pub struct Query<'a> {
+    pub roman: &'a str,
+    pub literal: &'a str,
+    /// Lexicon frequency of the literal (0 when it is not a lexicon word).
+    pub literal_frequency: u64,
+    /// The generator's candidates, in its order.
+    pub candidates: &'a [Evidence],
+    pub committed: &'a str,
+    /// The transliteration channel for this input: the joint log-probability of the typed
+    /// letters and a given word, `None` when it cannot produce the word. Absent for input the
+    /// channel does not read.
+    pub channel: Option<&'a dyn Channel>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    pub text: String,
+    pub literal: bool,
+    /// Position in the generator's order, if the generator offered this text.
+    pub generator_index: Option<usize>,
+    /// Proposed by the model from the context (not by the generator).
+    pub proposed: bool,
+    pub features: [f32; N_FEATURES],
+}
+
+fn log_freq(f: u64) -> f32 {
+    (f as f64).ln_1p() as f32
+}
+
+/// The items to rank and their inputs: the literal first, then each distinct candidate in the
+/// generator's order, without emoticons and without words the safety list hides (the literal is
+/// never hidden). `session` supplies the model's view; without a model those inputs are zero and
+/// `model` is 0.
+pub fn items(session: &mut Session, q: &Query<'_>) -> Vec<Item> {
+    // Distinct texts, the literal first, with the generator's evidence when it offered the text.
+    let mut entries: Vec<(String, Option<(usize, &Evidence)>)> =
+        vec![(q.literal.to_string(), None)];
+    for (i, c) in q.candidates.iter().enumerate() {
+        if c.source == SOURCE_EMOTICON || c.text.is_empty() {
+            continue;
+        }
+        if let Some(e) = entries.iter_mut().find(|(t, _)| *t == c.text) {
+            if e.1.is_none() {
+                e.1 = Some((i, c));
+            }
+            continue;
+        }
+        if safety::is_suppressed(&c.text) {
+            continue;
+        }
+        entries.push((c.text.clone(), Some((i, c))));
+    }
+    let generated = entries.len();
+
+    // The model's proposals: its likely next words (already filtered for safety) that the channel
+    // can produce from the typed letters, best by the product of the two.
+    if let Some(channel) = q.channel {
+        let next: Vec<(String, f32)> = session
+            .next_words(q.committed, PROPOSE_DRAW)
+            .into_iter()
+            .filter(|(w, _)| !entries.iter().any(|(t, _)| t == w))
+            .collect();
+        let words: Vec<&str> = next.iter().map(|(w, _)| w.as_str()).collect();
+        let mut proposals: Vec<(String, f32)> = channel
+            .best(&words, PROPOSE_MATCHES)
+            .into_iter()
+            .map(|(i, c)| (next[i].0.clone(), c + next[i].1))
+            .collect();
+        proposals.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (w, _) in proposals.into_iter().take(PROPOSE_KEEP) {
+            entries.push((w, None));
+        }
+    }
+
+    let n = entries.len();
+    let texts: Vec<&str> = entries.iter().map(|(t, _)| t.as_str()).collect();
+    let ctx_words = neural_text::sentence_context(q.committed).len().min(64) as f32;
+    let scores = session.score(q.committed, &texts);
+    let start = scores.as_ref().and_then(|_| session.score_at_start(&texts));
+    let model = scores.is_some() && start.is_some();
+    let lp = |i: usize| scores.as_ref().map_or(0.0, |s| s[i].log_prob.max(LP_FLOOR));
+    let known = |i: usize| scores.as_ref().is_some_and(|s| s[i].known);
+    let best_known = (0..n)
+        .filter(|&i| known(i))
+        .map(lp)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let chan: Vec<Option<f32>> = texts
+        .iter()
+        .map(|t| {
+            q.channel
+                .and_then(|c| c.score(t))
+                .map(|v| v.max(LP_FLOOR * 2.0))
+        })
+        .collect();
+    let best_chan = chan
+        .iter()
+        .flatten()
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+    let nc = |i: usize| chan[i].map(|c| c + lp(i));
+    let best_nc = (0..n).filter_map(nc).fold(f32::NEG_INFINITY, f32::max);
+
+    let literal_lf = log_freq(q.literal_frequency);
+    let literal_chars = q.literal.chars().count().max(1) as f32;
+    let roman_len = q.roman.chars().count() as f32;
+
+    entries
+        .iter()
+        .enumerate()
+        .map(|(i, (text, ev))| {
+            let mut x = [0.0f32; N_FEATURES];
+            let mut k = 0;
+            let mut put = |v: f32| {
+                x[k] = v;
+                k += 1;
+            };
+            put((i == 0) as u8 as f32);
+            for s in SOURCES {
+                put(ev.is_some_and(|(_, e)| e.source == s) as u8 as f32);
+            }
+            put(ev.is_some() as u8 as f32);
+            put(ev.map_or(n as f32, |(g, _)| g as f32));
+            put(ev.map_or(0.0, |(_, e)| e.edit_cost as f32));
+            let repair = ev.and_then(|(_, e)| e.roman_repair_cost);
+            put(repair.is_some() as u8 as f32);
+            put(repair.map_or(0.0, f32::from));
+            let conf = ev.and_then(|(_, e)| e.confidence);
+            put(conf.is_some() as u8 as f32);
+            put(conf.map_or(0.0, |c| f32::from(c) / 1000.0));
+            let lf = if i == 0 {
+                literal_lf
+            } else {
+                ev.map_or(0.0, |(_, e)| log_freq(e.frequency))
+            };
+            put(lf);
+            put(lf - literal_lf);
+            put(literal_lf);
+            put((q.literal_frequency > 0) as u8 as f32);
+            put(text.chars().count() as f32 / literal_chars);
+            put(roman_len);
+            put(n as f32);
+            put(model as u8 as f32);
+            let kn = model && known(i);
+            put(kn as u8 as f32);
+            put(lp(i));
+            put(match (&scores, &start) {
+                (Some(_), Some(st)) => lp(i) - st[i].log_prob.max(LP_FLOOR),
+                _ => 0.0,
+            });
+            put(if kn && known(0) { lp(i) - lp(0) } else { 0.0 });
+            put(if kn { lp(i) - best_known } else { 0.0 });
+            put(if kn {
+                (0..n).filter(|&j| known(j) && lp(j) > lp(i)).count() as f32
+            } else {
+                n as f32
+            });
+            put(ctx_words);
+            put((i >= generated) as u8 as f32);
+            put(chan[i].is_some() as u8 as f32);
+            put(chan[i].unwrap_or(0.0));
+            put(chan[i].map_or(0.0, |c| c - best_chan));
+            put(chan[i].map_or(n as f32, |c| {
+                chan.iter().flatten().filter(|&&o| o > c).count() as f32
+            }));
+            let nci = if model { nc(i) } else { None };
+            put(nci.unwrap_or(0.0));
+            put(nci.map_or(0.0, |v| v - best_nc));
+            debug_assert_eq!(k, N_FEATURES);
+            Item {
+                text: text.clone(),
+                literal: i == 0,
+                generator_index: ev.map(|(g, _)| g),
+                proposed: i >= generated,
+                features: x,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::Model;
+    use std::sync::Arc;
+
+    const FIXTURE: &[u8] = include_bytes!("../tests/fixtures/neural/tiny.obnlm");
+
+    fn ev(text: &str, source: u8, frequency: u64) -> Evidence {
+        Evidence {
+            text: text.into(),
+            source,
+            edit_cost: 1,
+            frequency,
+            roman_repair_cost: None,
+            confidence: None,
+        }
+    }
+
+    fn col(name: &str) -> usize {
+        FEATURES.iter().position(|f| *f == name).unwrap()
+    }
+
+    #[test]
+    fn literal_once_first_and_merged_with_its_generator_entry() {
+        let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
+        let w = |i| model.lm().word(i).unwrap().to_string();
+        let (a, b) = (w(5), w(6));
+        let cands = [
+            ev(&b, 1, 10),
+            ev(":)", SOURCE_EMOTICON, 0),
+            ev(&a, 0, 50),
+            ev(&b, 2, 9),
+        ];
+        let mut s = Session::new(Some(model.clone()));
+        let q = Query {
+            roman: "abc",
+            literal: &a,
+            literal_frequency: 50,
+            candidates: &cands,
+            committed: "",
+            channel: None,
+        };
+        let items = items(&mut s, &q);
+        let texts: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(texts, [a.as_str(), b.as_str()]);
+        assert!(items[0].literal && !items[1].literal);
+        assert_eq!(items[0].generator_index, Some(2));
+        assert_eq!(items[1].generator_index, Some(0));
+        assert_eq!(items[0].features[col("src_exact")], 1.0);
+        assert_eq!(items[1].features[col("src_edit")], 1.0);
+        assert_eq!(items[1].features[col("model")], 1.0);
+        assert!(items
+            .iter()
+            .all(|i| i.features.iter().all(|v| v.is_finite())));
+    }
+
+    #[test]
+    fn the_model_proposes_only_words_the_channel_can_produce() {
+        let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
+        let w = |i| model.lm().word(i).unwrap().to_string();
+        let (lit, cand, target) = (w(5), w(6), w(9));
+        let cands = [ev(&cand, 1, 10)];
+        struct Only(String);
+        impl Channel for Only {
+            fn score(&self, word: &str) -> Option<f32> {
+                (word == self.0).then_some(-3.0)
+            }
+            fn best(&self, words: &[&str], limit: usize) -> Vec<(usize, f32)> {
+                words
+                    .iter()
+                    .position(|w| *w == self.0)
+                    .map(|i| (i, -3.0))
+                    .into_iter()
+                    .take(limit)
+                    .collect()
+            }
+        }
+        let only_target = Only(target.clone());
+        let mut s = Session::new(Some(model.clone()));
+        let base = Query {
+            roman: "x",
+            literal: &lit,
+            literal_frequency: 5,
+            candidates: &cands,
+            committed: "",
+            channel: None,
+        };
+        assert!(items(&mut s, &base).iter().all(|i| !i.proposed));
+        let with = items(
+            &mut s,
+            &Query {
+                channel: Some(&only_target),
+                ..base
+            },
+        );
+        let proposed: Vec<&str> = with
+            .iter()
+            .filter(|i| i.proposed)
+            .map(|i| i.text.as_str())
+            .collect();
+        assert_eq!(proposed, [target.as_str()]);
+        let p = with.iter().find(|i| i.proposed).unwrap();
+        assert_eq!(p.features[col("src_context")], 1.0);
+        assert_eq!(p.features[col("has_channel")], 1.0);
+        assert_eq!(p.features[col("channel_lp")], -3.0);
+        assert_eq!(p.generator_index, None);
+        // Items the channel cannot produce carry no channel score.
+        assert_eq!(with[0].features[col("has_channel")], 0.0);
+    }
+
+    #[test]
+    fn without_a_model_the_model_inputs_are_zero() {
+        let cands = [ev("আমি", 1, 10)];
+        let mut s = Session::new(None);
+        let q = Query {
+            roman: "ami",
+            literal: "আমী",
+            literal_frequency: 0,
+            candidates: &cands,
+            committed: "তুমি ",
+            channel: None,
+        };
+        let items = items(&mut s, &q);
+        assert_eq!(items.len(), 2);
+        for i in &items {
+            for name in ["model", "known", "lp", "lift", "d_lp_literal", "d_lp_best"] {
+                assert_eq!(i.features[col(name)], 0.0, "{name}");
+            }
+            assert_eq!(i.features[col("ctx_words")], 1.0);
+        }
+    }
+
+    #[test]
+    fn context_moves_the_model_inputs_and_matches_a_fresh_session() {
+        let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
+        let w = |i| model.lm().word(i).unwrap().to_string();
+        let cands = [ev(&w(7), 1, 5), ev(&w(8), 1, 5)];
+        let committed = format!("{} {} ", w(3), w(4));
+        let q = Query {
+            roman: "x",
+            literal: &w(6),
+            literal_frequency: 5,
+            candidates: &cands,
+            committed: &committed,
+            channel: None,
+        };
+        let mut long = Session::new(Some(model.clone()));
+        let _ = items(&mut long, &Query { committed: "", ..q });
+        let a = items(&mut long, &q);
+        let b = items(&mut Session::new(Some(model.clone())), &q);
+        assert_eq!(a, b);
+        assert_eq!(a[0].features[col("ctx_words")], 2.0);
+    }
+}

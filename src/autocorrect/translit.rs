@@ -423,6 +423,166 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         words.truncate(limit);
         words
     }
+
+    /// The words among `words` that best explain `roman`, best first, as (index into `words`,
+    /// channel score): the lexicon search of [`TranslitModel::decode`] run over a lexicon of just
+    /// these words, so its cost depends on the beam rather than on how many words there are.
+    pub fn best_of(
+        &self,
+        roman: &str,
+        words: &[&str],
+        beam: usize,
+        limit: usize,
+    ) -> Vec<(usize, f32)> {
+        use unicode_normalization::UnicodeNormalization;
+
+        let mut forms: Vec<(String, usize)> = words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (w.nfc().collect::<String>(), i))
+            .filter(|(f, _)| !f.is_empty() && f.len() <= MAX_WORD_BYTES)
+            .collect();
+        forms.sort();
+        forms.dedup_by(|a, b| a.0 == b.0);
+        let mut builder = fst::MapBuilder::memory();
+        for (form, i) in &forms {
+            if builder.insert(form.as_bytes(), *i as u64).is_err() {
+                return Vec::new();
+            }
+        }
+        let Ok(map) = fst::Map::new(builder.into_inner().unwrap_or_default()) else {
+            return Vec::new();
+        };
+        self.decode(&map, roman, beam, limit)
+            .into_iter()
+            .map(|c| (c.frequency as usize, c.channel_logp))
+            .collect()
+    }
+
+    /// Joint log-probability of `roman` (lowercase ASCII letters, as [`translit_channel_input`]
+    /// gives it) and the Bangla `word`, summed over its segmentations into graphones: a forward
+    /// pass over trigram histories, so any word can be scored, not only those the beam finds in
+    /// the lexicon. Paths more than [`FORCED_MARGIN`] below the best at their position are
+    /// dropped (their share of the sum is below e^-20). `None` if the channel cannot produce
+    /// `word` from `roman`, or for input it does not read.
+    pub fn score_word(&self, roman: &str, word: &str) -> Option<f32> {
+        use unicode_normalization::UnicodeNormalization;
+
+        let input = roman.as_bytes();
+        let n = input.len();
+        if n == 0 || n > TRANSLIT_MAX_INPUT || !input.iter().all(u8::is_ascii_lowercase) {
+            return None;
+        }
+        // The graphones hold NFC text (nukta letters decomposed, as NFC requires).
+        let target: String = word.nfc().collect();
+        let target = target.as_bytes();
+        if target.is_empty() || target.len() > MAX_WORD_BYTES {
+            return None;
+        }
+        // States per Roman position: (bytes of the word produced, h1, h2, log score).
+        let mut layers: Vec<Vec<Forward>> = vec![Vec::new(); n + 1];
+        layers[0].push(Forward {
+            at: 0,
+            h1: BOS,
+            h2: BOS,
+            score: 0.0,
+        });
+        let mut total = f32::NEG_INFINITY;
+        let mut inserted = Vec::new();
+        for p in 0..=n {
+            let mut layer = std::mem::take(&mut layers[p]);
+            merge_forward(&mut layer);
+            // Roman-empty graphones (Bangla insertions), never two in a row.
+            let empty = self.roman_range(&[]);
+            inserted.clear();
+            for s in &layer {
+                if s.h2 != BOS && self.roman(s.h2 as usize).is_empty() {
+                    continue;
+                }
+                for id in empty.clone() {
+                    let chunk = self.bangla(id);
+                    if !chunk.is_empty() && target[s.at as usize..].starts_with(chunk) {
+                        inserted.push(Forward {
+                            at: s.at + chunk.len() as u8,
+                            h1: s.h2,
+                            h2: id as u16,
+                            score: s.score + self.logp(s.h1, s.h2, id as u16),
+                        });
+                    }
+                }
+            }
+            if !inserted.is_empty() {
+                layer.extend_from_slice(&inserted);
+                merge_forward(&mut layer);
+            }
+            for s in &layer {
+                if p == n && s.at as usize == target.len() {
+                    total = log_add(total, s.score + self.logp(s.h1, s.h2, EOS));
+                }
+                for k in 1..=MAX_ROMAN_CHUNK.min(n - p) {
+                    for id in self.roman_range(&input[p..p + k]) {
+                        let chunk = self.bangla(id);
+                        if target[s.at as usize..].starts_with(chunk) {
+                            layers[p + k].push(Forward {
+                                at: s.at + chunk.len() as u8,
+                                h1: s.h2,
+                                h2: id as u16,
+                                score: s.score + self.logp(s.h1, s.h2, id as u16),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        total.is_finite().then_some(total)
+    }
+}
+
+/// How far below the best path at a Roman position a path may fall before it is dropped.
+pub const FORCED_MARGIN: f32 = 20.0;
+
+#[derive(Debug, Clone, Copy)]
+struct Forward {
+    at: u8,
+    h1: u16,
+    h2: u16,
+    score: f32,
+}
+
+fn log_add(a: f32, b: f32) -> f32 {
+    let (hi, lo) = if a > b { (a, b) } else { (b, a) };
+    if lo == f32::NEG_INFINITY {
+        hi
+    } else {
+        hi + (lo - hi).exp().ln_1p()
+    }
+}
+
+/// Sum paths that reached the same state and drop those far below the best.
+fn merge_forward(layer: &mut Vec<Forward>) {
+    if layer.is_empty() {
+        return;
+    }
+    layer.sort_unstable_by_key(|s| (s.at, s.h1, s.h2));
+    let mut out = 0;
+    for i in 0..layer.len() {
+        let s = layer[i];
+        if out > 0 {
+            let last = &mut layer[out - 1];
+            if (last.at, last.h1, last.h2) == (s.at, s.h1, s.h2) {
+                last.score = log_add(last.score, s.score);
+                continue;
+            }
+        }
+        layer[out] = s;
+        out += 1;
+    }
+    layer.truncate(out);
+    let best = layer
+        .iter()
+        .map(|s| s.score)
+        .fold(f32::NEG_INFINITY, f32::max);
+    layer.retain(|s| s.score >= best - FORCED_MARGIN);
 }
 
 /// Beam width per Roman position. 16 keeps dev-split accuracy within 0.1
@@ -677,6 +837,65 @@ mod tests {
             ("r", "র", -1.0),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn scoring_a_given_word_sums_every_segmentation() {
+        let model = TranslitModel::from_data(artifact(&[
+            ("a", "আ", -1.0),
+            ("a", "া", -1.0),
+            ("am", "আম", -1.5),
+            ("m", "ম", -1.0),
+            ("i", "ি", -1.0),
+            ("r", "র", -1.0),
+            ("", "্", -2.0),
+        ]))
+        .unwrap();
+        // a|m|i and am|i, each followed by the word end (-1).
+        let want = ((-4.0f32).exp() + (-3.5f32).exp()).ln();
+        let got = model.score_word("ami", "আমি").unwrap();
+        assert!((got - want).abs() < 1e-5, "{got} vs {want}");
+        // The lexicon search merges paths with the same history and keeps the best, so it
+        // never exceeds the exact sum; with one segmentation the two agree.
+        let words = lexicon(&[("আমি", 900)]);
+        let decoded = model.decode(&words, "ami", TRANSLIT_BEAM, 8);
+        assert!(decoded[0].channel_logp <= got + 1e-5);
+        let single = ami_model();
+        let decoded = single.decode(&words, "ami", TRANSLIT_BEAM, 8);
+        assert!((decoded[0].channel_logp - single.score_word("ami", "আমি").unwrap()).abs() < 1e-5);
+        // An insertion (Roman-empty graphone) scores; two in a row are not allowed.
+        assert!(model.score_word("amr", "আম্র").is_some());
+        assert!(model.score_word("amr", "আম্্র").is_none());
+        // Words the channel cannot produce, and input it does not read.
+        assert!(model.score_word("ami", "তুমি").is_none());
+        assert!(model.score_word("ami", "আম").is_none());
+        assert!(model.score_word("Ami", "আমি").is_none());
+        assert!(model.score_word("", "আমি").is_none());
+        assert!(model.score_word("ami", "").is_none());
+    }
+
+    #[test]
+    fn best_of_finds_the_given_words_that_explain_the_input() {
+        let model = ami_model();
+        let words = ["তুমি", "আমার", "আমি", "আম"];
+        let best = model.best_of("ami", &words, TRANSLIT_BEAM, 5);
+        assert_eq!(best.len(), 1);
+        assert_eq!(best[0].0, 2);
+        assert!((best[0].1 - model.score_word("ami", "আমি").unwrap()).abs() < 1e-5);
+        assert!(model.best_of("ami", &[], TRANSLIT_BEAM, 5).is_empty());
+        assert!(
+            model
+                .best_of("ami", &["", "আমি", "আমি"], TRANSLIT_BEAM, 5)
+                .len()
+                == 1
+        );
+    }
+
+    #[test]
+    fn scoring_normalizes_the_word_like_the_graphones() {
+        let model = TranslitModel::from_data(artifact(&[("r", "ড\u{09BC}", -1.0)])).unwrap();
+        let decomposed = model.score_word("r", "ড\u{09BC}").unwrap();
+        assert_eq!(model.score_word("r", "\u{09DC}"), Some(decomposed));
     }
 
     #[test]

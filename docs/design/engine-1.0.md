@@ -218,14 +218,24 @@ Two consumers, kept apart:
   path shows it helps (7.4). Candidates that only normalize a valid spelling stay available for a
   tap and gain no auto-eligible provenance.
 
-### 7.2 Ranker inputs (production allowlist)
+### 7.2 Candidates and ranker inputs (production allowlist)
 
-Only what the engine computes: candidate provenance, per-channel input and repair costs with
-missing flags, calibrated transliteration confidence, literal and candidate log frequencies, input
-length and edit count, the model's log-probability of each candidate in the committed context, its
-rank within the candidate set, margins to the literal and to the runner-up, the contextual lift
-against `<s>`, known flags (no model margin when either side is unknown), personal evidence as a
-separate feature, protection. Excluded: the lab's character and word n-grams, synthetic touch
+Candidates: the literal, the generator's candidates, and up to three words the model proposes: the
+model's 200 most likely next words are searched with the transliteration channel (its lexicon
+search run over a lexicon of just those words), and the best by channel score plus model score are
+added. This is the noisy-channel pairing used by typing systems generally: the model says which
+words fit the sentence, the channel says which words explain the letters typed.
+
+Inputs (`src/rank.rs`, `FEATURES`), all computed by the engine: candidate provenance including
+"proposed by the model", per-channel input and repair costs with missing flags, calibrated
+transliteration confidence, literal and candidate log frequencies, input length and edit count;
+the channel's joint log-probability of the typed letters and each candidate (an exact forward pass
+over graphone segmentations, so every candidate is scored the same way), its margin to the best
+and its rank; the model's log-probability of each candidate in the committed context, its rank,
+margins to the literal and to the best, the lift against `<s>`, known flags; the sum of channel and
+model scores and its margin to the best; the number of words before. Personal learning enters
+through the model probability itself (5.2), not as a separate input, because no training data
+exists for a separate one. Excluded: the lab's character and word n-grams, synthetic touch
 features, and every feature computed from hand-written phonetic keys (`sounds_same`,
 `sounds_near`, `skel_sim`, `vowel_dist`). No source-name feature.
 
@@ -249,13 +259,19 @@ order without probabilities (I4).
 On dev for choices, once on the frozen test for the report, with raw counts and paired confidence
 intervals clustered by source sentence or conversation:
 
+- what the bar shows, as the headline: the literal is always visible, so "top k" is the literal
+  plus the first k-1 alternatives; k=2 is the iPhone bar with an emoji slot, k=3 the iPhone bar
+  without one, k=5 desktop and iPad;
 - raw ranking over the same eligible pool, the literal competing once and an absent intended word
-  counted as a miss: top-2 accuracy as the headline, top-1, mean reciprocal rank, and the pool
-  ceiling beside them; split into words whose literal is already correct and words that need a
+  counted as a miss: top-1, top-2, top-5, mean reciprocal rank, and the pool ceiling beside them; split into words whose literal is already correct and words that need a
   correction, so keeping valid words cannot hide a ranking regression; the pool frozen when the
   ranker is measured alone;
 - what the bar actually shows, after filtering, pinning of the literal and of a commit target,
   truncation and reserved slots, reported separately from the raw ranking;
+- the contextual gain: bar top 2, 3 and 5 by the number of words committed before the word in
+  its sentence (0, 1, 2 to 3, 4 to 7, 8 or more), for all words and for words that need a
+  correction, with the committed text rebuilt as the app would have committed it (and, as a
+  ceiling, with every earlier word correct), against the same ranker without the model;
 - unperturbed human romanizations separately from synthetic keystroke noise (c6, s6, s9), with
   sentences shared across noise variants grouped;
 - for any app that considers feeding the learned order to its gate: a paired replay of the app's

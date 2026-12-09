@@ -45,6 +45,12 @@ bench = false
 required-features = ["cli"]
 
 [[bin]]
+name = "obadh-rank-features"
+path = "src/bin/obadh-rank-features.rs"
+bench = false
+required-features = ["cli"]
+
+[[bin]]
 name = "obadh-autosuggest"
 path = "src/bin/obadh-autosuggest.rs"
 bench = false

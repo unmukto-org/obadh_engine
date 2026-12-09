@@ -95,6 +95,8 @@ pub struct WordScore {
 pub struct Session {
     model: Option<Arc<Model>>,
     state: Option<NeuralState>,
+    /// The state after `<s>` alone, for scores without context (built on first use).
+    start: Option<NeuralState>,
 }
 
 /// Most next-word candidates one request draws from the model before giving up on refilling.
@@ -105,7 +107,11 @@ impl Session {
     /// works without context).
     pub fn new(model: Option<Arc<Model>>) -> Self {
         let state = model.as_ref().map(|m| m.lm().new_state());
-        Self { model, state }
+        Self {
+            model,
+            state,
+            start: None,
+        }
     }
 
     pub fn has_model(&self) -> bool {
@@ -158,21 +164,41 @@ impl Session {
         }
         let model = self.model.as_ref()?;
         let lm = model.lm();
-        let forms: Vec<Option<String>> = words.iter().map(|w| neural_text::model_word(w)).collect();
-        let ids: Vec<u32> = forms
-            .iter()
-            .map(|f| f.as_deref().map_or(lm.unk, |m| lm.id(m)))
-            .collect();
+        let ids = Self::ids(lm, words);
         let lps = lm.log_probs_of(self.state.as_mut()?, &ids)?;
-        Some(
-            ids.iter()
-                .zip(lps)
-                .map(|(&id, log_prob)| WordScore {
-                    log_prob,
-                    known: id != lm.unk,
-                })
-                .collect(),
-        )
+        Some(Self::scores(lm, &ids, lps))
+    }
+
+    /// How likely each of `words` is as the first word of a sentence (no context). Comparing
+    /// with [`Session::score`] shows what the context changed. `None` without a model.
+    pub fn score_at_start(&mut self, words: &[&str]) -> Option<Vec<WordScore>> {
+        let model = self.model.as_ref()?;
+        let lm = model.lm();
+        let start = self.start.get_or_insert_with(|| {
+            let mut st = lm.new_state();
+            lm.push(&mut st, lm.bos);
+            st
+        });
+        let ids = Self::ids(lm, words);
+        let lps = lm.log_probs_of(start, &ids)?;
+        Some(Self::scores(lm, &ids, lps))
+    }
+
+    fn ids(lm: &NeuralLm<'_>, words: &[&str]) -> Vec<u32> {
+        words
+            .iter()
+            .map(|w| neural_text::model_word(w).map_or(lm.unk, |m| lm.id(&m)))
+            .collect()
+    }
+
+    fn scores(lm: &NeuralLm<'_>, ids: &[u32], lps: Vec<f32>) -> Vec<WordScore> {
+        ids.iter()
+            .zip(lps)
+            .map(|(&id, log_prob)| WordScore {
+                log_prob,
+                known: id != lm.unk,
+            })
+            .collect()
     }
 
     /// The model's `limit` most likely next words after `committed`, best first, with none the
@@ -351,6 +377,8 @@ mod tests {
             .unwrap();
         assert!(sc[0].known && sc[1].known && !sc[2].known && !sc[3].known);
         assert_eq!(sc[0], sc[1]);
+        let start = s.score_at_start(&[&known, "abc"]).unwrap();
+        assert_eq!(start, s.score("", &[&known, "abc"]).unwrap());
         let next = s.next_words("", 5);
         assert_eq!(next.len(), 5);
         assert!(next.windows(2).all(|w| w[0].1 >= w[1].1));
