@@ -8,11 +8,13 @@
 Deltas are against cold over the same positions, token-weighted (every position counts once) and
 writer-weighted (every writer counts once), with 95% intervals from a bootstrap over writers.
 """
-import argparse, collections, json
+import argparse, collections, copy, json
 import numpy as np
 
 KS = {"bar1": 1, "bar2": 2, "bar3": 3, "bar5": 4}
 GUARDS = ["known", "known_repeat", "unknown_repeat", "early", "after_gap", "after_topic"]
+WHERE = ["all", "early", "after_gap", "after_topic", "first", "repeat", "known", "unknown", "ctx0", "ctx1",
+         "ctx2", "ctx3+"]
 # The selection rule (design 5.2), fixed before evaluation.
 MARGIN = 0.10      # known words: the lower 95% bound of the bar2 and bar5 change >= -MARGIN points
 CEILING = 0.50     # displaced at 2 and at 5, % of positions, at most
@@ -34,10 +36,21 @@ class Run:
                 v = np.array(d.get(k, []), dtype=float)
                 g[k] = g[k] + np.pad(v, (0, 5 - len(v)))
             g["stale_first"] = g["stale_first"] + np.array([d.get("stale_first", 0), 0, 0, 0, 0], dtype=float)
-        self.groups = sorted(self.rows["cold"])
+            for s, m in d.get("moves", {}).items():  # [rescued at 2, displaced at 2, at 5, at 5]
+                g["moves:" + s] = g["moves:" + s] + np.pad(np.array(m, dtype=float), (0, 1))
+        self.configs = [c for c in self.rows if c != "cold"]
+        self.use(sorted(self.rows["cold"]))
+
+    def use(self, groups):
+        self.groups = groups
         rng = np.random.default_rng(7)
         self.boot = rng.integers(0, len(self.groups), size=(REPS, len(self.groups)))
-        self.configs = [c for c in self.rows if c != "cold"]
+
+    def only(self, kind):
+        """The same run restricted to one kind of writer (author, document)."""
+        r = copy.copy(self)
+        r.use([g for g in self.groups if self.kind[g] == kind])
+        return r
 
     def t(self, config, key):
         return np.array([self.rows[config][g][key] for g in self.groups])
@@ -102,6 +115,23 @@ def describe(r, c):
             w = int((t[:, 0] > 0).sum())
             print(f"  {s:15} n={int(t[:, 0].sum()):7} writers={w:4}  bar2 {fmt(r.delta(c, s, 'bar2'))}  "
                   f"bar5 {fmt(r.delta(c, s, 'bar5'))}")
+    if r.t(c, "moves:all").sum():
+        total = r.t(c, "moves:all").sum(0)
+        print("  where it rescues and loses, per 1,000 positions of the slice "
+              "(rescued/lost at 2, at 5; share of all losses at 2)")
+        for s in WHERE:
+            ns, m = r.n(s), r.t(c, "moves:" + s).sum(0)
+            if ns:
+                print(f"    {s:12} n={int(ns):7}  {1000 * m[0] / ns:5.1f}/{1000 * m[1] / ns:5.1f}  "
+                      f"{1000 * m[2] / ns:5.1f}/{1000 * m[3] / ns:5.1f}  {100 * m[1] / max(total[1], 1):5.1f}%")
+    kinds = sorted({r.kind[g] for g in r.groups})
+    if len(kinds) > 1:
+        print("  by kind of writer (author: the heading names one; document: a proxy)")
+        for kind in kinds:
+            k = r.only(kind)
+            print(f"    {kind:9} writers={len(k.groups):4} n={int(k.n()):7}  bar2 {fmt(k.delta(c, 'all', 'bar2'))}  "
+                  f"bar5 {fmt(k.delta(c, 'all', 'bar5'))}  displaced at 2 {k.pct(c, 'displaced', 0):.2f}% "
+                  f"at 5 {k.pct(c, 'displaced', 1):.2f}%")
 
 
 def frontier(runs):

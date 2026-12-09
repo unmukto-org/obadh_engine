@@ -22,6 +22,8 @@
 //!     EARLY words); after_gap (the first field after an hour or more without typing); after_topic
 //!     (the first TOPIC fields of every document but the first);
 //!   "rescued" / "displaced": [at 2, at 5], against cold;
+//!   "moves": {slice: [rescued at 2, displaced at 2, rescued at 5, displaced at 5]}, the same by
+//!     slice, to show where losses concentrate;
 //!   "new_slots" / "new_hits" / "stale_slots": [at 2, at 5], slots holding a word the cold list
 //!     did not show at that width, those that were the next word, and those whose word does not
 //!     occur in the current document; "new_positions": positions with at least one such slot;
@@ -73,6 +75,7 @@ struct Counts {
     slices: [[u64; 5]; SLICES.len()],
     rescued: [u64; 2],
     displaced: [u64; 2],
+    moves: [[u64; 4]; SLICES.len()],
     new_slots: [u64; 2],
     new_hits: [u64; 2],
     stale_slots: [u64; 2],
@@ -90,7 +93,13 @@ impl Counts {
             .filter(|(_, c)| c[0] > 0)
             .map(|(n, c)| (n.to_string(), json!(c)))
             .collect();
-        json!({"slices": slices, "rescued": self.rescued, "displaced": self.displaced,
+        let moves: serde_json::Map<String, Value> = SLICES
+            .iter()
+            .zip(&self.moves)
+            .filter(|(_, m)| m.iter().any(|&v| v > 0))
+            .map(|(n, m)| (n.to_string(), json!(m)))
+            .collect();
+        json!({"slices": slices, "rescued": self.rescued, "displaced": self.displaced, "moves": moves,
                "new_slots": self.new_slots, "new_hits": self.new_hits,
                "stale_slots": self.stale_slots, "new_positions": self.new_positions,
                "stale_first": self.stale_first, "topic_stale": self.topic_stale,
@@ -246,8 +255,14 @@ fn replay(
                 let r = rank_of(&list, gold);
                 tally(c, r);
                 for (n, k) in [2usize, SHOWN].into_iter().enumerate() {
-                    c.rescued[n] += u64::from(within(r, k) && !within(cold_rank, k));
-                    c.displaced[n] += u64::from(!within(r, k) && within(cold_rank, k));
+                    let rescued = within(r, k) && !within(cold_rank, k);
+                    let displaced = !within(r, k) && within(cold_rank, k);
+                    c.rescued[n] += u64::from(rescued);
+                    c.displaced[n] += u64::from(displaced);
+                    for &j in &slices {
+                        c.moves[j][2 * n] += u64::from(rescued);
+                        c.moves[j][2 * n + 1] += u64::from(displaced);
+                    }
                     let shown_cold: HashSet<String> = cold.iter().take(k).map(key).collect();
                     let mut any = false;
                     for (j, s) in list.iter().take(k).enumerate() {
