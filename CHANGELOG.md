@@ -9,7 +9,7 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 ## [Unreleased]
 
 Work toward 1.0.0: obadh-lm, a neural word language model, replaces the n-gram for suggestions and
-autocorrect context.
+gives autocorrect sentence context for the first time.
 
 ### Added
 
