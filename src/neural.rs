@@ -131,8 +131,8 @@ pub struct NeuralLm<'a> {
     norm: Vec<f32>,
     cos: Vec<f32>,
     sin: Vec<f32>,
-    words: Vec<&'a str>,
-    index: HashMap<&'a str, u32>,
+    /// The vocabulary, read in place from the artifact (no copies on the heap).
+    vocab: VocabView<'a>,
     pub bos: u32,
     pub unk: u32,
 }
@@ -153,7 +153,7 @@ fn f32s(b: &[u8], at: usize, n: usize, what: &'static str) -> Result<Vec<f32>, N
 }
 
 fn align16(n: usize) -> usize {
-    (n + 15) / 16 * 16
+    n.div_ceil(16) * 16
 }
 
 impl<'a> NeuralLm<'a> {
@@ -268,21 +268,39 @@ impl<'a> NeuralLm<'a> {
         let text = b
             .get(bytes_at..bytes_at + vbytes)
             .ok_or(NeuralLoadError::Truncated("vocabulary"))?;
-        let mut words = Vec::with_capacity(vocab);
-        let mut index = HashMap::with_capacity(vocab);
-        let mut prev = u32_at(b, vocab_at, "vocabulary")? as usize;
-        for i in 0..vocab {
-            let next = u32_at(b, vocab_at + 4 * (i + 1), "vocabulary")? as usize;
-            let w = text
-                .get(prev..next)
-                .and_then(|s| str::from_utf8(s).ok())
-                .ok_or(NeuralLoadError::InvalidVocabulary)?;
-            words.push(w);
-            index.insert(w, i as u32);
-            prev = next;
+        let offsets = b
+            .get(vocab_at..vocab_at + offs_len)
+            .ok_or(NeuralLoadError::Truncated("vocabulary"))?;
+        let sorted_at = align16(bytes_at + vbytes);
+        let sorted = b
+            .get(sorted_at..sorted_at + 4 * vocab)
+            .ok_or(NeuralLoadError::Truncated("vocabulary index"))?;
+        // Validate once, so reads in place never fail: offsets rise within the text, every word is
+        // UTF-8 on its own, and the index holds valid ids in strictly increasing word order.
+        let view = VocabView {
+            offsets,
+            text,
+            sorted,
+            n: vocab,
+        };
+        if view.off(0) != 0 || view.off(vocab) != vbytes {
+            return Err(NeuralLoadError::InvalidVocabulary);
         }
-        let bos = *index.get(BOS).ok_or(NeuralLoadError::InvalidVocabulary)?;
-        let unk = *index.get(UNK).ok_or(NeuralLoadError::InvalidVocabulary)?;
+        for i in 0..vocab {
+            let (lo, hi) = (view.off(i), view.off(i + 1));
+            if lo > hi || str::from_utf8(&text[lo..hi]).is_err() {
+                return Err(NeuralLoadError::InvalidVocabulary);
+            }
+        }
+        for i in 0..vocab {
+            let id = view.sorted_id(i) as usize;
+            if id >= vocab || (i > 0 && view.word(view.sorted_id(i - 1) as usize) >= view.word(id))
+            {
+                return Err(NeuralLoadError::InvalidVocabulary);
+            }
+        }
+        let bos = view.lookup(BOS).ok_or(NeuralLoadError::InvalidVocabulary)?;
+        let unk = view.lookup(UNK).ok_or(NeuralLoadError::InvalidVocabulary)?;
 
         let half = dh / 2;
         let mut cos = vec![0.0; ctx * half];
@@ -310,24 +328,23 @@ impl<'a> NeuralLm<'a> {
             norm,
             cos,
             sin,
-            words,
-            index,
+            vocab: view,
             bos,
             unk,
         })
     }
 
     pub fn word(&self, id: u32) -> Option<&'a str> {
-        self.words.get(id as usize).copied()
+        ((id as usize) < self.vocab_size).then(|| self.vocab.word(id as usize))
     }
 
     /// The id of `word`, or `<unk>` when the model does not know it.
     pub fn id(&self, word: &str) -> u32 {
-        self.index.get(word).copied().unwrap_or(self.unk)
+        self.vocab.lookup(word).unwrap_or(self.unk)
     }
 
     pub fn knows(&self, word: &str) -> bool {
-        self.index.contains_key(word)
+        self.vocab.lookup(word).is_some()
     }
 
     fn band_of(&self, id: usize) -> usize {
@@ -512,6 +529,45 @@ impl<'a> NeuralLm<'a> {
         all.truncate(k);
         all.sort_by(|a, b| b.1.total_cmp(&a.1));
         all
+    }
+}
+
+/// The vocabulary sections of the artifact: word offsets, UTF-8 text, and word ids sorted by the
+/// bytes of their words, so a lookup is a binary search over the file itself.
+#[derive(Clone, Copy)]
+struct VocabView<'a> {
+    offsets: &'a [u8],
+    text: &'a [u8],
+    sorted: &'a [u8],
+    n: usize,
+}
+
+impl<'a> VocabView<'a> {
+    fn off(&self, i: usize) -> usize {
+        u32::from_le_bytes(self.offsets[4 * i..4 * i + 4].try_into().unwrap()) as usize
+    }
+
+    fn word(&self, id: usize) -> &'a str {
+        // Every word was checked to be UTF-8 at load.
+        str::from_utf8(&self.text[self.off(id)..self.off(id + 1)]).unwrap_or("")
+    }
+
+    fn sorted_id(&self, i: usize) -> u32 {
+        u32::from_le_bytes(self.sorted[4 * i..4 * i + 4].try_into().unwrap())
+    }
+
+    fn lookup(&self, w: &str) -> Option<u32> {
+        let (mut lo, mut hi) = (0usize, self.n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let id = self.sorted_id(mid);
+            match self.word(id as usize).as_bytes().cmp(w.as_bytes()) {
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Greater => hi = mid,
+                std::cmp::Ordering::Equal => return Some(id),
+            }
+        }
+        None
     }
 }
 
