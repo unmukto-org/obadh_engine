@@ -1,0 +1,5 @@
+# Model files the engine runtime uses, fetched by tools/fetch-models.sh (run by ./init.sh)
+# into models/ and checked against these SHA-256 sums. Git LFS is not used for them.
+#
+# name        source                                            sha256                                                            bytes
+obadh-lm.obnlm  hf:unmukto/obadh-lm@main/obadh-lm.obnlm         c810529fe6f5c462ff5e45da19d5ca972492cd427162a095f2ade0455fec1b44  31072704

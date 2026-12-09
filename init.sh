@@ -148,6 +148,9 @@ verify_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Manifest.json"
 verify_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Data/com.apple.CoreML/model.mlmodel"
 verify_resolved_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Data/com.apple.CoreML/weights/weight.bin"
 
+info "Fetching runtime models (models.lock)"
+./tools/fetch-models.sh
+
 info "Installing web dependencies"
 npm --prefix www install
 

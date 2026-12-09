@@ -58,3 +58,6 @@ epubs/
 !www/js/*.wasm
 
 CLAUDE.md
+
+# Runtime models fetched by tools/fetch-models.sh (see models.lock)
+/models/
