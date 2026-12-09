@@ -22,7 +22,8 @@
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 
-use obadh_engine::autocorrect::{translit_channel_input, TranslitModel, TRANSLIT_BEAM};
+use obadh_engine::autocorrect::TranslitModel;
+use obadh_engine::generator::TranslitChannel;
 use obadh_engine::rank::{self, Channel, Evidence, ProposalTrace, Proposals, Query};
 
 /// How deep the diagnosis looks for the gold among the model's next words.
@@ -47,20 +48,6 @@ fn evidence(v: &Value) -> Option<Evidence> {
     })
 }
 
-struct TranslitChannel<'a> {
-    model: &'a TranslitModel,
-    roman: String,
-}
-
-impl Channel for TranslitChannel<'_> {
-    fn score(&self, word: &str) -> Option<f32> {
-        self.model.score_word(&self.roman, word)
-    }
-    fn best(&self, words: &[&str], limit: usize) -> Vec<(usize, f32)> {
-        self.model.best_of(&self.roman, words, TRANSLIT_BEAM, limit)
-    }
-}
-
 fn process(
     session: &mut Session,
     translit: Option<&TranslitModel>,
@@ -75,9 +62,7 @@ fn process(
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(evidence).collect())
         .unwrap_or_default();
-    let channel = translit.and_then(|t| {
-        translit_channel_input(s("roman")).map(|roman| TranslitChannel { model: t, roman })
-    });
+    let channel = translit.and_then(|t| TranslitChannel::new(t, s("roman")));
     let q = Query {
         channel: channel.as_ref().map(|c| c as &dyn Channel),
         roman: s("roman"),

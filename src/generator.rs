@@ -8,7 +8,10 @@ use crate::autocorrect::{
     LoanwordLexicon, LoanwordSearchOptions, RomanRepairOptions, TranslitModel,
     FST_MAX_LEVENSHTEIN_DISTANCE,
 };
+use crate::autocorrect::{translit_channel_input, TRANSLIT_BEAM};
+use crate::rank::{Channel, Evidence, Proposals, Query};
 use crate::ObadhEngine;
+use std::borrow::Cow;
 
 /// The edit search's candidate budget.
 pub const POOL: usize = 24;
@@ -271,5 +274,140 @@ impl Generator {
                     .collect()
             })
             .unwrap_or_default()
+    }
+}
+
+/// Raw keys as the engine reads them. The one key rewrite every client made before calling the
+/// engine (iOS `KeyboardComposer.engineInput`): `t` or `T` followed by a single `q` becomes the
+/// khanda-ta escape (the `q` turns into two backticks); `tqq` and a capital `Q` stay as typed.
+pub fn engine_keys(raw: &str) -> Cow<'_, str> {
+    let b = raw.as_bytes();
+    let hit = |i: usize| {
+        (b[i] == b't' || b[i] == b'T') && b.get(i + 1) == Some(&b'q') && b.get(i + 2) != Some(&b'q')
+    };
+    if !(0..b.len()).any(hit) {
+        return Cow::Borrowed(raw);
+    }
+    let mut out = String::with_capacity(raw.len() + 2);
+    let mut i = 0;
+    while i < b.len() {
+        if hit(i) {
+            out.push(b[i] as char);
+            out.push_str("``");
+            i += 2;
+        } else {
+            // Copy up to the next ASCII byte; a multi-byte scalar never contains one.
+            let next = (i + 1..b.len())
+                .find(|&j| b[j].is_ascii())
+                .unwrap_or(b.len());
+            out.push_str(&raw[i..next]);
+            i = next;
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// The transliteration channel for one input, as the ranker reads it.
+pub struct TranslitChannel<'a, D: AsRef<[u8]>> {
+    model: &'a TranslitModel<D>,
+    roman: String,
+}
+
+impl<'a, D: AsRef<[u8]>> TranslitChannel<'a, D> {
+    /// `None` for input the channel does not read.
+    pub fn new(model: &'a TranslitModel<D>, raw: &str) -> Option<Self> {
+        translit_channel_input(raw).map(|roman| Self { model, roman })
+    }
+}
+
+impl<D: AsRef<[u8]>> Channel for TranslitChannel<'_, D> {
+    fn score(&self, word: &str) -> Option<f32> {
+        self.model.score_word(&self.roman, word)
+    }
+    fn best(&self, words: &[&str], limit: usize) -> Vec<(usize, f32)> {
+        self.model.best_of(&self.roman, words, TRANSLIT_BEAM, limit)
+    }
+}
+
+/// What the generator makes of one keystroke's raw keys: everything a ranking query needs
+/// except the committed text. Every caller (C ABI, web, tools) builds queries through this, so
+/// the literal, its frequency, the corrections and the channel cannot differ between them.
+pub struct Typed<'g> {
+    /// The keys as typed (the ranker's Roman features and the channel read these).
+    pub roman: String,
+    /// The deterministic transliteration of the engine keys.
+    pub literal: String,
+    /// The literal's lexicon frequency (0 when it is not a lexicon word).
+    pub literal_frequency: u64,
+    /// The generator's corrections, in its order, at most [`DEPTH`].
+    pub candidates: Vec<Evidence>,
+    channel: Option<TranslitChannel<'g, Bytes>>,
+}
+
+impl Generator {
+    /// Build the generator's half of a ranking query from raw keys.
+    pub fn typed(&self, raw: &str) -> Typed<'_> {
+        let keys = engine_keys(raw);
+        let literal = self.transliterate(&keys);
+        let literal_frequency = self.frequency(&literal);
+        let candidates = self
+            .suggest(&keys)
+            .map(|r| {
+                r.candidates
+                    .iter()
+                    .take(DEPTH)
+                    .map(Evidence::from)
+                    .collect()
+            })
+            .unwrap_or_default();
+        Typed {
+            roman: raw.to_string(),
+            literal,
+            literal_frequency,
+            candidates,
+            channel: self
+                .translit
+                .as_ref()
+                .and_then(|m| TranslitChannel::new(m, raw)),
+        }
+    }
+}
+
+impl Typed<'_> {
+    /// The ranking query for this input after `committed` (the text before the word).
+    pub fn query<'q>(&'q self, committed: &'q str, proposals: Proposals) -> Query<'q> {
+        Query {
+            roman: &self.roman,
+            literal: &self.literal,
+            literal_frequency: self.literal_frequency,
+            candidates: &self.candidates,
+            committed,
+            channel: self.channel.as_ref().map(|c| c as &dyn Channel),
+            proposals,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::engine_keys;
+
+    #[test]
+    fn engine_keys_escape_only_a_single_q_after_t() {
+        for (raw, keys) in [
+            ("", ""),
+            ("utqpol", "ut``pol"),
+            ("Tq", "T``"),
+            ("tq", "t``"),
+            ("tqq", "tqq"),
+            ("tQ", "tQ"),
+            ("qt", "qt"),
+            ("tqtq", "t``t``"),
+            ("tqqtq", "tqqt``"),
+            ("আtqবা", "আt``বা"),
+            ("kotha", "kotha"),
+        ] {
+            assert_eq!(engine_keys(raw), keys, "{raw}");
+        }
     }
 }

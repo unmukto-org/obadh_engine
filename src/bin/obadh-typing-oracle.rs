@@ -37,25 +37,6 @@ fn norm(w: &str) -> String {
         .replace('\u{09DF}', "\u{09AF}\u{09BC}")
 }
 
-/// The iOS composer's khanda-ta escape, as the measurement harness applies it.
-fn engine_input(keys: &str) -> String {
-    let k: Vec<char> = keys.chars().collect();
-    let mut out = String::new();
-    let mut i = 0;
-    while i < k.len() {
-        if (k[i] == 't' || k[i] == 'T') && k.get(i + 1) == Some(&'q') && k.get(i + 2) != Some(&'q')
-        {
-            out.push(k[i]);
-            out.push_str("``");
-            i += 2;
-        } else {
-            out.push(k[i]);
-            i += 1;
-        }
-    }
-    out
-}
-
 fn call_sized(mut f: impl FnMut(*mut u8, usize) -> usize) -> Vec<u8> {
     let mut buf = vec![0u8; 4096];
     let need = f(buf.as_mut_ptr(), buf.len());
@@ -240,7 +221,7 @@ fn main() {
         lengths.push(n);
         for p in lengths {
             let prefix: String = keys[..p].iter().collect();
-            let input = engine_input(&prefix);
+            let input = obadh_engine::generator::engine_keys(&prefix);
             let literal = String::from_utf8_lossy(&call_sized(|o, c| unsafe {
                 obadh_transliterate(engine, input.as_ptr(), input.len(), o, c)
             }))
