@@ -134,8 +134,15 @@ Every learning event carries its provenance:
 
 Apps never learn in secure or password fields, Android incognito or with personalization off, or
 from pasted or dictated text. A suppressed word is never learned. `learn` returns an opaque receipt;
-`unlearn(receipt)` removes that event's surviving contribution within a bounded window and reports
-a stale receipt explicitly.
+`unlearn(receipt)` removes that event's surviving contribution within a bounded window (64 events)
+and reports a stale receipt explicitly. Every word, protection and pair entry has an incarnation
+number that receipts record, so an undo after an entry was evicted and learned again takes nothing
+from the new entry.
+
+Words are stored in their canonical spelling (`safety::canonical_word`, joiners kept, I7); the
+previous word of a pair is context, kept in the model's form. Time is the store's own: the latest
+`now` it has seen. Every change happens at that time, so a clock set back neither decays evidence
+nor breaks an undo, and reads at an earlier `now` read at the store's time.
 
 ### 5.2 Model
 
@@ -148,7 +155,9 @@ An interpolated cache language model:
 - Words absent from the model get probability only from `Q`; the model's `<unk>` mass is not
   given to them, so one learned name does not inherit all unknown-word mass.
 - Context keys are normalized strings; unfamiliar previous words keep their identity.
-- Counts decay with event time; the half-life, `a` and the shrinkage are fitted.
+- Counts decay with event time; the half-life, `a` and the shrinkage are fitted. The weight grows
+  with the evidence, `a = a_max · C / (C + κ)` for decayed count `C`, so an empty or long-unused
+  store leaves the model alone.
 
 Fitting is prequential (each word is predicted before it is learned) on chronological episodes
 built from held-out text: repeated names, sparse learning, interleaved conversations, topic and
@@ -168,8 +177,23 @@ migrate with their score and timestamp, epoch converted. The engine never reads 
 
 ### 5.4 Storage
 
-Format `OBPERSONAL_V4`: magic, version, length, generation, CRC-32, string pool, fixed entries; no
-model ids or fingerprints. Caps: 20,000 entries, 1 MiB.
+Format `OBPERSONAL_V4` (`src/personal.rs`): magic, version, length, generation, the store's time,
+receipt and incarnation counters, string pool, fixed entries, receipts, and a trailing CRC-32 over
+everything before it; no model ids or fingerprints. Values are written as of the store's time;
+evidence that has decayed to nothing is not written. Caps: 20,000 entries, 1 MiB; over a cap, the
+weakest entries go first (pairs and words by count, protected words last) until it is 5% under.
+
+`import(bytes, params, marker, now)` loads against the app's durable clear marker: a snapshot from
+an older generation loads as an empty store of the marker's generation; a newer one is an error. A
+snapshot whose time is ahead of `now` is read as of `now`. Every value is bounded and every
+structural invariant is checked: derived sums match their parts, every pair's word exists,
+incarnations are unique, receipts are increasing and consistent with their events. Load accepts
+everything the store's own operations can produce (fuzzed: load, learn, unlearn, clear, save, load
+again), so properties that hold only up to rounding (a word outweighs its pairs; a receipt takes
+no more than its entry holds) are kept by construction and checked exactly against a reference
+ledger in tests, not required on load, where a tolerance would let a later subtraction make the
+user's own store unloadable. A word the safety list hides now (a newer list than the one that
+learned it) is dropped on load, with its pairs, rather than losing the whole store.
 
 - One writer process (the keyboard). The containing app requests a clear through a durable
   generation marker. From the moment the marker is written, every reader treats older generations
@@ -348,7 +372,8 @@ uint64_t       obadh_model_fingerprint(const ObadhModel *m);
 
 ObadhPersonal *obadh_personal_new(void);
 void           obadh_personal_free(ObadhPersonal *p);
-uint32_t       obadh_personal_import(ObadhPersonal *p, const uint8_t *bytes, size_t len);
+uint32_t       obadh_personal_import(ObadhPersonal *p, const uint8_t *bytes, size_t len,
+                                     uint64_t clear_marker, uint64_t now_seconds);
 size_t         obadh_personal_export(const ObadhPersonal *p, uint8_t *out, size_t cap);
 uint64_t       obadh_personal_generation(const ObadhPersonal *p);
 void           obadh_personal_clear(ObadhPersonal *p, uint64_t generation);
@@ -357,7 +382,8 @@ uint64_t       obadh_personal_learn(ObadhPersonal *p, const uint8_t *committed, 
                                     uint64_t now_seconds);                 /* returns a receipt */
 uint32_t       obadh_personal_unlearn(ObadhPersonal *p, uint64_t receipt);
 uint32_t       obadh_personal_restore_protection(ObadhPersonal *p, const uint8_t *word, size_t wlen,
-                                                 double score, uint64_t updated_seconds);
+                                                 double score, uint64_t updated_seconds,
+                                                 uint64_t now_seconds);
 
 ObadhSession  *obadh_session_new(const ObadhModel *m, ObadhPersonal *p);   /* either may be NULL */
 void           obadh_session_free(ObadhSession *s);

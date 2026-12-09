@@ -350,12 +350,67 @@ fn stress_lexicon_entries() -> Vec<LexiconEntry> {
         .collect()
 }
 
+/// A personal store at its entry cap: twenty thousand words and pairs from short Bangla words.
+fn full_personal_store() -> obadh_engine::personal::Personal {
+    use obadh_engine::personal::{Event, Personal};
+    let letters: Vec<char> = ('\u{0995}'..='\u{09A8}').collect();
+    let word = |mut n: usize| -> String {
+        (0..4)
+            .map(|_| {
+                let c = letters[n % letters.len()];
+                n /= letters.len();
+                c
+            })
+            .collect()
+    };
+    let mut p = Personal::default();
+    for n in 0..12_000usize {
+        let previous = format!("{} ", word((n * 7) % 400));
+        p.learn(
+            &previous,
+            &word(n % 9_000),
+            Event::TypedLiteral,
+            true,
+            1_765_000_000 + n as u64,
+        );
+    }
+    p
+}
+
+fn bench_personal(c: &mut Criterion) {
+    use obadh_engine::personal::{CacheParams, Event, Personal};
+    let store = full_personal_store();
+    let now = 1_765_100_000;
+    let bytes = store.export();
+    let mut group = c.benchmark_group("personal");
+    group.bench_function("candidates_full_store", |b| {
+        b.iter(|| store.candidates(black_box(Some("কখগক")), now, 5));
+    });
+    group.bench_function("mix_full_store", |b| {
+        b.iter(|| store.mix(black_box(Some(-6.0)), Some("কখগক"), black_box("খগঘক"), now));
+    });
+    group.bench_function("learn_full_store", |b| {
+        let mut p = store.clone();
+        let mut t = now;
+        b.iter(|| {
+            t += 1;
+            p.learn("কখগক ", black_box("চছজঝ"), Event::TypedLiteral, true, t)
+        });
+    });
+    group.bench_function("export_full_store", |b| b.iter(|| store.export()));
+    group.bench_function("import_full_store", |b| {
+        b.iter(|| Personal::import(black_box(&bytes), CacheParams::DEFAULT, 0, now))
+    });
+    group.finish();
+}
+
 criterion_group! {
     name = hot_path;
     config = Criterion::default()
         .sample_size(20)
         .warm_up_time(Duration::from_millis(500))
         .measurement_time(Duration::from_secs(1));
-    targets = bench_tokenizer, bench_transliterator, bench_autocorrect, bench_loanword_lookup, bench_autosuggest
+    targets = bench_tokenizer, bench_transliterator, bench_autocorrect, bench_loanword_lookup, bench_autosuggest,
+        bench_personal
 }
 criterion_main!(hot_path);

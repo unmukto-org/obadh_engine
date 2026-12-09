@@ -5,21 +5,32 @@
 //! - **ranking evidence**: decayed counts of the words the user commits, alone and after the
 //!   previous word, forming a cache model `Q(w | previous)` (a bigram cache backed off to a unigram
 //!   cache with shrinkage) that is mixed with obadh-lm's probability:
-//!   `P(w | c) = (1 - a) P_LM(w | c) + a Q(w | previous)`. A word obadh-lm does not know gets
-//!   probability from `Q` alone, never the model's unknown-word mass.
+//!   `P(w | c) = (1 - a) P_LM(w | c) + a Q(w | previous)`, where the weight `a` grows with the
+//!   amount of recent evidence, so an empty or long-unused store leaves the model alone. A word
+//!   obadh-lm does not know gets probability from `Q` alone, never the model's unknown-word mass.
 //! - **protection**: a user-control contract, separate from ranking. An explicit keep or an undo
 //!   protects a word at once; weak evidence accumulates only from typed-literal commits of words
 //!   the built-in lexicon lacks (three close uses cross the threshold). Evidence halves every 30
 //!   days, as in the shipped keyboard.
 //!
-//! The engine never reads a clock: every call that depends on time takes `now` in seconds. Time
-//! going backwards decays nothing. Words are kept in the model's form ([`neural_text::model_word`]),
-//! so only Bangla words are learned, and no word the safety list hides is learned.
+//! Time. The engine never reads a clock: calls take `now` in seconds. The store keeps one effective
+//! time, the latest it has seen; every change happens at that time, so a clock set back neither
+//! decays anything nor breaks an undo. Reads at an earlier `now` read at the effective time.
 //!
-//! Storage (`OBPERSONAL_V4`, little-endian; see [`Personal::export`]) is bounded to
-//! [`MAX_ENTRIES`] entries and [`MAX_BYTES`] bytes and checksummed with CRC-32.
+//! Words. Stored words keep their canonical spelling ([`safety::canonical_word`], invariant I7),
+//! joiners included, and must be Bangla words; the previous word of a pair is in the model's form
+//! ([`neural_text`]), since it is context, never shown. No word the safety list hides is learned
+//! or offered.
+//!
+//! Undo. Every word, protection and pair entry has an identity (an incarnation number); a receipt
+//! removes what its event still contributes to the entries it changed, and nothing from an entry
+//! that was evicted and created again since.
+//!
+//! Storage (`OBPERSONAL_V4`, see [`Personal::export`]) is bounded to [`MAX_ENTRIES`] entries and
+//! [`MAX_BYTES`] bytes, ends with a CRC-32 of everything before it, and is loaded against the app's
+//! durable clear marker ([`Personal::import`]).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 
 use crate::neural_text;
@@ -69,6 +80,12 @@ impl Event {
             _ => 0.0,
         }
     }
+
+    /// Whether a stored receipt's amounts are ones this event can produce.
+    fn produces(self, count: f64, protection: f64) -> bool {
+        count == self.ranking()
+            && (protection == self.protection(false) || protection == self.protection(true))
+    }
 }
 
 /// Protection evidence at or above this (after decay) protects a word.
@@ -88,16 +105,20 @@ pub const RECEIPT_WINDOW: usize = 64;
 const MAX_WORD_BYTES: usize = 96;
 /// Evidence below this is none (event weights are of order 1).
 const EMPTY: f64 = 1e-9;
+/// Largest stored evidence (each event adds at most 4, and evidence decays).
+const MAX_COUNT: f64 = 1e7;
+/// Counters stay far below overflow (and a receipt's counter within its 48 bits). A store whose
+/// counters reach this, after some billions of years of typing, learns nothing more.
+const MAX_COUNTER: u64 = 1 << 47;
 
-/// Parameters of the cache model, fitted prequentially on held-out episodes (design 5.2).
+/// Parameters of the cache model, fitted prequentially on held-out episodes (design 5.2). Valid
+/// by construction.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CacheParams {
-    /// Half-life of ranking counts, in seconds.
-    pub half_life: f64,
-    /// Weight `a` of the cache in the mixture.
-    pub mix: f64,
-    /// Shrinkage of the bigram cache toward the unigram cache, in counts.
-    pub shrink: f64,
+    half_life: f64,
+    mix: f64,
+    warmup: f64,
+    shrink: f64,
 }
 
 impl CacheParams {
@@ -105,21 +126,48 @@ impl CacheParams {
     pub const DEFAULT: Self = Self {
         half_life: 14.0 * 24.0 * 3600.0,
         mix: 0.2,
+        warmup: 3.0,
         shrink: 2.0,
     };
+
+    /// `half_life` of ranking counts in seconds (at least a minute); the cache's largest weight
+    /// `mix` in [0, 1]; `warmup`, the decayed count at which the cache has half that weight
+    /// (0: full weight from the first word); `shrink`, the counts by which a bigram is shrunk
+    /// toward the unigram cache (positive).
+    pub fn new(half_life: f64, mix: f64, warmup: f64, shrink: f64) -> Option<Self> {
+        let ok = half_life.is_finite()
+            && half_life >= 60.0
+            && (0.0..=1.0).contains(&mix)
+            && warmup.is_finite()
+            && warmup >= 0.0
+            && shrink.is_finite()
+            && shrink > 0.0;
+        ok.then_some(Self {
+            half_life,
+            mix,
+            warmup,
+            shrink,
+        })
+    }
+
+    pub fn half_life(&self) -> f64 {
+        self.half_life
+    }
+    pub fn mix(&self) -> f64 {
+        self.mix
+    }
+    pub fn warmup(&self) -> f64 {
+        self.warmup
+    }
+    pub fn shrink(&self) -> f64 {
+        self.shrink
+    }
 }
 
 impl Default for CacheParams {
     fn default() -> Self {
         Self::DEFAULT
     }
-}
-
-/// A value that halves every `half_life` seconds, as of time `at`.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-struct Decayed {
-    value: f64,
-    at: u64,
 }
 
 fn decay(value: f64, from: u64, to: u64, half_life: f64) -> f64 {
@@ -130,42 +178,67 @@ fn decay(value: f64, from: u64, to: u64, half_life: f64) -> f64 {
     }
 }
 
+/// A value that halves every half-life, as of time `at` (never after the store's clock).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Decayed {
+    value: f64,
+    at: u64,
+}
+
 impl Decayed {
-    fn at(&self, now: u64, half_life: f64) -> f64 {
-        decay(self.value, self.at, now, half_life)
+    fn at(&self, t: u64, half_life: f64) -> f64 {
+        decay(self.value, self.at, t, half_life)
     }
 
-    fn add(&mut self, amount: f64, now: u64, half_life: f64) {
-        self.value = self.at(now, half_life) + amount;
-        self.at = self.at.max(now);
-    }
-
-    /// Remove what an addition of `amount` at time `then` still contributes (a remainder within
-    /// rounding of zero is zero).
-    fn remove(&mut self, amount: f64, then: u64, half_life: f64) {
-        let left = self.value - decay(amount, then, self.at, half_life);
-        self.value = if left > EMPTY { left } else { 0.0 };
+    /// Change the value by `delta` at time `t` (a result within rounding of zero is zero);
+    /// returns the actual change.
+    fn adjust(&mut self, delta: f64, t: u64, half_life: f64) -> f64 {
+        let old = self.at(t, half_life);
+        let new = old + delta;
+        let new = if new > EMPTY { new } else { 0.0 };
+        *self = Self { value: new, at: t };
+        new - old
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 struct WordEntry {
+    inc: u64,
+    prot_inc: u64,
     count: Decayed,
     protection: Decayed,
+    /// Pairs whose word this is.
+    pairs: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct PairEntry {
+    inc: u64,
+    count: Decayed,
+}
+
+/// The pairs after one previous word, with their summed count.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Context {
+    mass: Decayed,
+    next: HashMap<String, PairEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Receipt {
     id: u64,
-    previous: Option<String>,
-    word: String,
-    count: f64,
-    protection: f64,
     at: u64,
     event: Event,
+    word: String,
+    word_inc: u64,
+    prot_inc: u64,
+    count: f64,
+    protection: f64,
+    /// The previous word and the pair's incarnation, if the event counted a pair.
+    pair: Option<(String, u64)>,
 }
 
-/// Why unlearning did nothing.
+/// What unlearning did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unlearn {
     Done,
@@ -179,6 +252,8 @@ pub enum ImportError {
     Corrupt,
     NewerVersion,
     TooLarge,
+    /// The snapshot is from a generation after the app's clear marker: the two disagree.
+    FutureGeneration,
 }
 
 impl fmt::Display for ImportError {
@@ -187,6 +262,7 @@ impl fmt::Display for ImportError {
             Self::Corrupt => "personal store is corrupt",
             Self::NewerVersion => "personal store was written by a newer engine",
             Self::TooLarge => "personal store is too large",
+            Self::FutureGeneration => "personal store is newer than the clear marker",
         })
     }
 }
@@ -198,14 +274,16 @@ impl std::error::Error for ImportError {}
 pub struct Personal {
     params: CacheParams,
     generation: u64,
+    /// The effective time: the latest `now` seen.
+    clock: u64,
     words: HashMap<String, WordEntry>,
-    pairs: HashMap<(String, String), Decayed>,
-    /// Sum of all word counts, and of the counts after each previous word (both decay like the
-    /// counts, so they stay exact sums).
+    contexts: HashMap<String, Context>,
+    n_pairs: usize,
+    /// Sum of all word counts.
     total: Decayed,
-    after: HashMap<String, Decayed>,
     receipts: VecDeque<Receipt>,
     next_receipt: u64,
+    next_inc: u64,
     /// An upper bound on the bytes the words and pairs take when exported.
     bytes: usize,
 }
@@ -216,17 +294,50 @@ impl Default for Personal {
     }
 }
 
+/// The canonical form of a Bangla word a store can hold (before the safety list).
+fn word_form(word: &str) -> Option<String> {
+    let w = safety::canonical_word(word.trim()).into_owned();
+    let ok = !w.is_empty() && w.len() <= MAX_WORD_BYTES && neural_text::model_word(&w).is_some();
+    ok.then_some(w)
+}
+
+/// Whether `s` is already in the form [`word_form`] gives.
+fn is_word_form(s: &str) -> bool {
+    word_form(s).as_deref() == Some(s)
+}
+
+/// The stored form of a word, or `None` if it may not be learned.
+fn storage_word(word: &str) -> Option<String> {
+    word_form(word).filter(|w| !safety::is_suppressed(w))
+}
+
+/// Whether `s` is a previous word as the context gives it.
+fn is_context_word(s: &str) -> bool {
+    s.len() <= MAX_WORD_BYTES && neural_text::model_word(s).as_deref() == Some(s)
+}
+
+/// Export bytes of a word entry with its string, and an upper bound for a pair (its previous word
+/// may be pooled once for many pairs; the word is pooled with its own entry).
+fn word_bytes(w: &str) -> usize {
+    WORD_REC + 4 + w.len()
+}
+fn pair_bytes(previous: &str) -> usize {
+    PAIR_REC + 4 + previous.len()
+}
+
 impl Personal {
     pub fn new(params: CacheParams) -> Self {
         Self {
             params,
             generation: 0,
+            clock: 0,
             words: HashMap::new(),
-            pairs: HashMap::new(),
+            contexts: HashMap::new(),
+            n_pairs: 0,
             total: Decayed::default(),
-            after: HashMap::new(),
             receipts: VecDeque::new(),
             next_receipt: 1,
+            next_inc: 1,
             bytes: 0,
         }
     }
@@ -241,20 +352,53 @@ impl Personal {
 
     /// Number of stored entries (words and word pairs).
     pub fn len(&self) -> usize {
-        self.words.len() + self.pairs.len()
+        self.words.len() + self.n_pairs
     }
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    fn advance(&mut self, now: u64) -> u64 {
+        self.clock = self.clock.max(now);
+        self.clock
+    }
+
+    /// Whether the counters have room for one more event (up to three new entries).
+    fn has_room(&self) -> bool {
+        self.next_inc + 3 <= MAX_COUNTER && self.next_receipt < MAX_COUNTER
+    }
+
+    fn new_inc(&mut self) -> u64 {
+        let i = self.next_inc;
+        self.next_inc += 1;
+        i
+    }
+
+    fn insert_word(&mut self, word: &str) {
+        if !self.words.contains_key(word) {
+            let (inc, prot_inc) = (self.new_inc(), self.new_inc());
+            self.bytes += word_bytes(word);
+            self.words.insert(
+                word.to_string(),
+                WordEntry {
+                    inc,
+                    prot_inc,
+                    count: Decayed::default(),
+                    protection: Decayed::default(),
+                    pairs: 0,
+                },
+            );
+        }
+    }
+
     /// Forget everything, if `generation` is newer than the store's; the store takes that
-    /// generation, so snapshots and receipts from before the clear are refused.
+    /// generation, so receipts from before the clear are stale.
     pub fn clear(&mut self, generation: u64) {
         if generation > self.generation {
             *self = Self {
                 generation,
-                next_receipt: self.next_receipt,
+                clock: self.clock,
                 ..Self::new(self.params)
             };
         }
@@ -272,139 +416,183 @@ impl Personal {
         in_lexicon: bool,
         now: u64,
     ) -> Option<u64> {
-        let word = neural_text::model_word(word)?;
-        if word.len() > MAX_WORD_BYTES || safety::is_suppressed(&word) {
-            return None;
-        }
+        let word = storage_word(word).filter(|_| self.has_room())?;
         let previous = neural_text::sentence_context(committed)
             .pop()
-            .filter(|p| p.len() <= MAX_WORD_BYTES && !safety::is_suppressed_after(p, &word));
-        let count = event.ranking();
-        let protection = event.protection(in_lexicon);
+            .filter(|p| is_context_word(p) && !safety::is_suppressed_after(p, &word));
+        let t = self.advance(now);
         let h = self.params.half_life;
-        if !self.words.contains_key(&word) {
-            self.bytes += word_bytes(&word);
-        }
-        let entry = self.words.entry(word.clone()).or_default();
-        entry.count.add(count, now, h);
-        entry.protection.add(protection, now, PROTECT_HALF_LIFE);
-        self.total.add(count, now, h);
-        if let (Some(p), true) = (&previous, count > 0.0) {
-            let key = (p.clone(), word.clone());
-            if !self.pairs.contains_key(&key) {
-                self.bytes += pair_bytes(p);
+        let (count, protection) = (event.ranking(), event.protection(in_lexicon));
+
+        self.insert_word(&word);
+        let e = self.words.get_mut(&word).expect("inserted above");
+        let added = e.count.adjust(count, t, h);
+        e.protection.adjust(protection, t, PROTECT_HALF_LIFE);
+        let (word_inc, prot_inc) = (e.inc, e.prot_inc);
+        self.total.adjust(added, t, h);
+
+        let pair = match previous {
+            Some(p) if count > 0.0 => {
+                let fresh = !self
+                    .contexts
+                    .get(&p)
+                    .is_some_and(|c| c.next.contains_key(&word));
+                let inc = if fresh { self.new_inc() } else { 0 };
+                let ctx = self.contexts.entry(p.clone()).or_default();
+                if fresh {
+                    ctx.next.insert(
+                        word.clone(),
+                        PairEntry {
+                            inc,
+                            count: Decayed::default(),
+                        },
+                    );
+                }
+                let pe = ctx.next.get_mut(&word).expect("inserted above");
+                let added = pe.count.adjust(count, t, h);
+                let inc = pe.inc;
+                ctx.mass.adjust(added, t, h);
+                if fresh {
+                    self.n_pairs += 1;
+                    self.bytes += pair_bytes(&p);
+                    self.words.get_mut(&word).expect("present").pairs += 1;
+                }
+                Some((p, inc))
             }
-            self.pairs.entry(key).or_default().add(count, now, h);
-            self.after.entry(p.clone()).or_default().add(count, now, h);
-        }
-        let id = self.next_receipt;
+            _ => None,
+        };
+
+        let id = ((self.generation & 0xFFFF) << 48) | self.next_receipt;
         self.next_receipt += 1;
         self.receipts.push_back(Receipt {
             id,
-            previous,
+            at: t,
+            event,
             word,
+            word_inc,
+            prot_inc,
             count,
             protection,
-            at: now,
-            event,
+            pair,
         });
         if self.receipts.len() > RECEIPT_WINDOW {
             self.receipts.pop_front();
         }
-        self.enforce_bounds(now);
+        self.enforce_bounds();
         Some(id)
     }
 
-    /// Remove what one learned event still contributes.
+    /// Remove what one learned event still contributes, to the entries it changed that still
+    /// exist.
     pub fn unlearn(&mut self, receipt: u64) -> Unlearn {
         let Some(i) = self.receipts.iter().position(|r| r.id == receipt) else {
             return Unlearn::Stale;
         };
         let r = self.receipts.remove(i).expect("position is in range");
-        let h = self.params.half_life;
-        if let Some(e) = self.words.get_mut(&r.word) {
-            e.count.remove(r.count, r.at, h);
-            e.protection.remove(r.protection, r.at, PROTECT_HALF_LIFE);
-            if e.count.value <= 0.0 && e.protection.value <= 0.0 {
-                self.words.remove(&r.word);
-                self.bytes -= word_bytes(&r.word);
+        let (t, h) = (self.clock, self.params.half_life);
+        if let Some((p, inc)) = &r.pair {
+            let gone = self.contexts.get_mut(p).and_then(|ctx| {
+                let pe = ctx.next.get_mut(&r.word).filter(|pe| pe.inc == *inc)?;
+                let removed = pe.count.adjust(-decay(r.count, r.at, t, h), t, h);
+                let empty = pe.count.value == 0.0;
+                ctx.mass.adjust(removed, t, h);
+                Some(empty)
+            });
+            if gone == Some(true) {
+                self.drop_pair(p, &r.word);
             }
         }
-        self.total.remove(r.count, r.at, h);
-        if let Some(p) = &r.previous {
-            let key = (p.clone(), r.word.clone());
-            if let Some(c) = self.pairs.get_mut(&key) {
-                c.remove(r.count, r.at, h);
-                if c.value <= 0.0 {
-                    self.pairs.remove(&key);
-                    self.bytes -= pair_bytes(p);
-                }
+        let mut removed = 0.0;
+        let mut empty = false;
+        if let Some(e) = self.words.get_mut(&r.word) {
+            if e.inc == r.word_inc {
+                removed = e.count.adjust(-decay(r.count, r.at, t, h), t, h);
             }
-            if let Some(a) = self.after.get_mut(p) {
-                a.remove(r.count, r.at, h);
+            if e.prot_inc == r.prot_inc {
+                let pr = decay(r.protection, r.at, t, PROTECT_HALF_LIFE);
+                e.protection.adjust(-pr, t, PROTECT_HALF_LIFE);
             }
+            empty = e.count.value == 0.0 && e.protection.value == 0.0;
+        }
+        self.total.adjust(removed, t, h);
+        if empty {
+            self.drop_word(&r.word);
         }
         Unlearn::Done
     }
 
     /// Whether `word` has earned protection from automatic replacement.
     pub fn is_protected(&self, word: &str, now: u64) -> bool {
-        neural_text::model_word(word)
+        let t = self.clock.max(now);
+        storage_word(word)
             .and_then(|w| self.words.get(&w))
-            .is_some_and(|e| e.protection.at(now, PROTECT_HALF_LIFE) >= PROTECT_THRESHOLD)
+            .is_some_and(|e| e.protection.at(t, PROTECT_HALF_LIFE) >= PROTECT_THRESHOLD)
     }
 
-    /// Carry over a protected word from the 0.x keyboard store (score and time as it kept them,
-    /// time in seconds since the Unix epoch). Keeps the stronger of the two if the word is known.
-    pub fn restore_protection(&mut self, word: &str, score: f64, updated: u64) -> bool {
-        let Some(w) = neural_text::model_word(word) else {
+    /// Carry over a protected word from the 0.x keyboard store: its score as of `updated`
+    /// (seconds since the Unix epoch). Keeps the stronger of the two if the word is known; a
+    /// replaced protection is a new entry, so no earlier receipt subtracts from it.
+    pub fn restore_protection(&mut self, word: &str, score: f64, updated: u64, now: u64) -> bool {
+        let Some(w) = storage_word(word) else {
             return false;
         };
-        if w.len() > MAX_WORD_BYTES || !score.is_finite() || score <= 0.0 {
+        if !(score.is_finite() && score > 0.0 && score <= MAX_COUNT && self.has_room()) {
             return false;
         }
-        if !self.words.contains_key(&w) {
-            self.bytes += word_bytes(&w);
+        let t = self.advance(now);
+        let migrated = decay(score, updated, t, PROTECT_HALF_LIFE);
+        let current = self
+            .words
+            .get(&w)
+            .map_or(0.0, |e| e.protection.at(t, PROTECT_HALF_LIFE));
+        if migrated <= current || migrated <= EMPTY {
+            return self.words.contains_key(&w);
         }
-        let e = self.words.entry(w).or_default();
-        let now = e.protection.at.max(updated);
-        if decay(score, updated, now, PROTECT_HALF_LIFE) > e.protection.at(now, PROTECT_HALF_LIFE) {
-            e.protection = Decayed {
-                value: score,
-                at: updated,
-            };
-        }
-        self.enforce_bounds(now);
+        self.insert_word(&w);
+        let prot_inc = self.new_inc();
+        let e = self.words.get_mut(&w).expect("inserted above");
+        e.prot_inc = prot_inc;
+        e.protection = Decayed {
+            value: migrated,
+            at: t,
+        };
+        self.enforce_bounds();
         true
     }
 
-    /// The cache probability `Q(word | previous)` at time `now`; 0 for an empty store.
+    /// The weight of the cache in the mixture at time `t`.
+    fn weight(&self, t: u64) -> f64 {
+        let c = self.total.at(t, self.params.half_life);
+        if c <= 0.0 {
+            0.0
+        } else {
+            self.params.mix * c / (c + self.params.warmup)
+        }
+    }
+
+    /// The cache probability `Q(word | previous)`; 0 for an empty store. `word` in its stored
+    /// (canonical) spelling, `previous` in the model's form.
     pub fn probability(&self, previous: Option<&str>, word: &str, now: u64) -> f64 {
-        let h = self.params.half_life;
-        let total = self.total.at(now, h);
+        let (t, h) = (self.clock.max(now), self.params.half_life);
+        let total = self.total.at(t, h);
         if total <= 0.0 {
             return 0.0;
         }
-        let unigram = self.words.get(word).map_or(0.0, |e| e.count.at(now, h)) / total;
-        let Some(p) = previous else {
+        let unigram = self.words.get(word).map_or(0.0, |e| e.count.at(t, h)) / total;
+        let Some(ctx) = previous.and_then(|p| self.contexts.get(p)) else {
             return unigram;
         };
-        let pair = self
-            .pairs
-            .get(&(p.to_string(), word.to_string()))
-            .map_or(0.0, |c| c.at(now, h));
-        let after = self.after.get(p).map_or(0.0, |c| c.at(now, h));
-        (pair + self.params.shrink * unigram) / (after + self.params.shrink)
+        let pair = ctx.next.get(word).map_or(0.0, |pe| pe.count.at(t, h));
+        (pair + self.params.shrink * unigram) / (ctx.mass.at(t, h) + self.params.shrink)
     }
 
     /// The mixture with obadh-lm: `ln((1 - a) P_LM + a Q)`, where `lm` is the model's natural-log
     /// probability (`None` for a word it does not know). With an empty store this is `lm`.
     pub fn mix(&self, lm: Option<f32>, previous: Option<&str>, word: &str, now: u64) -> f32 {
-        let a = if self.total.at(now, self.params.half_life) > 0.0 {
-            self.params.mix
-        } else {
-            0.0
-        };
+        let a = self.weight(self.clock.max(now));
+        if a == 0.0 {
+            return lm.unwrap_or(f32::NEG_INFINITY);
+        }
         let p_lm = lm.map_or(0.0, |l| f64::from(l).exp());
         let p = (1.0 - a) * p_lm + a * self.probability(previous, word, now);
         if p > 0.0 {
@@ -414,136 +602,239 @@ impl Personal {
         }
     }
 
-    /// The words the cache expects after `previous`, most likely first, with `Q`.
+    /// The words the cache expects after `previous`, most likely first, with `Q`; never a word
+    /// the safety list hides there.
     pub fn candidates(&self, previous: Option<&str>, now: u64, limit: usize) -> Vec<(String, f64)> {
-        let mut out: Vec<(String, f64)> = match previous {
-            Some(p) => self
-                .pairs
-                .keys()
-                .filter(|(q, _)| q == p)
-                .map(|(_, w)| w)
-                .chain(self.words.keys())
-                .map(|w| (w.clone(), self.probability(previous, w, now)))
-                .collect(),
-            None => self
-                .words
-                .keys()
-                .map(|w| (w.clone(), self.probability(None, w, now)))
-                .collect(),
-        };
-        out.retain(|(_, q)| *q > 0.0);
-        out.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        out.dedup_by(|a, b| a.0 == b.0);
-        out.truncate(limit);
-        out
+        self.candidates_looking(previous, now, limit, 8)
+    }
+
+    /// [`Personal::candidates`], first scoring `limit + extra` of the most counted words.
+    fn candidates_looking(
+        &self,
+        previous: Option<&str>,
+        now: u64,
+        limit: usize,
+        extra: usize,
+    ) -> Vec<(String, f64)> {
+        let (t, h) = (self.clock.max(now), self.params.half_life);
+        if limit == 0 || self.total.at(t, h) <= 0.0 {
+            return Vec::new();
+        }
+        let allowed = |w: &str| previous.is_none_or(|p| !safety::is_suppressed_after(p, w));
+        let ctx = previous.and_then(|p| self.contexts.get(p));
+        let in_ctx = |w: &str| ctx.is_some_and(|c| c.next.contains_key(w));
+        let better = |a: &(f64, &str), b: &(f64, &str)| b.0.total_cmp(&a.0).then(a.1.cmp(b.1));
+        // `Q` is a word's share of the counts, raised for the pairs seen after `previous`, so the
+        // best words are among those pairs and the words with the most counts: only those are
+        // scored. If the safety list hides too many of the latter, every word is.
+        let mut by_count: Vec<(f64, &str)> = self
+            .words
+            .iter()
+            .map(|(w, e)| (e.count.at(t, h), w.as_str()))
+            .filter(|x| x.0 > 0.0)
+            .collect();
+        let mut m = (limit + extra).min(by_count.len());
+        loop {
+            if m < by_count.len() {
+                by_count.select_nth_unstable_by(m - 1, better);
+            }
+            let top = &by_count[..m];
+            let mut scored: Vec<(f64, &str)> = top
+                .iter()
+                .map(|x| x.1)
+                .chain(
+                    ctx.into_iter()
+                        .flat_map(|c| c.next.keys().map(String::as_str)),
+                )
+                .filter(|w| allowed(w))
+                .map(|w| (self.probability(previous, w, t), w))
+                .filter(|x| x.0 > 0.0)
+                .collect();
+            let outside = top.iter().filter(|x| !in_ctx(x.1) && allowed(x.1)).count();
+            if outside >= limit || m == by_count.len() {
+                scored.sort_by(better);
+                scored.dedup_by(|a, b| a.1 == b.1);
+                scored.truncate(limit);
+                return scored
+                    .into_iter()
+                    .map(|(q, w)| (w.to_string(), q))
+                    .collect();
+            }
+            m = by_count.len();
+        }
     }
 
     fn fits(&self, entries: usize, bytes: usize) -> bool {
-        self.len() <= entries && HEADER + 4 + RECEIPT_RESERVE + self.bytes <= bytes
+        self.len() <= entries && HEADER + 4 + 4 + RECEIPT_RESERVE + self.bytes <= bytes
     }
 
     /// When the store is over a bound, evict the weakest entries until it is 5% under, so
     /// eviction runs rarely: pairs and words by their current count, protected words last.
-    fn enforce_bounds(&mut self, now: u64) {
+    fn enforce_bounds(&mut self) {
         if self.fits(MAX_ENTRIES, MAX_BYTES) {
             return;
         }
-        let h = self.params.half_life;
+        let (t, h) = (self.clock, self.params.half_life);
         enum Key {
-            Pair((String, String)),
+            Pair(String, String),
             Word(String),
         }
-        let mut order: Vec<(f64, Key)> = self
-            .pairs
-            .iter()
-            .map(|(k, c)| (c.at(now, h), Key::Pair(k.clone())))
-            .chain(self.words.iter().map(|(w, e)| {
-                let protected = e.protection.at(now, PROTECT_HALF_LIFE) >= PROTECT_THRESHOLD;
-                (
-                    e.count.at(now, h) + if protected { 1e12 } else { 0.0 },
-                    Key::Word(w.clone()),
-                )
-            }))
-            .collect();
+        let mut order: Vec<(f64, Key)> = Vec::with_capacity(self.len());
+        for (p, ctx) in &self.contexts {
+            for (w, pe) in &ctx.next {
+                order.push((pe.count.at(t, h), Key::Pair(p.clone(), w.clone())));
+            }
+        }
+        for (w, e) in &self.words {
+            let protected = e.protection.at(t, PROTECT_HALF_LIFE) >= PROTECT_THRESHOLD;
+            let strength = e.count.at(t, h) + if protected { 1e12 } else { 0.0 };
+            order.push((strength, Key::Word(w.clone())));
+        }
         order.sort_by(|a, b| {
             a.0.total_cmp(&b.0).then_with(|| match (&a.1, &b.1) {
-                (Key::Pair(x), Key::Pair(y)) => x.cmp(y),
+                (Key::Pair(p, w), Key::Pair(q, v)) => (p, w).cmp(&(q, v)),
                 (Key::Word(x), Key::Word(y)) => x.cmp(y),
-                (Key::Pair(_), Key::Word(_)) => std::cmp::Ordering::Less,
-                (Key::Word(_), Key::Pair(_)) => std::cmp::Ordering::Greater,
+                (Key::Pair(..), Key::Word(_)) => std::cmp::Ordering::Less,
+                (Key::Word(_), Key::Pair(..)) => std::cmp::Ordering::Greater,
             })
         });
         let (entries, bytes) = (MAX_ENTRIES * 19 / 20, MAX_BYTES * 19 / 20);
-        let mut dropped = std::collections::HashSet::new();
         for (_, key) in order {
             if self.fits(entries, bytes) {
                 break;
             }
             match key {
-                Key::Pair(k) => self.drop_pair(&k, now),
-                Key::Word(w) => {
-                    if let Some(e) = self.words.remove(&w) {
-                        self.bytes -= word_bytes(&w);
-                        let left = (self.total.at(now, h) - e.count.at(now, h)).max(0.0);
-                        self.total = Decayed {
-                            value: left,
-                            at: self.total.at.max(now),
-                        };
-                        dropped.insert(w);
-                    }
+                Key::Pair(p, w) => self.drop_pair(&p, &w),
+                Key::Word(w) => self.drop_word(&w),
+            }
+        }
+    }
+
+    /// Remove one pair entry and its count from its context.
+    fn drop_pair(&mut self, previous: &str, word: &str) {
+        let (t, h) = (self.clock, self.params.half_life);
+        let Some(ctx) = self.contexts.get_mut(previous) else {
+            return;
+        };
+        let Some(pe) = ctx.next.remove(word) else {
+            return;
+        };
+        ctx.mass.adjust(-pe.count.at(t, h), t, h);
+        if ctx.next.is_empty() {
+            self.contexts.remove(previous);
+        }
+        self.n_pairs -= 1;
+        self.bytes -= pair_bytes(previous);
+        if let Some(e) = self.words.get_mut(word) {
+            e.pairs -= 1;
+        }
+    }
+
+    /// Remove one word entry, its count from the total, and the pairs whose word it is.
+    fn drop_word(&mut self, word: &str) {
+        let (t, h) = (self.clock, self.params.half_life);
+        let Some(e) = self.words.remove(word) else {
+            return;
+        };
+        self.bytes -= word_bytes(word);
+        self.total.adjust(-e.count.at(t, h), t, h);
+        if e.pairs > 0 {
+            let previous: Vec<String> = self
+                .contexts
+                .iter()
+                .filter(|(_, c)| c.next.contains_key(word))
+                .map(|(p, _)| p.clone())
+                .collect();
+            for p in previous {
+                let ctx = self.contexts.get_mut(&p).expect("listed above");
+                let pe = ctx.next.remove(word).expect("listed above");
+                ctx.mass.adjust(-pe.count.at(t, h), t, h);
+                if ctx.next.is_empty() {
+                    self.contexts.remove(&p);
+                }
+                self.n_pairs -= 1;
+                self.bytes -= pair_bytes(&p);
+            }
+        }
+    }
+
+    /// Check every invariant the store keeps (also run on import, so linear in the store's
+    /// size): derived sums match their parts, every pair's word exists, counters agree, nothing
+    /// is after the clock, and `Q` sums to one (which the sums imply; checked directly for a
+    /// sample of contexts).
+    ///
+    /// Two properties hold in normal use but are not invariants: a word's count is at least the
+    /// sum of its pairs, and a receipt takes no more than its entry holds. Both are compared with
+    /// a rounding tolerance that does not survive later subtractions, so requiring them would let
+    /// a store's own operations make it unloadable; nothing depends on them (unlearning stops at
+    /// zero, and `Q` is a distribution either way). The reference-ledger test checks exact values.
+    #[doc(hidden)]
+    pub fn check_invariants(&self) -> Result<(), &'static str> {
+        let (t, h) = (self.clock, self.params.half_life);
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-6 * (1.0 + a.abs().max(b.abs()));
+        let words: f64 = self.words.values().map(|e| e.count.at(t, h)).sum();
+        if !close(words, self.total.at(t, h)) {
+            return Err("total differs from the word counts");
+        }
+        let mut into: HashMap<&str, u32> = HashMap::new();
+        let mut n_pairs = 0;
+        let mut bytes: usize = self.words.keys().map(|w| word_bytes(w)).sum();
+        for (p, ctx) in &self.contexts {
+            if ctx.next.is_empty() {
+                return Err("empty context");
+            }
+            let mass: f64 = ctx.next.values().map(|pe| pe.count.at(t, h)).sum();
+            if !close(mass, ctx.mass.at(t, h)) {
+                return Err("context mass differs from its pairs");
+            }
+            for (w, pe) in &ctx.next {
+                if pe.count.value <= 0.0 || pe.count.at > t {
+                    return Err("empty or future pair");
+                }
+                *into.entry(w.as_str()).or_default() += 1;
+                n_pairs += 1;
+                bytes += pair_bytes(p);
+            }
+        }
+        if n_pairs != self.n_pairs || bytes != self.bytes {
+            return Err("counters differ");
+        }
+        for (w, e) in &self.words {
+            if e.count.at > t || e.protection.at > t {
+                return Err("entry after the clock");
+            }
+            if e.count.value <= 0.0 && e.protection.value <= 0.0 {
+                return Err("empty word");
+            }
+            if into.remove(w.as_str()).unwrap_or_default() != e.pairs {
+                return Err("pair count differs");
+            }
+        }
+        if !into.is_empty() {
+            return Err("pair without its word");
+        }
+        if self.total.at(t, h) > 0.0 {
+            let sample = self.contexts.keys().take(4).map(|p| Some(p.as_str()));
+            for p in std::iter::once(None).chain(sample) {
+                let sum: f64 = self.words.keys().map(|w| self.probability(p, w, t)).sum();
+                if !close(sum, 1.0) {
+                    return Err("Q does not sum to one");
                 }
             }
         }
-        // A dropped word takes its pairs with it.
-        let orphans: Vec<(String, String)> = self
-            .pairs
-            .keys()
-            .filter(|(_, w)| dropped.contains(w))
-            .cloned()
-            .collect();
-        for k in orphans {
-            self.drop_pair(&k, now);
-        }
+        Ok(())
     }
-
-    fn drop_pair(&mut self, key: &(String, String), now: u64) {
-        let h = self.params.half_life;
-        let Some(c) = self.pairs.remove(key) else {
-            return;
-        };
-        self.bytes -= pair_bytes(&key.0);
-        if let Some(a) = self.after.get_mut(&key.0) {
-            let left = (a.at(now, h) - c.at(now, h)).max(0.0);
-            if left > 0.0 {
-                *a = Decayed {
-                    value: left,
-                    at: a.at.max(now),
-                };
-            } else {
-                self.after.remove(&key.0);
-            }
-        }
-    }
-}
-
-/// Export bytes of a word entry with its string, and an upper bound for a pair (its previous
-/// word may be pooled once for many pairs; the word is pooled with its own entry).
-fn word_bytes(w: &str) -> usize {
-    WORD_REC + 4 + w.len()
-}
-fn pair_bytes(previous: &str) -> usize {
-    PAIR_REC + 4 + previous.len()
 }
 
 // Storage.
 
 const MAGIC: &[u8; 16] = b"OBPERSONAL_V4\0\0\0";
 const VERSION: u32 = 4;
-/// magic, version, length, generation, crc, then the counts.
-const HEADER: usize = 16 + 4 + 4 + 8 + 4 + 4 * 5 + 8;
+/// magic, version, length, generation, clock, next receipt, next incarnation, five counts.
+const HEADER: usize = 16 + 4 + 4 + 8 + 8 + 8 + 8 + 4 * 5;
 const WORD_REC: usize = 4 + 8 + 8 + 8 + 8;
 const PAIR_REC: usize = 4 + 4 + 8 + 8;
-const RECEIPT_REC: usize = 8 + 4 + 4 + 8 + 8 + 8 + 4;
+const RECEIPT_REC: usize = 8 + 8 + 4 + 4 + 8 + 8 + 8 + 8 + 4 + 8;
 const NONE: u32 = u32::MAX;
 /// Room kept for the receipts and their strings.
 const RECEIPT_RESERVE: usize = RECEIPT_WINDOW * (RECEIPT_REC + 2 * (4 + MAX_WORD_BYTES));
@@ -579,8 +870,8 @@ struct Reader<'a> {
     at: usize,
 }
 
-impl Reader<'_> {
-    fn take(&mut self, n: usize) -> Result<&[u8], ImportError> {
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], ImportError> {
         let end = self.at.checked_add(n).ok_or(ImportError::Corrupt)?;
         let s = self.b.get(self.at..end).ok_or(ImportError::Corrupt)?;
         self.at = end;
@@ -592,9 +883,10 @@ impl Reader<'_> {
     fn u64(&mut self) -> Result<u64, ImportError> {
         Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
     }
-    fn f64(&mut self) -> Result<f64, ImportError> {
+    /// Stored evidence: finite, not negative, bounded.
+    fn amount(&mut self) -> Result<f64, ImportError> {
         let v = f64::from_bits(self.u64()?);
-        if v.is_finite() && v >= 0.0 {
+        if v.is_finite() && (0.0..=MAX_COUNT).contains(&v) {
             Ok(v)
         } else {
             Err(ImportError::Corrupt)
@@ -603,59 +895,109 @@ impl Reader<'_> {
 }
 
 impl Personal {
-    fn strings(&self) -> Vec<&str> {
-        let mut s: Vec<&str> = self
+    /// What a save writes: the words and pairs with evidence left at the store's time (values
+    /// at the floor are none, so they are written as zero, and an entry with none left is not
+    /// written), sorted, and the strings they and the receipts use.
+    #[allow(clippy::type_complexity)]
+    fn saved(
+        &self,
+    ) -> (
+        Vec<(&str, &WordEntry, f64, f64)>,
+        Vec<(&str, &str, u64, f64)>,
+        Vec<&str>,
+    ) {
+        let (t, h) = (self.clock, self.params.half_life);
+        let live = |v: f64| if v > EMPTY { v } else { 0.0 };
+        let mut words: Vec<(&str, &WordEntry, f64, f64)> = self
             .words
-            .keys()
-            .map(String::as_str)
-            .chain(
-                self.pairs
-                    .keys()
-                    .flat_map(|(p, w)| [p.as_str(), w.as_str()]),
-            )
-            .chain(self.receipts.iter().flat_map(|r| {
-                r.previous
-                    .iter()
-                    .map(String::as_str)
-                    .chain([r.word.as_str()])
-            }))
+            .iter()
+            .map(|(w, e)| {
+                let c = live(e.count.at(t, h));
+                (
+                    w.as_str(),
+                    e,
+                    c,
+                    live(e.protection.at(t, PROTECT_HALF_LIFE)),
+                )
+            })
+            .filter(|&(_, _, c, p)| c > 0.0 || p > 0.0)
             .collect();
-        s.sort_unstable();
-        s.dedup();
-        s
+        words.sort_by(|a, b| a.0.cmp(b.0));
+        let mut pairs: Vec<(&str, &str, u64, f64)> = self
+            .contexts
+            .iter()
+            .flat_map(|(p, c)| {
+                c.next
+                    .iter()
+                    .map(move |(w, pe)| (p.as_str(), w.as_str(), pe.inc, live(pe.count.at(t, h))))
+            })
+            .filter(|&(_, w, _, c)| {
+                c > 0.0
+                    && words
+                        .binary_search_by(|x| x.0.cmp(w))
+                        .is_ok_and(|i| words[i].2 > 0.0)
+            })
+            .collect();
+        pairs.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        let mut strings: Vec<&str> = words.iter().map(|x| x.0).collect();
+        strings.extend(pairs.iter().map(|x| x.0));
+        for r in &self.receipts {
+            strings.push(&r.word);
+            if let Some((p, _)) = &r.pair {
+                strings.push(p);
+            }
+        }
+        strings.sort_unstable();
+        strings.dedup();
+        (words, pairs, strings)
     }
 
-    fn encoded_len(&self) -> usize {
-        let strings = self.strings();
-        HEADER
-            + 4 * (strings.len() + 1)
-            + strings.iter().map(|s| s.len()).sum::<usize>()
-            + WORD_REC * self.words.len()
-            + PAIR_REC * self.pairs.len()
-            + RECEIPT_REC * self.receipts.len()
+    #[cfg(test)]
+    fn strings(&self) -> Vec<&str> {
+        self.saved().2
     }
 
-    /// The store as `OBPERSONAL_V4` bytes. Deterministic: equal stores give equal bytes.
+    /// The store as `OBPERSONAL_V4` bytes, every value as of the store's effective time:
+    ///
+    /// ```text
+    /// [16] "OBPERSONAL_V4\0\0\0"  [u32 version 4][u32 length]
+    /// [u64 generation][u64 clock][u64 next receipt][u64 next incarnation]
+    /// [u32 strings][u32 pool bytes][u32 words][u32 pairs][u32 receipts]
+    /// (strings + 1) x [u32 offset], pool (UTF-8, sorted, distinct)
+    /// words    x [u32 string][u64 incarnation][u64 protection incarnation][f64 count][f64 protection]
+    /// pairs    x [u32 previous][u32 word][u64 incarnation][f64 count]
+    /// receipts x [u64 id][u64 time][u32 event][u32 word][u64 word inc.][u64 protection inc.]
+    ///            [f64 count][f64 protection][u32 previous or 0xFFFFFFFF][u64 pair inc.]
+    /// [u32 CRC-32 of every byte before it]
+    /// ```
+    ///
+    /// Evidence that has decayed to nothing is not written. Deterministic: equal stores give
+    /// equal bytes.
     pub fn export(&self) -> Vec<u8> {
-        let strings = self.strings();
+        let (words, pairs, strings) = self.saved();
         let id = |s: &str| strings.binary_search(&s).expect("every string is pooled") as u32;
-        let mut out = Vec::with_capacity(self.encoded_len());
+        let mut out = Vec::new();
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&VERSION.to_le_bytes());
         out.extend_from_slice(&0u32.to_le_bytes()); // length, set below
-        out.extend_from_slice(&self.generation.to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes()); // crc, set below
+        for v in [
+            self.generation,
+            self.clock,
+            self.next_receipt,
+            self.next_inc,
+        ] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
         let pool: usize = strings.iter().map(|s| s.len()).sum();
         for v in [
             strings.len(),
             pool,
-            self.words.len(),
-            self.pairs.len(),
+            words.len(),
+            pairs.len(),
             self.receipts.len(),
         ] {
             out.extend_from_slice(&(v as u32).to_le_bytes());
         }
-        out.extend_from_slice(&self.next_receipt.to_le_bytes());
         let mut off = 0u32;
         out.extend_from_slice(&off.to_le_bytes());
         for s in &strings {
@@ -665,50 +1007,54 @@ impl Personal {
         for s in &strings {
             out.extend_from_slice(s.as_bytes());
         }
-        let mut words: Vec<_> = self.words.iter().collect();
-        words.sort_by(|a, b| a.0.cmp(b.0));
-        for (w, e) in words {
+        for (w, e, count, protection) in words {
             out.extend_from_slice(&id(w).to_le_bytes());
-            for v in [
-                e.count.value.to_bits(),
-                e.count.at,
-                e.protection.value.to_bits(),
-                e.protection.at,
-            ] {
-                out.extend_from_slice(&v.to_le_bytes());
-            }
+            out.extend_from_slice(&e.inc.to_le_bytes());
+            out.extend_from_slice(&e.prot_inc.to_le_bytes());
+            out.extend_from_slice(&count.to_bits().to_le_bytes());
+            out.extend_from_slice(&protection.to_bits().to_le_bytes());
         }
-        let mut pairs: Vec<_> = self.pairs.iter().collect();
-        pairs.sort_by(|a, b| a.0.cmp(b.0));
-        for ((p, w), c) in pairs {
+        for (p, w, inc, count) in pairs {
             out.extend_from_slice(&id(p).to_le_bytes());
             out.extend_from_slice(&id(w).to_le_bytes());
-            out.extend_from_slice(&c.value.to_bits().to_le_bytes());
-            out.extend_from_slice(&c.at.to_le_bytes());
+            out.extend_from_slice(&inc.to_le_bytes());
+            out.extend_from_slice(&count.to_bits().to_le_bytes());
         }
         for r in &self.receipts {
             out.extend_from_slice(&r.id.to_le_bytes());
-            out.extend_from_slice(&r.previous.as_deref().map_or(NONE, id).to_le_bytes());
-            out.extend_from_slice(&id(&r.word).to_le_bytes());
-            out.extend_from_slice(&r.count.to_bits().to_le_bytes());
-            out.extend_from_slice(&r.protection.to_bits().to_le_bytes());
             out.extend_from_slice(&r.at.to_le_bytes());
             out.extend_from_slice(&(r.event as u32).to_le_bytes());
+            out.extend_from_slice(&id(&r.word).to_le_bytes());
+            out.extend_from_slice(&r.word_inc.to_le_bytes());
+            out.extend_from_slice(&r.prot_inc.to_le_bytes());
+            out.extend_from_slice(&r.count.to_bits().to_le_bytes());
+            out.extend_from_slice(&r.protection.to_bits().to_le_bytes());
+            let (prev, inc) = r.pair.as_ref().map_or((NONE, 0), |(p, i)| (id(p), *i));
+            out.extend_from_slice(&prev.to_le_bytes());
+            out.extend_from_slice(&inc.to_le_bytes());
         }
-        let len = out.len() as u32;
+        let len = (out.len() + 4) as u32;
         out[20..24].copy_from_slice(&len.to_le_bytes());
-        let crc = crc32(&out[36..]);
-        out[32..36].copy_from_slice(&crc.to_le_bytes());
+        let crc = crc32(&out);
+        out.extend_from_slice(&crc.to_le_bytes());
         out
     }
 
-    /// Load a store written by [`Personal::export`]. On an error the caller keeps the file aside
-    /// and starts empty (design 5.4).
-    pub fn import(bytes: &[u8], params: CacheParams) -> Result<Self, ImportError> {
+    /// Load a store written by [`Personal::export`], against `marker`, the app's durable clear
+    /// generation: a snapshot from before the marker loads as an empty store of the marker's
+    /// generation (the clear wins), one from after it is refused. A snapshot whose clock is ahead
+    /// of `now` (a clock set back) is read as of `now`, so no stored time can hold evidence from
+    /// decaying. On an error the caller keeps the file aside and starts empty (design 5.4).
+    pub fn import(
+        bytes: &[u8],
+        params: CacheParams,
+        marker: u64,
+        now: u64,
+    ) -> Result<Self, ImportError> {
         if bytes.len() > MAX_BYTES {
             return Err(ImportError::TooLarge);
         }
-        if bytes.len() < HEADER || &bytes[..16] != MAGIC {
+        if bytes.len() < HEADER + 8 || &bytes[..16] != MAGIC {
             return Err(ImportError::Corrupt);
         }
         let mut r = Reader { b: bytes, at: 16 };
@@ -719,10 +1065,20 @@ impl Personal {
         if version != VERSION || r.u32()? as usize != bytes.len() {
             return Err(ImportError::Corrupt);
         }
-        let generation = r.u64()?;
-        if r.u32()? != crc32(&bytes[36..]) {
+        let body = bytes.len() - 4;
+        if crc32(&bytes[..body]) != u32::from_le_bytes(bytes[body..].try_into().unwrap()) {
             return Err(ImportError::Corrupt);
         }
+        let generation = r.u64()?;
+        if generation > marker {
+            return Err(ImportError::FutureGeneration);
+        }
+        if generation < marker {
+            let mut p = Self::new(params);
+            p.generation = marker;
+            return Ok(p);
+        }
+        let (stored_clock, next_receipt, next_inc) = (r.u64()?, r.u64()?, r.u64()?);
         let (n_strings, pool, n_words, n_pairs, n_receipts) = (
             r.u32()? as usize,
             r.u32()? as usize,
@@ -730,9 +1086,10 @@ impl Personal {
             r.u32()? as usize,
             r.u32()? as usize,
         );
-        let next_receipt = r.u64()?;
-        // A receipt counter near the top of its range cannot come from learning.
-        if n_words + n_pairs > MAX_ENTRIES || n_receipts > RECEIPT_WINDOW || next_receipt > 1 << 62
+        if n_words + n_pairs > MAX_ENTRIES
+            || n_receipts > RECEIPT_WINDOW
+            || !(1..=MAX_COUNTER).contains(&next_receipt)
+            || !(1..=MAX_COUNTER).contains(&next_inc)
         {
             return Err(ImportError::Corrupt);
         }
@@ -742,347 +1099,157 @@ impl Personal {
             .and_then(|v| v.checked_add(WORD_REC * n_words + PAIR_REC * n_pairs))
             .and_then(|v| v.checked_add(RECEIPT_REC * n_receipts))
             .ok_or(ImportError::Corrupt)?;
-        if HEADER + need != bytes.len() {
+        if HEADER + need + 4 != bytes.len() {
             return Err(ImportError::Corrupt);
         }
         let offsets: Vec<usize> = (0..=n_strings)
             .map(|_| r.u32().map(|v| v as usize))
             .collect::<Result<_, _>>()?;
         let text = r.take(pool)?;
-        let mut strings = Vec::with_capacity(n_strings);
+        if offsets[0] != 0 || offsets[n_strings] != pool {
+            return Err(ImportError::Corrupt);
+        }
+        let mut strings: Vec<&str> = Vec::with_capacity(n_strings);
         for i in 0..n_strings {
             let (a, b) = (offsets[i], offsets[i + 1]);
             if a > b || b > pool {
                 return Err(ImportError::Corrupt);
             }
             let s = std::str::from_utf8(&text[a..b]).map_err(|_| ImportError::Corrupt)?;
-            // Only what learn() could have stored, in increasing order.
-            if neural_text::model_word(s).as_deref() != Some(s)
-                || s.len() > MAX_WORD_BYTES
-                || strings.last().is_some_and(|p: &String| p.as_str() >= s)
-            {
+            if !(is_word_form(s) || is_context_word(s)) || strings.last().is_some_and(|p| *p >= s) {
                 return Err(ImportError::Corrupt);
             }
-            strings.push(s.to_string());
+            strings.push(s);
         }
-        if offsets[0] != 0 || offsets[n_strings] != pool {
-            return Err(ImportError::Corrupt);
-        }
-        let string = |i: u32| strings.get(i as usize).cloned().ok_or(ImportError::Corrupt);
+        let string = |i: u32| strings.get(i as usize).copied().ok_or(ImportError::Corrupt);
+        let word_string = |i: u32| {
+            let s = string(i)?;
+            if is_word_form(s) {
+                Ok(s)
+            } else {
+                Err(ImportError::Corrupt)
+            }
+        };
+        let context_string = |i: u32| {
+            let s = string(i)?;
+            if is_context_word(s) {
+                Ok(s)
+            } else {
+                Err(ImportError::Corrupt)
+            }
+        };
+
+        // Values are as of the stored clock; a clock ahead of `now` is read as `now`.
+        let clock = stored_clock.min(now);
         let mut p = Self::new(params);
         p.generation = generation;
-        p.next_receipt = next_receipt.max(1);
+        p.clock = clock;
+        p.next_receipt = next_receipt;
+        p.next_inc = next_inc;
+        let mut incs = HashSet::new();
+        let mut inc_ok = |i: u64| i >= 1 && i < next_inc && incs.insert(i);
         for _ in 0..n_words {
-            let w = string(r.u32()?)?;
-            let e = WordEntry {
-                count: Decayed {
-                    value: r.f64()?,
-                    at: r.u64()?,
-                },
-                protection: Decayed {
-                    value: r.f64()?,
-                    at: r.u64()?,
-                },
+            let w = word_string(r.u32()?)?;
+            let (inc, prot_inc) = (r.u64()?, r.u64()?);
+            let (count, protection) = (r.amount()?, r.amount()?);
+            if !inc_ok(inc) || !inc_ok(prot_inc) || (count <= EMPTY && protection <= EMPTY) {
+                return Err(ImportError::Corrupt);
+            }
+            if safety::is_suppressed(w) {
+                continue; // hidden since the store was saved
+            }
+            let at = |v: f64| Decayed {
+                value: if v > EMPTY { v } else { 0.0 },
+                at: clock,
             };
-            if p.words.insert(w, e).is_some() {
+            let entry = WordEntry {
+                inc,
+                prot_inc,
+                count: at(count),
+                protection: at(protection),
+                pairs: 0,
+            };
+            if p.words.insert(w.to_string(), entry).is_some() {
                 return Err(ImportError::Corrupt);
             }
         }
         for _ in 0..n_pairs {
-            let key = (string(r.u32()?)?, string(r.u32()?)?);
-            let c = Decayed {
-                value: r.f64()?,
-                at: r.u64()?,
-            };
-            if p.pairs.insert(key, c).is_some() {
+            let prev = context_string(r.u32()?)?;
+            let w = word_string(r.u32()?)?;
+            let inc = r.u64()?;
+            let count = r.amount()?;
+            if !inc_ok(inc) || count <= EMPTY {
                 return Err(ImportError::Corrupt);
             }
+            if safety::is_suppressed(w) || safety::is_suppressed_after(prev, w) {
+                continue; // hidden since the store was saved
+            }
+            p.words.get_mut(w).ok_or(ImportError::Corrupt)?.pairs += 1;
+            let ctx = p.contexts.entry(prev.to_string()).or_default();
+            let entry = PairEntry {
+                inc,
+                count: Decayed {
+                    value: count,
+                    at: clock,
+                },
+            };
+            if ctx.next.insert(w.to_string(), entry).is_some() {
+                return Err(ImportError::Corrupt);
+            }
+            ctx.mass.value += count;
+            ctx.mass.at = clock;
+            p.n_pairs += 1;
+            p.bytes += pair_bytes(prev);
         }
+        p.bytes += p.words.keys().map(|w| word_bytes(w)).sum::<usize>();
+        p.total = Decayed {
+            value: p.words.values().map(|e| e.count.value).sum(),
+            at: clock,
+        };
+        let mut last = 0u64;
         for _ in 0..n_receipts {
             let id = r.u64()?;
-            let previous = match r.u32()? {
-                NONE => None,
-                i => Some(string(i)?),
-            };
-            let receipt = Receipt {
-                id,
-                previous,
-                word: string(r.u32()?)?,
-                count: r.f64()?,
-                protection: r.f64()?,
-                at: r.u64()?,
-                event: Event::from_code(r.u32()?).ok_or(ImportError::Corrupt)?,
-            };
-            if id >= p.next_receipt {
+            let at = r.u64()?.min(clock);
+            let event = Event::from_code(r.u32()?).ok_or(ImportError::Corrupt)?;
+            let word = word_string(r.u32()?)?;
+            let (word_inc, prot_inc) = (r.u64()?, r.u64()?);
+            let (count, protection) = (r.amount()?, r.amount()?);
+            let (prev, pair_inc) = (r.u32()?, r.u64()?);
+            let counter = id & ((1 << 48) - 1);
+            let ok = id > last
+                && id >> 48 == generation & 0xFFFF
+                && (1..next_receipt).contains(&counter)
+                && event.produces(count, protection)
+                && (1..next_inc).contains(&word_inc)
+                && (1..next_inc).contains(&prot_inc);
+            if !ok {
                 return Err(ImportError::Corrupt);
             }
-            p.receipts.push_back(receipt);
+            last = id;
+            let pair = match prev {
+                NONE if pair_inc == 0 => None,
+                NONE => return Err(ImportError::Corrupt),
+                i if count > 0.0 && (1..next_inc).contains(&pair_inc) => {
+                    Some((context_string(i)?.to_string(), pair_inc))
+                }
+                _ => return Err(ImportError::Corrupt),
+            };
+            p.receipts.push_back(Receipt {
+                id,
+                at,
+                event,
+                word: word.to_string(),
+                word_inc,
+                prot_inc,
+                count,
+                protection,
+                pair,
+            });
         }
-        p.bytes = p.words.keys().map(|w| word_bytes(w)).sum::<usize>()
-            + p.pairs.keys().map(|(q, _)| pair_bytes(q)).sum::<usize>();
-        // The sums are derived, not stored.
-        let h = p.params.half_life;
-        let latest = p
-            .words
-            .values()
-            .map(|e| e.count.at)
-            .chain(p.pairs.values().map(|c| c.at))
-            .max()
-            .unwrap_or(0);
-        p.total = Decayed {
-            value: p.words.values().map(|e| e.count.at(latest, h)).sum(),
-            at: latest,
-        };
-        for ((prev, _), c) in &p.pairs {
-            p.after
-                .entry(prev.clone())
-                .or_insert(Decayed {
-                    value: 0.0,
-                    at: latest,
-                })
-                .value += c.at(latest, h);
-        }
+        p.check_invariants().map_err(|_| ImportError::Corrupt)?;
         Ok(p)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const DAY: u64 = 24 * 3600;
-    const T0: u64 = 1_765_000_000;
-
-    #[test]
-    fn crc32_matches_the_standard_check_value() {
-        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    }
-
-    #[test]
-    fn protection_follows_the_shipped_rules() {
-        let mut p = Personal::default();
-        // Weak evidence: three close typed commits of a word the lexicon lacks.
-        for i in 0..2 {
-            p.learn("", "মিতুল", Event::TypedLiteral, false, T0 + i);
-        }
-        assert!(!p.is_protected("মিতুল", T0 + 2));
-        p.learn("", "মিতুল", Event::TypedLiteral, false, T0 + 2);
-        assert!(p.is_protected("মিতুল", T0 + 3));
-        // It fades after a long disuse.
-        assert!(!p.is_protected("মিতুল", T0 + 30 * DAY));
-        // A lexicon word never gains weak protection, but an explicit keep protects at once,
-        // and for weeks.
-        for i in 0..10 {
-            p.learn("", "আমি", Event::TypedLiteral, true, T0 + i);
-        }
-        assert!(!p.is_protected("আমি", T0 + 10));
-        p.learn("", "আমি", Event::ExplicitKeep, true, T0 + 11);
-        assert!(p.is_protected("আমি", T0 + 11));
-        assert!(p.is_protected("আমি", T0 + 55 * DAY));
-        // Tapped suggestions and kept substitutions count for ranking, not protection.
-        p.learn("", "কালকে", Event::Tapped, false, T0);
-        p.learn("", "কালকে", Event::AutoKept, false, T0);
-        assert!(!p.is_protected("কালকে", T0));
-        assert!(p.probability(None, "কালকে", T0) > 0.0);
-    }
-
-    #[test]
-    fn the_cache_backs_off_and_mixes_with_the_model() {
-        let mut p = Personal::default();
-        assert_eq!(p.mix(Some(-3.0), None, "আমি", T0), -3.0);
-        assert_eq!(p.mix(None, None, "মিতুল", T0), f32::NEG_INFINITY);
-        p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0);
-        p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0);
-        p.learn("আমি ", "ভাত", Event::TypedLiteral, true, T0);
-        let after_aj = p.probability(Some("আজ"), "মিতুল", T0);
-        let alone = p.probability(None, "মিতুল", T0);
-        let elsewhere = p.probability(Some("তুমি"), "মিতুল", T0);
-        assert!((alone - 2.0 / 3.0).abs() < 1e-12);
-        assert!(after_aj > alone && (elsewhere - alone).abs() < 1e-12);
-        // An unknown word gets probability from the cache alone.
-        let m = p.mix(None, Some("আজ"), "মিতুল", T0);
-        assert!((f64::from(m) - (0.2 * after_aj).ln()).abs() < 1e-5);
-        let top = p.candidates(Some("আজ"), T0, 5);
-        assert_eq!(top[0].0, "মিতুল");
-        assert_eq!(top.len(), 2);
-        // Counts decay.
-        assert!(p.probability(None, "মিতুল", T0 + 365 * DAY) > 0.0);
-        let mut q = p.clone();
-        q.learn("", "ভাত", Event::TypedLiteral, true, T0 + 60 * DAY);
-        assert!(q.probability(None, "ভাত", T0 + 60 * DAY) > 0.9);
-    }
-
-    #[test]
-    fn only_bangla_and_allowed_words_are_learned() {
-        let mut p = Personal::default();
-        assert!(p
-            .learn("", "hello", Event::TypedLiteral, false, T0)
-            .is_none());
-        assert!(p.learn("", "", Event::TypedLiteral, false, T0).is_none());
-        let banned = crate::safety::suppressed_words()[0];
-        assert!(p
-            .learn("", banned, Event::TypedLiteral, false, T0)
-            .is_none());
-        assert!(p.is_empty());
-        // Joiners do not make a different word.
-        p.learn("", "র\u{200D}্যাব", Event::ExplicitKeep, false, T0)
-            .unwrap();
-        assert!(p.is_protected("র্যাব", T0));
-    }
-
-    #[test]
-    fn unlearning_removes_what_the_event_still_contributes() {
-        let mut p = Personal::default();
-        let keep = p
-            .learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0)
-            .unwrap();
-        let empty = p.clone();
-        let r = p
-            .learn("আজ ", "মিতুল", Event::AutoKept, false, T0 + DAY)
-            .unwrap();
-        assert_eq!(p.unlearn(r), Unlearn::Done);
-        assert_eq!(p.unlearn(r), Unlearn::Stale);
-        let (a, b) = (
-            p.probability(Some("আজ"), "মিতুল", T0 + 2 * DAY),
-            empty.probability(Some("আজ"), "মিতুল", T0 + 2 * DAY),
-        );
-        assert!((a - b).abs() < 1e-12);
-        assert_eq!(p.unlearn(keep), Unlearn::Done);
-        assert!(p.is_empty());
-        // Undo protects the restored literal; its own unlearn takes that back.
-        let u = p.learn("", "সাদিয়া", Event::Undo, true, T0).unwrap();
-        assert!(p.is_protected("সাদিয়া", T0));
-        assert_eq!(p.probability(None, "সাদিয়া", T0), 0.0);
-        p.unlearn(u);
-        assert!(!p.is_protected("সাদিয়া", T0));
-        // Only a bounded window of receipts is kept.
-        let first = p.learn("", "এক", Event::TypedLiteral, true, T0).unwrap();
-        for i in 0..RECEIPT_WINDOW as u64 {
-            p.learn("", "দুই", Event::TypedLiteral, true, T0 + i);
-        }
-        assert_eq!(p.unlearn(first), Unlearn::Stale);
-    }
-
-    #[test]
-    fn clearing_is_by_generation() {
-        let mut p = Personal::default();
-        let r = p.learn("", "মিতুল", Event::ExplicitKeep, false, T0).unwrap();
-        p.clear(0);
-        assert!(!p.is_empty(), "not newer: ignored");
-        p.clear(3);
-        assert!(p.is_empty() && p.generation() == 3);
-        assert_eq!(p.unlearn(r), Unlearn::Stale);
-        let s = p.learn("", "মিতুল", Event::ExplicitKeep, false, T0).unwrap();
-        assert!(s > r, "receipts are never reused");
-    }
-
-    #[test]
-    fn export_and_import_round_trip_exactly() {
-        let mut p = Personal::default();
-        p.clear(7);
-        let words = ["আমি", "তুমি", "মিতুল", "ভাত", "খাই"];
-        for (i, w) in words.iter().cycle().take(40).enumerate() {
-            let prev = words[(i * 3) % words.len()];
-            let event = Event::from_code((i % 5) as u32).unwrap();
-            p.learn(
-                &format!("{prev} "),
-                w,
-                event,
-                i % 2 == 0,
-                T0 + i as u64 * 3600,
-            );
-        }
-        p.restore_protection("রাফি", 2.5, T0 - DAY);
-        let bytes = p.export();
-        let q = Personal::import(&bytes, CacheParams::DEFAULT).unwrap();
-        assert_eq!(q.export(), bytes);
-        assert_eq!(q.generation(), 7);
-        let now = T0 + 50 * 3600;
-        for w in words {
-            for prev in [None, Some("আমি"), Some("খাই")] {
-                let (a, b) = (p.probability(prev, w, now), q.probability(prev, w, now));
-                assert!((a - b).abs() < 1e-12, "{prev:?} {w}");
-            }
-        }
-        assert!(q.is_protected("রাফি", T0));
-        // Receipts survive a save and reload.
-        let last = p.next_receipt - 1;
-        let mut q = q;
-        assert_eq!(q.unlearn(last), Unlearn::Done);
-    }
-
-    #[test]
-    fn import_refuses_damaged_or_foreign_bytes() {
-        let mut p = Personal::default();
-        p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0);
-        let good = p.export();
-        let import = |b: &[u8]| Personal::import(b, CacheParams::DEFAULT).err();
-        assert_eq!(import(&good), None);
-        assert_eq!(import(&good[..good.len() - 1]), Some(ImportError::Corrupt));
-        for i in [0, 20, 40, HEADER + 2, good.len() - 1] {
-            let mut bad = good.clone();
-            bad[i] ^= 0x10;
-            assert!(import(&bad).is_some(), "byte {i}");
-        }
-        let mut newer = good.clone();
-        newer[16..20].copy_from_slice(&5u32.to_le_bytes());
-        assert_eq!(import(&newer), Some(ImportError::NewerVersion));
-        assert_eq!(import(&vec![0; MAX_BYTES + 1]), Some(ImportError::TooLarge));
-        assert_eq!(import(b"OBPERSUGLM_V1\0\0\0"), Some(ImportError::Corrupt));
-        // A receipt counter that would overflow (found by fuzzing).
-        let mut spent = good.clone();
-        spent[56..64].copy_from_slice(&u64::MAX.to_le_bytes());
-        let crc = crc32(&spent[36..]);
-        spent[32..36].copy_from_slice(&crc.to_le_bytes());
-        assert_eq!(import(&spent), Some(ImportError::Corrupt));
-    }
-
-    #[test]
-    fn the_store_stays_within_its_bounds() {
-        let letters: Vec<char> = ('\u{0995}'..='\u{09A8}').collect();
-        // The n-th word: `len` letters spelling n in base 20.
-        let word = |mut n: usize, len: usize| -> String {
-            (0..len)
-                .map(|_| {
-                    let c = letters[n % letters.len()];
-                    n /= letters.len();
-                    c
-                })
-                .collect()
-        };
-        for len in [4, 30] {
-            // Short words hit the entry cap, long ones the byte cap.
-            let mut p = Personal::default();
-            p.learn("", "মিতুল", Event::ExplicitKeep, false, T0);
-            let mut evicted = false;
-            for n in 0..14_000 {
-                let before = p.len();
-                p.learn(
-                    &format!("{} ", word(n + 1, len)),
-                    &word(n, len),
-                    Event::TypedLiteral,
-                    true,
-                    T0 + n as u64,
-                );
-                evicted |= p.len() < before;
-                assert!(p.len() <= MAX_ENTRIES);
-            }
-            assert!(evicted, "length {len}: the bound was reached");
-            let bytes = p.export();
-            assert!(
-                bytes.len() <= MAX_BYTES,
-                "length {len}: {} bytes",
-                bytes.len()
-            );
-            assert!(
-                p.is_protected("মিতুল", T0 + 14_000),
-                "protected words are evicted last"
-            );
-            // Recent words survive; the oldest were evicted.
-            assert!(p.probability(None, &word(13_999, len), T0 + 14_000) > 0.0);
-            assert_eq!(p.probability(None, &word(0, len), T0 + 14_000), 0.0);
-            let q = Personal::import(&bytes, CacheParams::DEFAULT).unwrap();
-            assert_eq!(q.export(), bytes);
-        }
-    }
-}
+mod tests;
