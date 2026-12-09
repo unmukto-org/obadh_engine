@@ -36,6 +36,11 @@ const LEAF: u16 = 0xFFFF;
 /// Resource bounds on an accepted artifact.
 pub const MAX_TREES: usize = 4096;
 pub const MAX_NODES: usize = 1 << 20;
+/// Value bounds on an accepted artifact, far beyond any trained ranker (leaves of a boosted ranker
+/// are small numbers), so that scores and probabilities stay finite for any input.
+const MAX_LEAF: f64 = 1e3;
+const TEMPERATURE: std::ops::RangeInclusive<f32> = 1e-2..=1e2;
+const MAX_NONE: f32 = 1e4;
 
 /// The artifacts a ranker was trained with; it is only valid together with them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -156,7 +161,7 @@ impl<D: AsRef<[u8]>> Ranker<D> {
             loanwords: u64_at(b, 56),
         };
         let (temperature, none_score) = (f32_at(b, 64), f32_at(b, 68));
-        if !(temperature.is_finite() && temperature > 0.0 && none_score.is_finite()) {
+        if !(TEMPERATURE.contains(&temperature) && none_score.abs() <= MAX_NONE) {
             return Err(RankerError::Invalid("calibration"));
         }
         let ranker = Self {
@@ -173,7 +178,9 @@ impl<D: AsRef<[u8]>> Ranker<D> {
         }
         for i in 0..nodes {
             match ranker.node(i) {
-                Node::Leaf(v) if !v.is_finite() => return Err(RankerError::Invalid("node value")),
+                Node::Leaf(v) if v.is_nan() || v.abs() > MAX_LEAF => {
+                    return Err(RankerError::Invalid("node value"))
+                }
                 Node::Leaf(_) => {}
                 Node::Split { threshold, .. } if threshold.is_nan() => {
                     return Err(RankerError::Invalid("node value"))
@@ -515,6 +522,20 @@ mod tests {
         )
         .is_err());
         assert!(pack(&[stump(0, 0.5, 1.0, -1.0)], Binding::default(), 0.0, 0.0).is_err());
+        assert!(pack(&[stump(0, 0.5, 1.0, -1.0)], Binding::default(), 1e-3, 0.0).is_err());
+        assert!(pack(
+            &[stump(0, 0.5, 1.0, -1.0)],
+            Binding::default(),
+            1.0,
+            f32::NAN
+        )
+        .is_err());
+        assert!(pack(&[stump(0, 0.5, 1e4, -1.0)], Binding::default(), 1.0, 0.0).is_err());
+        // The largest accepted values still give finite probabilities.
+        let wide: Vec<Vec<PackNode>> = (0..MAX_TREES).map(|_| stump(0, 0.5, 1e3, -1e3)).collect();
+        let r = Ranker::from_bytes(pack(&wide, Binding::default(), 1e-2, -1e4).unwrap()).unwrap();
+        let (ranked, none) = r.rank(&[x(&[]), x(&[(0, 1.0)])]);
+        assert!(ranked.iter().all(|r| r.probability.is_finite()) && none.is_finite());
         assert!(pack(
             &[stump(0, 0.5, f64::NAN, -1.0)],
             Binding::default(),

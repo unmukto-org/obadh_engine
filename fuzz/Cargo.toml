@@ -25,5 +25,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "ranker_load"
+path = "fuzz_targets/ranker_load.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
 members = ["."]
