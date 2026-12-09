@@ -222,7 +222,7 @@ impl Session {
         if limit == 0 || !self.sync(committed) {
             return Vec::new();
         }
-        let (Some(model), Some(state)) = (self.model.as_ref(), self.state.as_ref()) else {
+        let (Some(model), Some(state)) = (self.model.as_ref(), self.state.as_mut()) else {
             return Vec::new();
         };
         let lm = model.lm();
@@ -236,7 +236,7 @@ impl Session {
         let mut draw = limit.saturating_mul(2).min(cap);
         loop {
             let out: Vec<(String, f32)> = lm
-                .top_k(state, draw)
+                .top_k_cached(state, draw)
                 .into_iter()
                 .filter_map(|(id, lp)| lm.word(id).map(|w| (w, lp)))
                 .filter(|(w, _)| allowed(w))

@@ -55,8 +55,8 @@ pub fn next_words(
 
 /// The cold path: obadh-lm's list alone.
 pub fn cold(session: &mut Session, committed: &str, limit: usize) -> Vec<Suggestion> {
-    let mut list = session.next_words(committed, MAX_SLOTS);
-    list.truncate(limit);
+    let mut list = session.next_words(committed, DEPTH); // the warm pool's draw, computed once
+    list.truncate(limit.min(MAX_SLOTS));
     list.into_iter()
         .map(|(text, score)| Suggestion {
             text,

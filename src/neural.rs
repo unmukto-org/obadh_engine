@@ -589,6 +589,9 @@ impl<'a> NeuralLm<'a> {
             hiddens: vec![0.0; self.ctx * self.dim],
             has_hidden: false,
             lse_tail: Vec::new(),
+            head: Vec::new(),
+            top: Vec::new(),
+            top_asked: 0,
         }
     }
 
@@ -678,7 +681,7 @@ impl<'a> NeuralLm<'a> {
         rms(&x, &self.norm, &mut st.hidden);
         st.hiddens[pos * d..(pos + 1) * d].copy_from_slice(&st.hidden);
         st.has_hidden = true;
-        st.lse_tail.clear();
+        st.forget_context_caches();
     }
 
     /// Logits of every word in band `i` for the current hidden state.
@@ -705,7 +708,10 @@ impl<'a> NeuralLm<'a> {
         if !st.has_hidden || !self.owns(st) {
             return None;
         }
-        let head = self.head(&st.hidden);
+        if st.head.is_empty() {
+            st.head = self.head(&st.hidden);
+        }
+        let head = std::mem::take(&mut st.head);
         let n0 = self.edges[1];
         let nb = self.edges.len() - 1;
         if st.lse_tail.is_empty() {
@@ -735,6 +741,7 @@ impl<'a> NeuralLm<'a> {
             let logit = e.row_dot(row, zb);
             out.push(head[n0 + band - 1] + logit - st.lse_tail[band].unwrap_or(0.0));
         }
+        st.head = head;
         // A score that is not a number is reported as impossible, never as NaN.
         for v in &mut out {
             if v.is_nan() {
@@ -744,35 +751,82 @@ impl<'a> NeuralLm<'a> {
         Some(out)
     }
 
-    /// The `k` most likely next words, excluding `<s>` and `<unk>`, with natural-log probabilities.
-    /// Empty before any word or for another model's state.
+    /// The `k` most likely next words, excluding `<s>` and `<unk>`, with natural-log probabilities,
+    /// most likely first (equal probabilities by word id, so the `k` best are always the start of
+    /// the `k + 1` best). Empty before any word or for another model's state.
     pub fn top_k(&self, st: &NeuralState, k: usize) -> Vec<(u32, f32)> {
         if !st.has_hidden || !self.owns(st) || k == 0 {
             return Vec::new();
         }
         let head = self.head(&st.hidden);
+        self.top_from(&st.hidden, &head, k, &mut |_, _| {})
+    }
+
+    /// [`NeuralLm::top_k`], keeping what it computes for the state's context: the head, each
+    /// tail band's normalizer (which [`NeuralLm::log_probs_of`] then reuses) and the list, so a
+    /// shorter request in the same context is its start. The results are the same bits.
+    pub fn top_k_cached(&self, st: &mut NeuralState, k: usize) -> Vec<(u32, f32)> {
+        if !st.has_hidden || !self.owns(st) || k == 0 {
+            return Vec::new();
+        }
+        if k <= st.top_asked {
+            return st.top[..k.min(st.top.len())].to_vec();
+        }
+        if st.head.is_empty() {
+            st.head = self.head(&st.hidden);
+        }
+        let nb = self.edges.len() - 1;
+        if st.lse_tail.is_empty() {
+            st.lse_tail = vec![None; nb];
+        }
+        let NeuralState {
+            hidden,
+            head,
+            lse_tail,
+            ..
+        } = st;
+        let top = self.top_from(hidden, head, k, &mut |band, lse| {
+            lse_tail[band] = Some(lse);
+        });
+        st.top.clone_from(&top);
+        st.top_asked = k;
+        top
+    }
+
+    /// The `k` best words from the head's log-probabilities; `on_band` receives each tail band's
+    /// normalizer as it is computed.
+    fn top_from(
+        &self,
+        hidden: &[f32],
+        head: &[f32],
+        k: usize,
+        on_band: &mut dyn FnMut(usize, f32),
+    ) -> Vec<(u32, f32)> {
         let n0 = self.edges[1];
         let (bos, unk) = (self.bos, self.unk);
+        let order = |a: &(u32, f32), b: &(u32, f32)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
         let best = |mut v: Vec<(u32, f32)>, k: usize| {
             v.retain(|&(id, l)| id != bos && id != unk && l.is_finite());
             let k = k.min(v.len());
             if k > 0 {
-                v.select_nth_unstable_by(k - 1, |a, b| b.1.total_cmp(&a.1));
+                v.select_nth_unstable_by(k - 1, order);
             }
             v.truncate(k);
-            v.sort_by(|a, b| b.1.total_cmp(&a.1));
+            v.sort_by(order);
             v
         };
         let mut top = best((0..n0).map(|i| (i as u32, head[i])).collect(), k);
         // A word in a tail band can score at most its band's own log-probability, so a band
-        // whose cluster cannot beat the current k-th best word is skipped without computing it.
+        // whose cluster cannot reach the current k-th best word is skipped without computing it.
         for band in 1..self.edges.len() - 1 {
             let cluster = head[n0 + band - 1];
-            if top.len() == k && top.last().is_some_and(|w| w.1 >= cluster) {
+            if top.len() == k && top.last().is_some_and(|w| w.1 > cluster) {
                 continue;
             }
-            let mut logits = self.band_logits(band, &st.hidden);
-            log_softmax(&mut logits);
+            let mut logits = self.band_logits(band, hidden);
+            let lse = log_sum_exp(&logits);
+            on_band(band, lse);
+            logits.iter_mut().for_each(|v| *v -= lse);
             let lo = self.edges[band];
             top.extend(
                 logits
@@ -853,7 +907,12 @@ pub struct NeuralState {
     hidden: Vec<f32>,
     hiddens: Vec<f32>,
     has_hidden: bool,
+    // Per-context caches, emptied whenever the hidden vector changes: each tail band's
+    // normalizer, the head's log-probabilities, and the longest top list asked for.
     lse_tail: Vec<Option<f32>>,
+    head: Vec<f32>,
+    top: Vec<(u32, f32)>,
+    top_asked: usize,
 }
 
 impl NeuralState {
@@ -863,6 +922,13 @@ impl NeuralState {
 
     pub fn is_empty(&self) -> bool {
         self.tokens.is_empty()
+    }
+
+    fn forget_context_caches(&mut self) {
+        self.lse_tail.clear();
+        self.head.clear();
+        self.top.clear();
+        self.top_asked = 0;
     }
 
     pub fn clear(&mut self) {
@@ -881,7 +947,7 @@ impl NeuralState {
             return;
         }
         self.tokens.truncate(n);
-        self.lse_tail.clear();
+        self.forget_context_caches();
         if n == 0 {
             self.has_hidden = false;
         } else {
@@ -1158,5 +1224,56 @@ mod tests {
         }
         assert!(st.len() <= lm.ctx);
         assert_eq!(lm.top_k(&st, 3).len(), 3);
+    }
+
+    /// The per-context caches give the same bits as computing from scratch, in any order of
+    /// questions, and a shorter top list is the start of a longer one.
+    #[test]
+    fn context_caches_change_no_result() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let ids: Vec<u32> = (0..lm.vocab_size as u32).collect();
+        for words in [vec![lm.bos], vec![lm.bos, 5, 9], vec![lm.bos, 3, 3, 7, 2]] {
+            let fresh = || {
+                let mut st = lm.new_state();
+                for &w in &words {
+                    lm.push(&mut st, w);
+                }
+                st
+            };
+            let reference_lp = lm.log_probs_of(&mut fresh(), &ids).unwrap();
+            let reference_top = lm.top_k(&fresh(), lm.vocab_size);
+            for k in [1, 3, 7, lm.vocab_size] {
+                assert_eq!(
+                    lm.top_k(&fresh(), k),
+                    reference_top[..k.min(reference_top.len())]
+                );
+            }
+            // Questions in different orders on one state.
+            let mut st = fresh();
+            assert_eq!(lm.top_k_cached(&mut st, 3), reference_top[..3]);
+            assert_eq!(lm.log_probs_of(&mut st, &ids).unwrap(), reference_lp);
+            assert_eq!(lm.top_k_cached(&mut st, 2), reference_top[..2]);
+            assert_eq!(lm.top_k_cached(&mut st, 6), reference_top[..6]);
+            let mut st = fresh();
+            assert_eq!(
+                lm.log_probs_of(&mut st, &ids[..4]).unwrap(),
+                reference_lp[..4]
+            );
+            assert_eq!(lm.top_k_cached(&mut st, 5), reference_top[..5]);
+            assert_eq!(lm.log_probs_of(&mut st, &ids).unwrap(), reference_lp);
+            // A new word forgets them.
+            lm.push(&mut st, 4);
+            let mut again = fresh();
+            lm.push(&mut again, 4);
+            assert_eq!(lm.top_k_cached(&mut st, 4), lm.top_k(&again, 4));
+            assert_eq!(
+                lm.log_probs_of(&mut st, &ids).unwrap(),
+                lm.log_probs_of(&mut again, &ids).unwrap()
+            );
+            // And so does going back.
+            st.truncate(words.len());
+            assert_eq!(lm.top_k_cached(&mut st, 3), reference_top[..3]);
+            assert_eq!(lm.log_probs_of(&mut st, &ids).unwrap(), reference_lp);
+        }
     }
 }
