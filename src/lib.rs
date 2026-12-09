@@ -29,6 +29,7 @@ pub mod cabi;
 pub mod definitions;
 pub mod engine;
 pub mod fingerprint;
+pub mod generator;
 pub mod neural;
 pub mod neural_text;
 pub mod personal;

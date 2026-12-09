@@ -58,25 +58,18 @@ use std::fs::File;
 use std::path::Path;
 use std::slice;
 
-use crate::autocorrect::{
-    keep_deliberate_word, key_slip_repaired_outputs, merge_transliteration, roman_repaired_outputs,
-    FstCandidate, FstLexicon, FstLoanwordMatch, FstRepairedBaseline, FstSuggestOptions,
-    FstSuggestResult, LoanwordLexicon, LoanwordSearchOptions, RomanRepairOptions, TranslitModel,
-    FST_MAX_LEVENSHTEIN_DISTANCE,
-};
+use crate::autocorrect::{FstCandidate, TranslitModel};
 use crate::autosuggest::{
     AutosuggestContext, AutosuggestContextScore, AutosuggestLm, AutosuggestOptions,
     AutosuggestSession, PersonalAutosuggestConfig, PersonalAutosuggestTextSuggestion,
 };
+use crate::generator::{self, Bytes, Generator};
 use crate::ObadhEngine;
 
 /// Version of this C ABI contract. Bumped when the ABI changes in a way a
 /// compiled downstream must notice; independent of the crate's semver so
 /// additive symbols do not force downstreams to rebuild.
 pub const OBADH_ABI_VERSION: u32 = 3;
-
-const AUTOCORRECT_POOL_LIMIT: usize = 24;
-const AUTOCORRECT_RESPONSE_LIMIT: usize = 8;
 
 // --------------------------------------------------------------- marshalling
 
@@ -210,23 +203,15 @@ pub unsafe extern "C" fn obadh_transliterate_lenient(
 
 // ------------------------------------------------------------------ autocorrect
 
-/// Active-word autocorrect over the memory-mapped FST lexicon. Owns its own
-/// deterministic engine, so suggest/decision calls need only this handle.
+/// Active-word autocorrect over the memory-mapped FST lexicon: the shared
+/// [`Generator`](crate::generator::Generator), so every build corrects identically.
 pub struct ObadhAutocorrect {
-    engine: ObadhEngine,
-    lexicon: FstLexicon<memmap2::Mmap>,
-    loanwords: Option<LoanwordLexicon<Vec<u8>>>,
-    translit: Option<TranslitModel<memmap2::Mmap>>,
+    generator: Generator,
 }
 
-unsafe fn mmap_fst_lexicon(path: &str) -> Option<FstLexicon<memmap2::Mmap>> {
+unsafe fn mmap_file(path: &str) -> Option<memmap2::Mmap> {
     let file = File::open(Path::new(path)).ok()?;
-    let mmap = memmap2::MmapOptions::new().map(&file).ok()?;
-    let lexicon = FstLexicon::from_map(fst::Map::new(mmap).ok()?);
-    // Refuse a truncated or damaged file here: past this point a bad FST body
-    // panics on lookup, and a panic must not cross the C boundary.
-    lexicon.verify().ok()?;
-    Some(lexicon)
+    memmap2::MmapOptions::new().map(&file).ok()
 }
 
 /// Open an autocorrect handle from a `bn.fst` path and an optional loanword FST
@@ -243,26 +228,21 @@ pub unsafe extern "C" fn obadh_autocorrect_open(
         let Some(fst_path) = input_str(fst_path, fst_path_len) else {
             return std::ptr::null_mut();
         };
-        let Some(lexicon) = mmap_fst_lexicon(fst_path) else {
+        let Some(lexicon) = mmap_file(fst_path) else {
             return std::ptr::null_mut();
         };
         let loanwords = match input_str(loanword_path, loanword_path_len) {
             Some(path) if !path.is_empty() => match std::fs::read(path) {
-                Ok(bytes) => match LoanwordLexicon::from_bytes(bytes) {
-                    Ok(loanwords) => Some(loanwords),
-                    Err(_) => return std::ptr::null_mut(),
-                },
+                Ok(bytes) => Some(bytes),
                 Err(_) => return std::ptr::null_mut(),
             },
             Some(_) => None,
             None => return std::ptr::null_mut(),
         };
-        Box::into_raw(Box::new(ObadhAutocorrect {
-            engine: ObadhEngine::new(),
-            lexicon,
-            loanwords,
-            translit: None,
-        }))
+        match Generator::new(Bytes::new(lexicon), loanwords, None) {
+            Ok(generator) => Box::into_raw(Box::new(ObadhAutocorrect { generator })),
+            Err(_) => std::ptr::null_mut(),
+        }
     })
 }
 
@@ -282,16 +262,19 @@ pub unsafe extern "C" fn obadh_autocorrect_load_transliteration(
         else {
             return false;
         };
-        let Ok(file) = File::open(Path::new(path)) else {
+        let Some(mmap) = mmap_file(path) else {
             return false;
         };
-        let Ok(mmap) = memmap2::MmapOptions::new().map(&file) else {
-            return false;
-        };
-        match TranslitModel::from_data(mmap) {
-            Ok(model) => {
-                autocorrect.translit = Some(model);
-                true
+        // A model that fails to load leaves the handle unchanged.
+        match TranslitModel::from_data(Bytes::new(mmap)) {
+            Ok(_) => {
+                let Some(mmap) = mmap_file(path) else {
+                    return false;
+                };
+                autocorrect
+                    .generator
+                    .set_transliteration(Some(Bytes::new(mmap)))
+                    .is_ok()
             }
             Err(_) => false,
         }
@@ -305,10 +288,9 @@ pub unsafe extern "C" fn obadh_autocorrect_transliteration_fingerprint(
     autocorrect: *const ObadhAutocorrect,
 ) -> u64 {
     guard(0, || {
-        match autocorrect.as_ref().and_then(|a| a.translit.as_ref()) {
-            Some(model) => model.artifact_fingerprint(),
-            None => 0,
-        }
+        autocorrect
+            .as_ref()
+            .map_or(0, |a| a.generator.transliteration_fingerprint())
     })
 }
 
@@ -327,7 +309,7 @@ pub unsafe extern "C" fn obadh_autocorrect_fingerprint(
     autocorrect: *const ObadhAutocorrect,
 ) -> u64 {
     guard(0, || match autocorrect.as_ref() {
-        Some(autocorrect) => autocorrect.lexicon.artifact_fingerprint(),
+        Some(autocorrect) => autocorrect.generator.lexicon_fingerprint(),
         None => 0,
     })
 }
@@ -355,185 +337,8 @@ pub unsafe extern "C" fn obadh_autocorrect_word_frequency(
         else {
             return 0;
         };
-        let word = crate::safety::canonical_word(word);
-        autocorrect.lexicon.exact_frequency(&word).unwrap_or(0)
+        autocorrect.generator.frequency(word)
     })
-}
-
-impl ObadhAutocorrect {
-    /// Full FST suggest result for a Roman input: deterministic baseline, Roman
-    /// repairs, QWERTY key-slip repairs, and loanword matches folded into one
-    /// ranked result. Mirrors the reference runtime wiring.
-    fn suggest_result(&self, roman: &str) -> Option<FstSuggestResult> {
-        if let Some(result) = crate::emoticon_suggestions(roman, AUTOCORRECT_RESPONSE_LIMIT) {
-            return Some(result);
-        }
-        if roman.trim().is_empty() {
-            return None;
-        }
-        let baseline = self.engine.transliterate(roman);
-
-        let mut repairs =
-            roman_repaired_outputs(roman, &baseline, RomanRepairOptions::default(), |text| {
-                self.engine.transliterate(text)
-            });
-        repairs.extend(key_slip_repaired_outputs(
-            roman,
-            &baseline,
-            self.lexicon.exact_frequency(&baseline),
-            |text| self.engine.transliterate(text),
-            |word| self.lexicon.exact_frequency(word).is_some(),
-        ));
-        let repaired_baselines = repairs
-            .iter()
-            .map(|repair| FstRepairedBaseline {
-                roman_input: repair.roman_input.as_str(),
-                bangla_output: repair.bangla_output.as_str(),
-                repair_kind: repair.repair_kind,
-                repair_cost: repair.repair_cost,
-            })
-            .collect::<Vec<_>>();
-
-        let loanword_suggestions = match &self.loanwords {
-            Some(loanwords) => loanwords
-                .suggestions(roman, LoanwordSearchOptions::for_input(roman))
-                .unwrap_or_default(),
-            None => Vec::new(),
-        };
-        let loanword_matches = loanword_suggestions
-            .iter()
-            .map(|entry| FstLoanwordMatch {
-                roman_input: roman,
-                roman_repair: entry.english.as_str(),
-                bangla_output: entry.bangla.as_str(),
-                frequency: entry.frequency,
-                repair_kind: entry.kind.as_str(),
-                repair_cost: entry.edit_cost,
-            })
-            .collect::<Vec<_>>();
-
-        let options = FstSuggestOptions {
-            // With the transliteration channel loaded, the long-range rewrites
-            // are its job; the edit search keeps only one-edit slips.
-            max_distance: if self.translit.is_some() {
-                1
-            } else {
-                FST_MAX_LEVENSHTEIN_DISTANCE
-            },
-            max_candidates: AUTOCORRECT_POOL_LIMIT,
-            response_candidates: AUTOCORRECT_RESPONSE_LIMIT,
-            max_prefix_candidates: AUTOCORRECT_RESPONSE_LIMIT,
-            ..FstSuggestOptions::default()
-        };
-        let mut result = self
-            .lexicon
-            .suggest_with_repaired_baselines_and_loanwords(
-                &baseline,
-                &repaired_baselines,
-                &loanword_matches,
-                options,
-            )
-            .ok()?;
-        keep_deliberate_word(
-            roman,
-            &baseline,
-            result.exact_frequency.is_some(),
-            &mut result.candidates,
-        );
-        result.returned_candidates = result.candidates.len();
-        if let Some(model) = &self.translit {
-            let channel = model.candidates(
-                self.lexicon.map(),
-                roman,
-                &baseline,
-                AUTOCORRECT_RESPONSE_LIMIT,
-            );
-            if !channel.is_empty() {
-                let others = std::mem::take(&mut result.candidates);
-                result.candidates =
-                    merge_transliteration(channel, others, AUTOCORRECT_RESPONSE_LIMIT);
-                result.returned_candidates = result.candidates.len();
-            }
-        }
-        Some(result)
-    }
-
-    /// Ranked correction candidates for a Roman input, best first.
-    fn suggest_texts(&self, roman: &str, limit: usize) -> Vec<String> {
-        let limit = limit.clamp(1, AUTOCORRECT_RESPONSE_LIMIT);
-        match self.suggest_result(roman) {
-            Some(result) => result
-                .candidates
-                .into_iter()
-                .map(|candidate| candidate.text)
-                .take(limit)
-                .collect(),
-            None => Vec::new(),
-        }
-    }
-
-    /// The active-typing candidate bar: the deterministic baseline first, then
-    /// corrections, deduplicated. The baseline is always present so the user can
-    /// keep exactly what they typed even when it is not a lexicon word.
-    fn compose_texts(&self, roman: &str, limit: usize) -> Vec<String> {
-        if roman.trim().is_empty() {
-            return Vec::new();
-        }
-        let limit = limit.clamp(1, AUTOCORRECT_RESPONSE_LIMIT);
-        let mut candidates = Vec::with_capacity(limit);
-        if let Some(result) = crate::emoticon_suggestions(roman, limit.saturating_sub(1)) {
-            candidates.push(result.baseline);
-            candidates.extend(
-                result
-                    .candidates
-                    .into_iter()
-                    .map(|candidate| candidate.text),
-            );
-            return candidates;
-        }
-        candidates.push(self.engine.transliterate(roman));
-        for candidate in self.suggest_texts(roman, limit.saturating_sub(1)) {
-            if candidates.len() >= limit {
-                break;
-            }
-            if !candidates.contains(&candidate) {
-                candidates.push(candidate);
-            }
-        }
-        candidates
-    }
-
-    /// Alternative spellings for an already-composed Bengali word (a re-correction
-    /// menu). The input is Bengali, and only the lexicon is consulted: no Roman
-    /// repairs or loanword folding.
-    fn word_alternatives_texts(&self, word: &str, limit: usize) -> Vec<String> {
-        if word.trim().is_empty() {
-            return Vec::new();
-        }
-        // Host text may spell য় ড় ঢ় or ো differently from the lexicon.
-        let word = crate::safety::canonical_word(word);
-        let word = word.as_ref();
-        let limit = limit.clamp(1, AUTOCORRECT_RESPONSE_LIMIT);
-        let options = FstSuggestOptions {
-            max_distance: FST_MAX_LEVENSHTEIN_DISTANCE,
-            max_candidates: AUTOCORRECT_POOL_LIMIT,
-            response_candidates: limit,
-            max_prefix_candidates: limit,
-            ..FstSuggestOptions::default()
-        };
-        match self
-            .lexicon
-            .suggest_with_repaired_baselines_and_loanwords(word, &[], &[], options)
-        {
-            Ok(result) => result
-                .candidates
-                .into_iter()
-                .map(|candidate| candidate.text)
-                .take(limit)
-                .collect(),
-            Err(_) => Vec::new(),
-        }
-    }
 }
 
 /// Ranked correction candidates for `roman` with full per-candidate provenance,
@@ -555,10 +360,10 @@ pub unsafe extern "C" fn obadh_autocorrect_suggest_detailed(
         else {
             return 0;
         };
-        let Some(result) = autocorrect.suggest_result(roman) else {
+        let Some(result) = autocorrect.generator.suggest(roman) else {
             return 0;
         };
-        let limit = limit.clamp(1, AUTOCORRECT_RESPONSE_LIMIT);
+        let limit = limit.clamp(1, generator::DEPTH);
         let candidates: Vec<FstCandidate> = result.candidates.into_iter().take(limit).collect();
         write_detailed_list(&candidates, out, cap)
     })
@@ -582,7 +387,7 @@ pub unsafe extern "C" fn obadh_compose_suggestions(
         else {
             return 0;
         };
-        write_str_list(&autocorrect.compose_texts(roman, limit), out, cap)
+        write_str_list(&autocorrect.generator.compose(roman, limit), out, cap)
     })
 }
 
@@ -603,7 +408,7 @@ pub unsafe extern "C" fn obadh_autocorrect_word_alternatives(
         else {
             return 0;
         };
-        write_str_list(&autocorrect.word_alternatives_texts(word, limit), out, cap)
+        write_str_list(&autocorrect.generator.alternatives(word, limit), out, cap)
     })
 }
 
@@ -1889,16 +1694,7 @@ mod tests {
                 ("bondu", "বন্ধু"),
             ] {
                 let records = detailed(roman);
-                let baseline = String::from_utf8(read_sized(|out, cap| {
-                    obadh_transliterate(
-                        &(*autocorrect).engine,
-                        roman.as_ptr(),
-                        roman.len(),
-                        out,
-                        cap,
-                    )
-                }))
-                .unwrap();
+                let baseline = (*autocorrect).generator.transliterate(roman);
                 if baseline == word {
                     // Already right: the channel may offer alternatives but must not
                     // be confident in any of them.
