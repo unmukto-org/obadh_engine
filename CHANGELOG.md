@@ -8,6 +8,18 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+Work toward 1.0.0: obadh-lm, a neural word language model, replaces the n-gram for suggestions and
+autocorrect context.
+
+### Added
+
+- `neural` module: an on-device runtime for obadh-lm files (`OBNEURALLM_V1`), read in place from a
+  memory map. Key/value cache, int8 / float16 / float32 weights, candidate scoring without a full
+  softmax, top-k next words. C ABI: `obadh_neural_open`, `_free`, `_reset`, `_push`, `_score`,
+  `_next` (additive; ABI version still 3).
+- `models.lock` and `tools/fetch-models.sh`: runtime model files are downloaded from a pinned
+  Hugging Face revision and checked by SHA-256; `init.sh` runs the fetch.
+
 ## [0.12.0] - 2026-12-07
 
 A minor release because the C ABI gains a function. The ABI version stays 3,
