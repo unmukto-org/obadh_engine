@@ -88,20 +88,22 @@ impl Q8<'_> {
     }
 }
 
+/// Sixteen independent lanes so the compiler can keep them in vector registers; a single
+/// running f32 sum cannot be vectorized, because reordering float additions changes the result.
 #[inline]
 fn dot_q8(q: &[u8], x: &[f32]) -> f32 {
-    let mut acc = [0.0f32; 4];
-    let chunks = q.len() / 4;
-    for i in 0..chunks {
-        let j = i * 4;
-        acc[0] += f32::from(q[j] as i8) * x[j];
-        acc[1] += f32::from(q[j + 1] as i8) * x[j + 1];
-        acc[2] += f32::from(q[j + 2] as i8) * x[j + 2];
-        acc[3] += f32::from(q[j + 3] as i8) * x[j + 3];
+    const L: usize = 16;
+    let mut acc = [0.0f32; L];
+    let (qc, qr) = q.split_at(q.len() / L * L);
+    let (xc, xr) = x.split_at(qc.len());
+    for (qq, xx) in qc.chunks_exact(L).zip(xc.chunks_exact(L)) {
+        for k in 0..L {
+            acc[k] += f32::from(qq[k] as i8) * xx[k];
+        }
     }
-    let mut s = acc[0] + acc[1] + acc[2] + acc[3];
-    for j in chunks * 4..q.len() {
-        s += f32::from(q[j] as i8) * x[j];
+    let mut s: f32 = acc.iter().sum();
+    for (&a, &b) in qr.iter().zip(xr) {
+        s += f32::from(a as i8) * b;
     }
     s
 }
@@ -511,24 +513,37 @@ impl<'a> NeuralLm<'a> {
         assert!(st.has_hidden, "feed the sentence start before predicting");
         let head = self.head(&st.hidden);
         let n0 = self.edges[1];
-        let mut all: Vec<(u32, f32)> = (0..n0).map(|i| (i as u32, head[i])).collect();
+        let (bos, unk) = (self.bos, self.unk);
+        let best = |mut v: Vec<(u32, f32)>, k: usize| {
+            v.retain(|&(id, _)| id != bos && id != unk);
+            let k = k.min(v.len());
+            if k > 0 {
+                v.select_nth_unstable_by(k - 1, |a, b| b.1.total_cmp(&a.1));
+            }
+            v.truncate(k);
+            v.sort_by(|a, b| b.1.total_cmp(&a.1));
+            v
+        };
+        let mut top = best((0..n0).map(|i| (i as u32, head[i])).collect(), k);
+        // A word in a tail band can score at most its band's own log-probability, so a band
+        // whose cluster cannot beat the current k-th best word is skipped without computing it.
         for band in 1..self.edges.len() - 1 {
+            let cluster = head[n0 + band - 1];
+            if top.len() == k && top.last().is_some_and(|w| w.1 >= cluster) {
+                continue;
+            }
             let mut logits = self.band_logits(band, &st.hidden);
             log_softmax(&mut logits);
             let lo = self.edges[band];
-            all.extend(
+            top.extend(
                 logits
                     .iter()
                     .enumerate()
-                    .map(|(j, &l)| ((lo + j) as u32, head[n0 + band - 1] + l)),
+                    .map(|(j, &l)| ((lo + j) as u32, cluster + l)),
             );
+            top = best(top, k);
         }
-        all.retain(|&(id, _)| id != self.bos && id != self.unk);
-        let k = k.min(all.len());
-        all.select_nth_unstable_by(k.saturating_sub(1), |a, b| b.1.total_cmp(&a.1));
-        all.truncate(k);
-        all.sort_by(|a, b| b.1.total_cmp(&a.1));
-        all
+        top
     }
 }
 
