@@ -232,6 +232,22 @@ and writers that are a single document, and on these slices: known words, repeat
 early use, the first field after an hour without typing, and the first fields after a topic
 change. Books decide what goes on to a conversational check; they do not set the default alone.
 
+On the eval writers (333 writers, 38 of them known by author, 448,070 positions; cold bar2 18.97%,
+bar5 27.20%) the default passes both guardrails on every schedule. Bar2 rises by +0.52
+[+0.36, +0.74] points with steady typing, +0.52 [+0.35, +0.74] with daily sessions and +0.45
+[+0.30, +0.66] with weekly ones, and bar5 by +0.77, +0.76 and +0.68, every interval above 0;
+weighted by writers, bar2 rises by +0.10 to +0.11. The next word leaves the cold bar at 0.09% to
+0.16% of positions at width 2 and 0.16% to 0.28% at width 5, and the lower bound on words the model
+knows is at least +0.30 for bar2 and +0.48 for bar5. Writers known by author gain +0.21 to +0.26
+bar2 and single documents +0.51 to +0.60; repeated unknown words gain +1.00 to +1.37, early use
++0.32 and the first field after an hour without typing +0.43 to +0.49, while the 48 positions after
+a topic change are too few to read. New slots whose word does not appear in the continuation number
+43 to 71 per 1,000 positions at width 2, all within 40 of the 333 writers, and none at sentence
+starts or at contexts seen once. The fit writers give the same picture (bar2 +0.35 to +0.39, bar5
++0.66 to +0.71). A cache mixture with a context-free term, fitted by the same rule, gains +1.50 to
++1.66 bar2 on these writers by placing the store's frequent words in every context, the behaviour
+the negative control rejects.
+
 ### 5.3 Protection
 
 Protection is a user-control contract, separate from ranking. Explicit keep or undo protects at
