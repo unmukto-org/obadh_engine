@@ -403,15 +403,19 @@ storage only when the user chooses to keep Obadh offline.
 ## 8. Testing
 
 - Rust: `wasm-bindgen-test` under Node for the wasm layer (conversions, errors, ownership).
-- Parity: one script runs the same inputs through the C ABI (the native library through ctypes,
-  records decoded) and through the public JS objects of the wasm build in Node, at the same
-  scripted times. Exact equality for strings, order, flags, statuses, optional fields and 64-bit
-  values; float tolerances, if any are needed, are declared before the run, and the decision and
-  the order must still match exactly. Inputs: the real bundle, plus fixtures with missing and
-  invalid optional parts, equal-score ties, suppressed words, long and malformed input, smileys
-  (and word emoji once they exist), and import, learn, undo and clear across non-zero
-  generations. Malformed packed input on the C side and the equivalent validation on the JS side
-  are each tested; the encodings differ by design.
+- Parity (`tools/parity`): one script of calls runs through the C ABI (the native library
+  through ctypes, records decoded) and through the public JS objects of the wasm build in Node,
+  at the same scripted times, and the results must be equal exactly: strings, order, flags,
+  statuses, optional fields, 64-bit values and every float to the bit. Floats can be equal
+  because every transcendental function the engine computes comes from one Rust port of musl's
+  math library (`src/math.rs`; `clippy.toml` forbids the platform versions), so every platform
+  computes the same bits; sqrt and the basic operations are exactly rounded everywhere. The script
+  types words key by key after the text committed so far, takes next words, learns, undoes,
+  exports, imports and clears across non-zero generations, and covers missing, invalid and
+  bound-elsewhere parts, long input, the committed-text window, and every refusal both
+  transports share. CI runs it on the test bundle (`tests/support/bundle.rs`); the release runs
+  it on the release set. Malformed text and malformed packed input are each transport's own
+  tests: UTF-8 bytes and UTF-16 strings fail differently by design.
 - Library: unit tests (Vitest) for the scheduler, manifest, cache, integrity and storage; the
   input layer's state machine runs on recorded `beforeinput` sequences, including phone
   keyboards' composition sequences, with shared commit and gate cases taken from the iOS tests.

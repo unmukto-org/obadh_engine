@@ -88,5 +88,8 @@ jobs:
               process.exit(1);
             }'
 
+      - name: C-vs-web parity
+        run: tools/parity/run.sh
+
       - name: Benchmarks compile
         run: cargo bench --locked --bench hot_path --no-run
