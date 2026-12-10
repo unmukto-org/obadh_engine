@@ -119,7 +119,6 @@ verify_resolved_file() {
 }
 
 require_command git
-require_command npm
 ensure_git_lfs
 
 [ -f ".gitmodules" ] || die ".gitmodules is missing; the data submodules are not configured"
@@ -145,8 +144,5 @@ fi
 
 info "Fetching runtime models (models.lock)"
 ./tools/fetch-models.sh || warn "Some runtime models are missing from models/; the features that need them are off"
-
-info "Installing web dependencies"
-npm --prefix www install
 
 info "Obadh workspace is initialized"

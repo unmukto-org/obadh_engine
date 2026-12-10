@@ -50,19 +50,17 @@ SemVer with the `0.x` caveat: a `0.x` minor may carry breaking changes; a patch
    `cargo test --features cli`, `cargo test --features cabi`, the wasm32 check,
    `cargo bench --bench hot_path --no-run`, `cargo publish --dry-run`.
 3. Bump the version together in `Cargo.toml`, `Cargo.lock` (run `cargo build` to
-   refresh it), `www/package.json`, the install snippets in `README.md` (a test
-   in `tests/rule_source_tests.rs` checks them), and
+   refresh it), `web/packages/obadh/package.json` and the install snippets in
+   `README.md` (tests in `tests/rule_source_tests.rs` check both), and
    `tools/eval/romanization/harness/Cargo.lock` (run `cargo build
    --manifest-path tools/eval/romanization/harness/Cargo.toml`).
 4. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z]` and add a fresh
    empty `## [Unreleased]` above it.
-5. Regenerate the browser bundle with `./build.sh dist` (updates `docs/`), so the
-   playground and the crate version agree.
-6. Commit all of the above as a single commit titled `Release vX.Y.Z`.
-7. `cargo publish` (crates.io versions are immutable; there is no undo, only yank).
-8. Tag the exact published commit and push both:
+5. Commit all of the above as a single commit titled `Release vX.Y.Z`.
+6. `cargo publish` (crates.io versions are immutable; there is no undo, only yank).
+7. Tag the exact published commit and push both:
    `git tag -a vX.Y.Z -m "..."` then `git push origin main vX.Y.Z`.
-9. `gh release create vX.Y.Z --title "..." --notes-file <notes>`, notes drawn from
+8. `gh release create vX.Y.Z --title "..." --notes-file <notes>`, notes drawn from
    the CHANGELOG entry.
 
 Do not publish a behavior change that is data-dependent (frequency, ranking) until

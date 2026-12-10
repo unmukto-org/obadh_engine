@@ -10,7 +10,8 @@ obadh-lm, and on-device personal learning.
 The engine ranks; it never replaces text. Whether a candidate is applied, and
 when, is the app's decision.
 
-Live playground: [https://sayom.me/obadh_engine/](https://sayom.me/obadh_engine/)
+Playground: [obadh.unmukto.org/playground](https://obadh.unmukto.org/playground/). On the
+web, the engine is the [`obadh`](web/packages/obadh/README.md) npm package.
 
 Version history: [CHANGELOG.md](CHANGELOG.md). Design:
 [docs/design/engine-1.0.md](docs/design/engine-1.0.md).
@@ -29,7 +30,7 @@ Version history: [CHANGELOG.md](CHANGELOG.md). Design:
 - [C ABI](#c-abi)
 - [Runtime Data](#runtime-data)
 - [Command-Line Tools](#command-line-tools)
-- [WASM Playground](#wasm-playground)
+- [Web](#web)
 - [Rust Usage](#rust-usage)
 - [Project Layout](#project-layout)
 - [Checks and Release](#checks-and-release)
@@ -49,7 +50,7 @@ dependencies. Optional features:
 # Command-line tools and artifact builders.
 obadh_engine = { version = "0.12.0", features = ["cli"] }
 
-# Browser bindings for the playground.
+# The web build, which the `obadh` npm package wraps.
 obadh_engine = { version = "0.12.0", features = ["wasm"] }
 
 # The C ABI for native apps (iOS, macOS, Android).
@@ -60,28 +61,26 @@ obadh_engine = { version = "0.12.0", features = ["cabi"] }
 | --- | --- | --- |
 | default | the Rust library | no CLI, browser or C dependencies |
 | `cli` | command-line tools and corpus and artifact builders | `clap`, ZIP and EPUB readers |
-| `wasm` | browser bindings | `wasm-bindgen`, `web-sys` |
+| `wasm` | the web build ([Web](#web)) | `wasm-bindgen`, `js-sys` |
 | `cabi` | the C ABI ([C ABI](#c-abi)) | nothing extra |
 
 Development checkout:
 
 ```bash
-git clone https://github.com/nsssayom/obadh_engine.git
+git clone https://github.com/unmukto-org/obadh_engine.git
 cd obadh_engine
 ./init.sh
 ```
 
-`init.sh` checks out the lexicon data, fetches the model files pinned in
-`models.lock` and installs the playground's npm dependencies. `./init.sh
---full-data` also fetches the source lexicons and the sentence corpus, which only
-dataset rebuilds and model training need. The Rust toolchain (1.89.0) and the
-wasm32 target come from `rust-toolchain.toml`; the playground build also needs
-`wasm-pack` and Binaryen (`brew install wasm-pack binaryen`).
+`init.sh` checks out the lexicon data and fetches the model files pinned in
+`models.lock`. `./init.sh --full-data` also fetches the source lexicons and the
+sentence corpus, which only dataset rebuilds and model training need. The Rust
+toolchain (1.89.0) and the wasm32 target come from `rust-toolchain.toml`; the web
+library also needs `wasm-pack` and Node 22 ([Web](#web)).
 
 ```bash
 cargo run --features cli --bin obadh -- 'aji e probhate robir kor'
 cargo test --all-features
-./build.sh dev
 ```
 
 ## Architecture
@@ -355,29 +354,30 @@ cargo run --release --features cli --bin obadh-autocorrect -- suggest-fst \
 Evaluation and training tools live in `tools/eval/` (romanization, ranking,
 personal learning and typing studies).
 
-## WASM Playground
+## Web
 
-The `wasm` feature builds the browser bindings, which expose the deterministic
-engine and the emoticon lookup:
-
-```bash
-./build.sh wasm
-npm --prefix www run serve
-```
+The `wasm` feature is the web build: `Model`, `Personal` and `Session` over the
+same operations as the C ABI, with the same answers to the bit (`tools/parity`
+runs one script through both and compares every result exactly). The `obadh`
+npm package in `web/packages/obadh` wraps it for pages: the engine in a worker,
+the model files from Hugging Face checked against their SHA-256 and cached, and
+the personal store in IndexedDB. [Its README](web/packages/obadh/README.md) is
+the reference.
 
 ```javascript
-import init, { ObadhaWasm } from './js/obadh_engine.js';
+import { start } from 'obadh';
 
-await init();
-const engine = new ObadhaWasm();
-
-console.log(engine.transliterate('aji e probhate robir kor'));
+const obadh = await start();
+obadh.transliterate('aji e probhate robir kor');
 // আজি এ প্রভাতে রবির কর
 ```
 
-`./build.sh dev` runs the Tailwind watcher and the `www/` server; `./build.sh
-dist` writes the GitHub Pages copy to `docs/`. Do not edit the generated files in
-`docs/` by hand.
+```bash
+cd web && npm ci && cd packages/obadh
+npm run build          # wasm-pack, then TypeScript
+npm test               # Node
+npm run test:browser   # Chromium, Firefox and WebKit
+```
 
 ## Rust Usage
 
@@ -415,12 +415,12 @@ src/personal.rs    personal store
 src/safety/        words and pairs never offered
 src/api.rs         the operations shared by the C ABI and the browser bindings
 src/cabi.rs        C ABI (include/obadh.h)
-src/wasm/          browser bindings
+src/wasm/          the web build (wasm-bindgen)
 src/bin/           command-line tools
 data/rules/        deterministic rule sources
-tools/             dataset builders, training and evaluation
-www/               playground source
-docs/              design documents and the generated playground
+tools/             dataset builders, training, evaluation, the C-vs-web parity check
+web/               the obadh npm package (web/packages/obadh)
+docs/              design documents
 tests/, benches/, fuzz/
 ```
 
@@ -434,14 +434,19 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 cargo test --features cli
 cargo test --features cabi
-cargo check --target wasm32-unknown-unknown --no-default-features --features wasm --lib
+cargo clippy --target wasm32-unknown-unknown --features wasm --lib --test wasm -- -D warnings
+cargo test --target wasm32-unknown-unknown --features wasm --test wasm
+tools/parity/run.sh
 cargo bench --bench hot_path --no-run
 ```
+
+The web library's checks run in `web/packages/obadh`: `npm run build`, `npm run
+typecheck`, `npm run size` (the budgets), `npm test` and `npm run test:browser`.
 
 Fuzz targets (`cargo +nightly fuzz run <target>`) cover every C ABI entry point
 (`c_abi`, over a full bundle), the obadh-lm loader and cache, the ranker artifact
 and personal import.
 
 For a release: bump the Cargo and npm versions together, run the checks and
-`cargo publish --dry-run`, rebuild `docs/` with `./build.sh dist`, commit, publish
-the crate, then tag the published commit.
+`cargo publish --dry-run`, commit, publish the crate, then tag the published
+commit ([RELEASING.md](RELEASING.md)).

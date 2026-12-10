@@ -18,7 +18,6 @@ pkg/
 
 # Node.js
 node_modules/
-www/node_modules/
 
 # Python/cache noise from local tooling
 __pycache__/
@@ -41,21 +40,12 @@ epubs/
 *.epub
 *.EPUB
 
-# Package locks
-# Comment the following line if you want to keep package-lock.json in version control
-#www/package-lock.json
-
 # RustRover
 #  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
 #  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
-
-# Include distribution files needed for GitHub Pages
-!www/css/styles.css
-!www/js/*.js
-!www/js/*.wasm
 
 CLAUDE.md
 

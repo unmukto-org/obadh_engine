@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.82"
 authors = ["NSS Sayom"]
 description = "A linguistically accurate Roman to Bengali transliteration engine"
-repository = "https://github.com/nsssayom/obadh_engine"
+repository = "https://github.com/unmukto-org/obadh_engine"
 license = "MIT"
 keywords = ["bengali", "transliteration", "linguistics", "i18n"]
 categories = ["text-processing", "internationalization"]
@@ -14,10 +14,9 @@ exclude = [
     "/data/autosuggest/**",
     "/docs/**",
     "/tools/**",
-    "/www/**",
+    "/web/**",
     "/.gitmodules",
     "/Makefile",
-    "/build.sh",
     "/init.sh",
 ]
 

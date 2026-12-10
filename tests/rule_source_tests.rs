@@ -243,17 +243,27 @@ fn readme_install_snippets_name_the_crate_version() {
     assert!(snippets >= 4, "README install snippets were not found");
 }
 
+/// The npm package and the crate are released together from one tag, under one version.
 #[test]
-fn cargo_package_excludes_non_runtime_audit_and_playground_assets() {
+fn npm_package_names_the_crate_version() {
+    let package = include_str!("../web/packages/obadh/package.json");
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(
+        package.contains(&format!("\"version\": \"{version}\"")),
+        "web/packages/obadh/package.json names another version than {version}"
+    );
+}
+
+#[test]
+fn cargo_package_excludes_non_runtime_audit_and_web_sources() {
     for excluded_path in [
         "/data/autocorrect/**",
         "/data/autosuggest/**",
         "/docs/**",
         "/tools/**",
-        "/www/**",
+        "/web/**",
         "/.gitmodules",
         "/Makefile",
-        "/build.sh",
         "/init.sh",
     ] {
         assert!(
