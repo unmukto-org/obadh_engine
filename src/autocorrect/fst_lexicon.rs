@@ -13,6 +13,7 @@ use super::bangla::{
 use super::edit::weighted_edit_distance;
 use super::edit_row::BoundedEditRow;
 use super::morphology::{stem_suffix_completions, StemSuffixCompletion};
+use crate::math::Libm;
 
 pub const DEFAULT_FST_MAX_DISTANCE: u32 = 1;
 pub const DEFAULT_FST_PREFIX_CANDIDATES: usize = 24;
@@ -988,7 +989,7 @@ fn english_loanword_prefix_truncation_penalty(roman_input: &str, roman_repair: &
 }
 
 fn frequency_score(frequency: u64) -> i64 {
-    ((frequency.saturating_add(1) as f64).ln() * SCORE_FREQUENCY_SCALE).round() as i64
+    ((frequency.saturating_add(1) as f64).libm_ln() * SCORE_FREQUENCY_SCALE).round() as i64
 }
 
 #[derive(Debug, Clone)]

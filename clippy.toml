@@ -1,0 +1,28 @@
+# Transcendental functions come from src/math.rs (the libm port), so every platform computes the
+# same bits; the platform's own math library rounds differently in the last bit.
+disallowed-methods = [
+    { path = "f32::exp", reason = "use crate::math::Libm::libm_exp" },
+    { path = "f64::exp", reason = "use crate::math::Libm::libm_exp" },
+    { path = "f32::exp2", reason = "use crate::math::Libm::libm_exp2" },
+    { path = "f64::exp2", reason = "use crate::math::Libm::libm_exp2" },
+    { path = "f32::ln", reason = "use crate::math::Libm::libm_ln" },
+    { path = "f64::ln", reason = "use crate::math::Libm::libm_ln" },
+    { path = "f32::ln_1p", reason = "use crate::math::Libm::libm_ln_1p" },
+    { path = "f64::ln_1p", reason = "use crate::math::Libm::libm_ln_1p" },
+    { path = "f32::sin", reason = "use crate::math::Libm::libm_sin" },
+    { path = "f64::sin", reason = "use crate::math::Libm::libm_sin" },
+    { path = "f32::cos", reason = "use crate::math::Libm::libm_cos" },
+    { path = "f64::cos", reason = "use crate::math::Libm::libm_cos" },
+    { path = "f32::powf", reason = "use crate::math::Libm::libm_powf" },
+    { path = "f64::powf", reason = "use crate::math::Libm::libm_powf" },
+    { path = "f32::log", reason = "use crate::math::Libm" },
+    { path = "f64::log", reason = "use crate::math::Libm" },
+    { path = "f32::log2", reason = "use crate::math::Libm" },
+    { path = "f64::log2", reason = "use crate::math::Libm" },
+    { path = "f32::log10", reason = "use crate::math::Libm" },
+    { path = "f64::log10", reason = "use crate::math::Libm" },
+    { path = "f32::tanh", reason = "use crate::math::Libm" },
+    { path = "f64::tanh", reason = "use crate::math::Libm" },
+    { path = "f32::exp_m1", reason = "use crate::math::Libm" },
+    { path = "f64::exp_m1", reason = "use crate::math::Libm" },
+]

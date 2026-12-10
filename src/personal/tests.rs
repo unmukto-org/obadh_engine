@@ -143,7 +143,7 @@ fn the_cache_backs_off_and_mixes_with_the_model() {
     assert!(after_aj > alone && (elsewhere - alone).abs() < 1e-12);
     // The cache's weight grows with its evidence: 3 counts, warm-up 3, so half of 0.2.
     let m = p.mix(None, Some("আজ"), "মিতুল", T0);
-    assert!((f64::from(m) - (0.1 * after_aj).ln()).abs() < 1e-5);
+    assert!((f64::from(m) - (0.1 * after_aj).libm_ln()).abs() < 1e-5);
     // A long-unused store fades out of the mixture.
     let late = T0 + 365 * DAY;
     assert!(p.weight(late) < 1e-6);

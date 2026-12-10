@@ -36,6 +36,7 @@
 use std::fmt;
 
 use super::fst_lexicon::{FstCandidate, FstCandidateSource};
+use crate::math::Libm;
 
 const MAGIC: &[u8; 8] = b"OBTRANS1";
 const VERSION: u32 = 1;
@@ -409,11 +410,11 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
                 best = best.max(finals[j].1);
                 j += 1;
             }
-            let sum: f32 = finals[i..j].iter().map(|f| (f.1 - best).exp()).sum();
+            let sum: f32 = finals[i..j].iter().map(|f| (f.1 - best).libm_exp()).sum();
             if let Ok(text) = String::from_utf8(finals[i].0.clone()) {
                 words.push(TranslitCandidate {
                     text,
-                    channel_logp: best + sum.ln(),
+                    channel_logp: best + sum.libm_ln(),
                     frequency: finals[i].2,
                 });
             }
@@ -563,7 +564,7 @@ fn log_add(a: f32, b: f32) -> f32 {
     if lo == f32::NEG_INFINITY {
         hi
     } else {
-        hi + (lo - hi).exp().ln_1p()
+        hi + (lo - hi).libm_exp().libm_ln_1p()
     }
 }
 
@@ -686,7 +687,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
                 };
                 (
                     w.channel_logp
-                        + TRANSLIT_FREQUENCY_WEIGHT * ((w.frequency + 1) as f32).ln()
+                        + TRANSLIT_FREQUENCY_WEIGHT * ((w.frequency + 1) as f32).libm_ln()
                         + bonus,
                     w,
                 )
@@ -696,7 +697,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         let Some(top) = scored.first().map(|s| s.0) else {
             return Vec::new();
         };
-        let z: f32 = scored.iter().map(|s| (s.0 - top).exp()).sum();
+        let z: f32 = scored.iter().map(|s| (s.0 - top).libm_exp()).sum();
         scored
             .into_iter()
             // Suppressed words still count toward the posterior, so removing one
@@ -704,7 +705,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
             .filter(|(_, w)| w.text != baseline && !crate::safety::is_suppressed(&w.text))
             .take(limit)
             .map(|(score, w)| FstCandidate {
-                confidence: Some(((score - top).exp() / z * 1000.0).round() as u16),
+                confidence: Some(((score - top).libm_exp() / z * 1000.0).round() as u16),
                 text: w.text,
                 source: FstCandidateSource::Transliteration,
                 edit_cost: 0,
@@ -863,7 +864,7 @@ mod tests {
         ]))
         .unwrap();
         // a|m|i and am|i, each followed by the word end (-1).
-        let want = ((-4.0f32).exp() + (-3.5f32).exp()).ln();
+        let want = ((-4.0f32).libm_exp() + (-3.5f32).libm_exp()).libm_ln();
         let got = model.score_word("ami", "আমি").unwrap();
         assert!((got - want).abs() < 1e-5, "{got} vs {want}");
         // The lexicon search merges paths with the same history and keeps the best, so it

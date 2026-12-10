@@ -10,6 +10,7 @@
 //! [`NeuralState`] keeps the attention keys and values of the words already seen, so adding a word
 //! costs one position through the network rather than the whole sentence again.
 
+use crate::math::Libm;
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
@@ -521,10 +522,10 @@ impl<'a> NeuralLm<'a> {
         let mut sin = vec![0.0; ctx * half];
         for t in 0..ctx {
             for j in 0..half {
-                let inv = 1.0 / (rope_base as f64).powf((2 * j) as f64 / dh as f64);
+                let inv = 1.0 / (rope_base as f64).libm_powf((2 * j) as f64 / dh as f64);
                 let a = t as f64 * inv;
-                cos[t * half + j] = a.cos() as f32;
-                sin[t * half + j] = a.sin() as f32;
+                cos[t * half + j] = a.libm_cos() as f32;
+                sin[t * half + j] = a.libm_sin() as f32;
             }
         }
         let lm = Self {
@@ -680,7 +681,7 @@ impl<'a> NeuralLm<'a> {
                 }
                 let mut z = 0.0;
                 for sc in scores.iter_mut() {
-                    *sc = (*sc - mx).exp();
+                    *sc = (*sc - mx).libm_exp();
                     z += *sc;
                 }
                 let out = &mut att[hh * dh..(hh + 1) * dh];
@@ -701,7 +702,7 @@ impl<'a> NeuralLm<'a> {
             layer.up.matvec(&xn, &mut gu);
             let (g, u) = gu.split_at_mut(ff);
             for (gg, uu) in g.iter_mut().zip(u.iter()) {
-                *gg = *gg / (1.0 + (-*gg).exp()) * uu;
+                *gg = *gg / (1.0 + (-*gg).libm_exp()) * uu;
             }
             layer.down.matvec(g, &mut tmp);
             x.iter_mut().zip(&tmp).for_each(|(a, b)| *a += b);
@@ -1006,7 +1007,7 @@ fn rotate(x: &mut [f32], cos: &[f32], sin: &[f32]) {
 
 fn log_sum_exp(z: &[f32]) -> f32 {
     let mx = z.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    mx + z.iter().map(|v| (v - mx).exp()).sum::<f32>().ln()
+    mx + z.iter().map(|v| (v - mx).libm_exp()).sum::<f32>().libm_ln()
 }
 
 fn log_softmax(z: &mut [f32]) {
@@ -1118,7 +1119,7 @@ mod tests {
             .log_probs_of(&mut st, &all)
             .unwrap()
             .iter()
-            .map(|l| l.exp())
+            .map(|l| l.libm_exp())
             .sum();
         assert!((total - 1.0).abs() < 1e-3, "probabilities sum to {total}");
     }

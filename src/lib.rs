@@ -26,6 +26,7 @@ pub mod definitions;
 pub mod engine;
 pub mod fingerprint;
 pub mod generator;
+pub mod math;
 pub mod neural;
 pub mod neural_text;
 pub mod personal;

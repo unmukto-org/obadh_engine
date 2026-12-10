@@ -31,6 +31,7 @@ use std::fmt;
 
 use super::{is_query_input, FEATURE_VERSION, N_FEATURES};
 use crate::fingerprint::artifact_fingerprint;
+use crate::math::Libm;
 
 const MAGIC: &[u8; 8] = b"OBRANK01";
 const VERSION: u32 = 1;
@@ -328,18 +329,19 @@ impl<D: AsRef<[u8]>> Ranker<D> {
         let t = f64::from(self.calibration.temperature);
         let none = self.calibration.none(inputs.first());
         let top = scores.iter().map(|s| s / t).fold(none, f64::max);
-        let denom = (none - top).exp() + scores.iter().map(|s| (s / t - top).exp()).sum::<f64>();
+        let denom =
+            (none - top).libm_exp() + scores.iter().map(|s| (s / t - top).libm_exp()).sum::<f64>();
         let mut ranked: Vec<Ranked> = scores
             .iter()
             .enumerate()
             .map(|(index, &score)| Ranked {
                 index,
                 score,
-                probability: ((score / t - top).exp() / denom) as f32,
+                probability: ((score / t - top).libm_exp() / denom) as f32,
             })
             .collect();
         ranked.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.index.cmp(&b.index)));
-        (ranked, ((none - top).exp() / denom) as f32)
+        (ranked, ((none - top).libm_exp() / denom) as f32)
     }
 }
 
@@ -516,7 +518,9 @@ mod tests {
         );
         let total: f32 = ranked.iter().map(|r| r.probability).sum::<f32>() + none;
         assert!((total - 1.0).abs() < 1e-6);
-        let want = (2.25f64.exp() / (1.0 + (-0.75f64).exp() + 2.25f64.exp() + 1.5f64.exp())) as f32;
+        let want = (2.25f64.libm_exp()
+            / (1.0 + (-0.75f64).libm_exp() + 2.25f64.libm_exp() + 1.5f64.libm_exp()))
+            as f32;
         assert!((ranked[0].probability - want).abs() < 1e-6);
     }
 
@@ -672,9 +676,9 @@ mod tests {
         let first = x(&[(25, 3.0), (26, 0.25)]);
         let (ranked, none) = r.rank(&[first, x(&[(0, 1.0), (25, 99.0)])]);
         let b: f64 = -1.0 + 0.5 * 3.0 - 2.0 * 0.25;
-        let denom = b.exp() + (-0.5f64).exp() + 1.0f64.exp();
-        assert!((f64::from(none) - b.exp() / denom).abs() < 1e-7);
-        assert!((f64::from(ranked[0].probability) - 1.0f64.exp() / denom).abs() < 1e-7);
+        let denom = b.libm_exp() + (-0.5f64).libm_exp() + 1.0f64.libm_exp();
+        assert!((f64::from(none) - b.libm_exp() / denom).abs() < 1e-7);
+        assert!((f64::from(ranked[0].probability) - 1.0f64.libm_exp() / denom).abs() < 1e-7);
         // An input that would make the score infinite falls back to the bias.
         let (_, none) = r.rank(&[x(&[(25, f32::INFINITY)])]);
         assert!(none.is_finite());

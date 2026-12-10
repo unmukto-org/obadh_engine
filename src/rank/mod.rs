@@ -18,6 +18,7 @@ pub use ranker::{
 };
 
 use crate::autocorrect::FstCandidate;
+use crate::math::Libm;
 use crate::neural_text;
 use crate::safety;
 use crate::session::Session;
@@ -200,7 +201,7 @@ pub struct Item {
 }
 
 fn log_freq(f: u64) -> f32 {
-    (f as f64).ln_1p() as f32
+    (f as f64).libm_ln_1p() as f32
 }
 
 /// The candidates for the bar, best first.

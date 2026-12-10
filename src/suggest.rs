@@ -182,6 +182,7 @@ pub fn merge_offering(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::math::Libm;
     use crate::personal::{CacheParams, Event};
     use crate::session::Model;
     use std::sync::Arc;
@@ -250,7 +251,7 @@ mod tests {
         assert!(got[0].personal);
         // A word the model does not know scores by the cache alone: ln(a Q).
         let q = p.probability(Some(&w(3)), name, now);
-        let expect = (p.weight(now) * q).ln() as f32;
+        let expect = (p.weight(now) * q).libm_ln() as f32;
         assert!((got[0].score - expect).abs() < 1e-5);
         // After another word it is still offered, from its overall count.
         let elsewhere = format!("{} ", w(5));
@@ -336,7 +337,7 @@ mod tests {
         let prev = Some(w(3));
         let q =
             p.probability(prev.as_deref(), joined, t) + p.probability(prev.as_deref(), plain, t);
-        assert!((hits[0].score - (p.weight(t) * q).ln() as f32).abs() < 1e-5);
+        assert!((hits[0].score - (p.weight(t) * q).libm_ln() as f32).abs() < 1e-5);
         // Typed more the other way, the other spelling is shown.
         for _ in 0..5 {
             p.learn(&committed, plain, Event::TypedLiteral, false, t);

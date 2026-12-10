@@ -564,6 +564,7 @@ dependencies = [
  "criterion",
  "fst",
  "js-sys",
+ "libm",
  "memmap2",
  "serde",
  "serde_json",

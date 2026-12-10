@@ -33,6 +33,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 
+use crate::math::Libm;
 use crate::neural_text;
 use crate::safety;
 
@@ -176,7 +177,7 @@ fn decay(value: f64, from: u64, to: u64, half_life: f64) -> f64 {
     if to <= from {
         value
     } else {
-        value * (-((to - from) as f64) / half_life).exp2()
+        value * (-((to - from) as f64) / half_life).libm_exp2()
     }
 }
 
@@ -618,10 +619,10 @@ impl Personal {
         if a == 0.0 {
             return lm.unwrap_or(f32::NEG_INFINITY);
         }
-        let p_lm = lm.map_or(0.0, |l| f64::from(l).exp());
+        let p_lm = lm.map_or(0.0, |l| f64::from(l).libm_exp());
         let p = (1.0 - a) * p_lm + a * q;
         if p > 0.0 {
-            p.ln() as f32
+            p.libm_ln() as f32
         } else {
             f32::NEG_INFINITY
         }
