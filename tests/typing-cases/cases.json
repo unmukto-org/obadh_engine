@@ -19884,5 +19884,953 @@
         }
       }
     ]
+  },
+  {
+    "id": "emoji-word-replaces-open-word",
+    "category": "emoji",
+    "description": "Before the space, an emoji for the open word alone takes the word's place: রাগ and a tap on 😡 leave 😡, with no space and nothing learned (the word was the emoji's query).",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {
+      "autocorrection": false
+    },
+    "settings": {
+      "slots": 3,
+      "autoReplace": false
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "r": "র",
+        "ra": "রা",
+        "rag": "রাগ"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "রাগ": {
+          "words": 1,
+          "emoji": [
+            "😠",
+            "😡",
+            "💢"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "rag"
+        },
+        "expect": {
+          "text": "রাগ",
+          "cursor": 3,
+          "open": {
+            "keys": "rag",
+            "literal": "রাগ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "রাগ",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "tap",
+          "index": 2
+        },
+        "expect": {
+          "text": "😡",
+          "cursor": 2,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "😡",
+            "by": "emoji"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "emoji-phrase-keeps-words",
+    "category": "emoji",
+    "description": "Before the space, an emoji for a phrase follows it: শুভ কামনা and a tap on 🍀 give শুভ কামনা 🍀, and the phrase's last word is learned once as typed.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {
+      "autocorrection": false
+    },
+    "settings": {
+      "slots": 3,
+      "autoReplace": false
+    },
+    "start": {
+      "text": "শুভ ",
+      "cursor": 4
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "k": "ক",
+        "ka": "কা",
+        "kam": "কাম",
+        "kamo": "কাম",
+        "kamon": "কামন",
+        "kamona": "কামনা"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "শুভ কামনা": {
+          "words": 2,
+          "emoji": [
+            "🍀"
+          ]
+        },
+        "শুভ": {
+          "words": 1,
+          "emoji": [
+            "🌟"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "kamona"
+        },
+        "expect": {
+          "text": "শুভ কামনা",
+          "cursor": 9,
+          "open": {
+            "keys": "kamona",
+            "literal": "কামনা",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "কামনা",
+            "🍀"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "tap",
+          "index": 1
+        },
+        "expect": {
+          "text": "শুভ কামনা 🍀",
+          "cursor": 12,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "🍀",
+            "by": "emoji"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "শুভ ",
+              "word": "কামনা"
+            }
+          ],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "emoji-carry-after-space",
+    "category": "emoji",
+    "description": "After the space the committed word's emoji stay beside the next words, in place of the last next word, and a tap puts the emoji at the cursor: রাগ 😠.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {
+      "autocorrection": false
+    },
+    "settings": {
+      "slots": 3,
+      "autoReplace": false
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "r": "র",
+        "ra": "রা",
+        "rag": "রাগ"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {
+        "রাগ ": [
+          "করে",
+          "হয়",
+          "না"
+        ]
+      },
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "রাগ": {
+          "words": 1,
+          "emoji": [
+            "😠",
+            "😡",
+            "💢"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "rag"
+        },
+        "expect": {
+          "text": "রাগ",
+          "cursor": 3,
+          "open": {
+            "keys": "rag",
+            "literal": "রাগ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "রাগ",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "রাগ ",
+          "cursor": 4,
+          "open": null,
+          "offered": [
+            "করে",
+            "হয়",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "রাগ",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "রাগ"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "tap",
+          "index": 2
+        },
+        "expect": {
+          "text": "রাগ 😠",
+          "cursor": 6,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "😠",
+            "by": "emoji"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "emoji-carry-ends-at-next-letter",
+    "category": "emoji",
+    "description": "The next letter ends the committed word's emoji: they are not offered again after the next word commits.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {
+      "autocorrection": false
+    },
+    "settings": {
+      "slots": 3,
+      "autoReplace": false
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "r": "র",
+        "ra": "রা",
+        "rag": "রাগ",
+        "a": "আ"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {
+        "রাগ ": [
+          "করে",
+          "হয়",
+          "না"
+        ]
+      },
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "রাগ": {
+          "words": 1,
+          "emoji": [
+            "😠",
+            "😡",
+            "💢"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "rag"
+        },
+        "expect": {
+          "text": "রাগ",
+          "cursor": 3,
+          "open": {
+            "keys": "rag",
+            "literal": "রাগ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "রাগ",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "রাগ ",
+          "cursor": 4,
+          "open": null,
+          "offered": [
+            "করে",
+            "হয়",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "রাগ",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "রাগ"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "a"
+        },
+        "expect": {
+          "text": "রাগ আ",
+          "cursor": 5,
+          "open": {
+            "keys": "a",
+            "literal": "আ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "আ"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "রাগ আ ",
+          "cursor": 6,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "আ",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r2",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "রাগ ",
+              "word": "আ"
+            }
+          ],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "emoji-carry-after-punctuation",
+    "category": "emoji",
+    "description": "A mark that commits the word keeps its emoji offered, and a tap puts the emoji after the mark: রাগ,😠.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {
+      "autocorrection": false
+    },
+    "settings": {
+      "slots": 3,
+      "autoReplace": false
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "r": "র",
+        "ra": "রা",
+        "rag": "রাগ"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "রাগ": {
+          "words": 1,
+          "emoji": [
+            "😠",
+            "😡",
+            "💢"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "rag"
+        },
+        "expect": {
+          "text": "রাগ",
+          "cursor": 3,
+          "open": {
+            "keys": "rag",
+            "literal": "রাগ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "রাগ",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": ","
+        },
+        "expect": {
+          "text": "রাগ,",
+          "cursor": 4,
+          "open": null,
+          "offered": [
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "রাগ",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "রাগ"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "tap",
+          "index": 0
+        },
+        "expect": {
+          "text": "রাগ,😠",
+          "cursor": 6,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "😠",
+            "by": "emoji"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "emoji-carry-ends-at-cursor-move",
+    "category": "emoji",
+    "description": "Moving the cursor ends the committed word's emoji.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {
+      "autocorrection": false
+    },
+    "settings": {
+      "slots": 3,
+      "autoReplace": false
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "r": "র",
+        "ra": "রা",
+        "rag": "রাগ"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {
+        "রাগ ": [
+          "করে",
+          "হয়",
+          "না"
+        ]
+      },
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "রাগ": {
+          "words": 1,
+          "emoji": [
+            "😠",
+            "😡",
+            "💢"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "rag"
+        },
+        "expect": {
+          "text": "রাগ",
+          "cursor": 3,
+          "open": {
+            "keys": "rag",
+            "literal": "রাগ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "রাগ",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "রাগ ",
+          "cursor": 4,
+          "open": null,
+          "offered": [
+            "করে",
+            "হয়",
+            "😠",
+            "😡",
+            "💢"
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "রাগ",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "রাগ"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "moveCursor",
+          "cursor": 1
+        },
+        "expect": {
+          "text": "রাগ ",
+          "cursor": 1,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "emoji-whole-word-only",
+    "category": "emoji",
+    "description": "Word emoji are offered only for a whole word: keys typed right after রা make রাগ in the field, but the open word is গ, so no emoji is offered.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {
+      "autocorrection": false
+    },
+    "settings": {
+      "slots": 3,
+      "autoReplace": false
+    },
+    "start": {
+      "text": "রা",
+      "cursor": 2
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "g": "গ"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "রাগ": {
+          "words": 1,
+          "emoji": [
+            "😠",
+            "😡",
+            "💢"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "g"
+        },
+        "expect": {
+          "text": "রাগ",
+          "cursor": 3,
+          "open": {
+            "keys": "g",
+            "literal": "গ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "গ"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "emoji-carry-follows-replacement",
+    "category": "emoji",
+    "description": "The emoji offered after a commit are those of the word that committed: valo shows ভাল (no emoji), the gate commits ভালো, and ভালো's 👍 is offered.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "v": "ভ",
+        "va": "ভা",
+        "val": "ভাল",
+        "valo": "ভাল"
+      },
+      "answers": {
+        "valo": {
+          "literalFrequency": "7005",
+          "gate": [
+            {
+              "text": "ভালো",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "116866",
+              "confidence": 944
+            },
+            {
+              "text": "ভলো",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "18",
+              "confidence": 0
+            },
+            {
+              "text": "বলো",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "1168",
+              "confidence": 0
+            },
+            {
+              "text": "ভ্যালো",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "2",
+              "confidence": 0
+            }
+          ]
+        }
+      },
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": [],
+      "wordEmoji": {
+        "ভালো": {
+          "words": 1,
+          "emoji": [
+            "👍"
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "valo"
+        },
+        "expect": {
+          "text": "ভাল",
+          "cursor": 3,
+          "open": {
+            "keys": "valo",
+            "literal": "ভাল",
+            "replacement": "ভালো",
+            "protection": {
+              "literal": false,
+              "top": false
+            }
+          },
+          "offered": [
+            "ভাল",
+            "ভালো",
+            "ভলো"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "ভালো ",
+          "cursor": 5,
+          "open": null,
+          "offered": [
+            "👍"
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "ভালো",
+            "by": "gate"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 1,
+              "eventName": "autoKept",
+              "committed": "",
+              "word": "ভালো"
+            }
+          ],
+          "unlearn": []
+        }
+      }
+    ]
   }
 ]

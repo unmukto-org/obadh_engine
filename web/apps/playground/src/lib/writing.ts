@@ -365,7 +365,7 @@ export function mountFindField(el: HTMLInputElement): () => void {
   let attached: ObadhField | null = null;
   const stop = derived([client, language], ([obadh, lang]) => (lang === 'bn' ? obadh : null)).subscribe((obadh) => {
     attached?.detach();
-    attached = obadh ? attach(el, obadh, { learn: false, smartPunctuation: false }) : null;
+    attached = obadh ? attach(el, obadh, { learn: false, smartPunctuation: false, wordEmoji: false }) : null;
   });
   return () => {
     stop();

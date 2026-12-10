@@ -8,7 +8,7 @@ and a model update does not change the expected results.
 
 | file | what it holds |
 |---|---|
-| `cases.json` | 151 cases, a JSON array |
+| `cases.json` | 159 cases, a JSON array |
 | `gate.json` | the automatic replacement rule, every threshold and constant, with source lines |
 | `SOURCES.md` | for every case id, the iOS code and tests it is derived from |
 
@@ -47,6 +47,7 @@ The stub answers only from the case's `engine` object.
 | answer for keys | `engine.answers[keys]`, an object `{literalFrequency, gate, display}`. `literalFrequency` is the literal's lexicon frequency as a decimal string (0 when the literal is not a lexicon word). `gate` is the generator's ordered list of Corrections, at most `slots + 1` long. `display`, present only in one constructed case, is the list of texts the bar merges when it differs from the gate texts; when it is absent the bar uses the gate texts. |
 | alternatives for a committed word | `engine.alternatives[word]`, as the engine returns them: the word itself may come first, and the input layer drops it. A word that is absent has none. |
 | next words | `engine.nextWords[contextBefore]`, keyed by the whole text before the cursor. A context that is absent has none. |
+| word emoji for a text | `engine.wordEmoji[text]`, an object `{words, emoji}`, keyed by the text the input layer asks about (the text before the cursor, or before a committed word's end). `words` is how many words the match covers. A text that is absent, or a case without `wordEmoji`, has none: `{words: 0, emoji: []}`. The answers were read from the reviewed word emoji map (`data/emoji/map.tsv`). |
 | smiley lookup | `engine.smileys[keys]`, an object `{emoji, prefix}`: `emoji` is the smiley's emoji or null, `prefix` says whether some smiley starts with these keys (a smiley is a prefix of itself). Keys that are absent are no smiley and no prefix. |
 | is a word protected | true when the word is in `engine.protected`, or was learned earlier in the same case with event 3 (`keptLiteral`) or 4 (`undo`). Engine design 5.3 also protects a word absent from the lexicon after three close typed commits; no case reaches that. |
 | learn | returns a receipt. Cases name receipts `r1`, `r2`, and so on, in the order learn is called within the case; the consumer maps each label to the receipt its call returned. |
@@ -76,7 +77,7 @@ Every gate record has the wasm camelCase shape:
 | field | meaning |
 |---|---|
 | `id` | unique, stable name |
-| `category` | `commit`, `khandaTa`, `deletion`, `loanword`, `smiley`, `gate`, `undo`, `protected`, `tap`, `field`, `literalMode` or `composition` |
+| `category` | `commit`, `khandaTa`, `deletion`, `loanword`, `smiley`, `emoji`, `gate`, `undo`, `protected`, `tap`, `field`, `literalMode` or `composition` |
 | `description` | one line saying what the case checks and any assumption it makes |
 | `appliesTo` | platforms the case holds for: `ios`, `web` |
 | `field` | the field kind (see "Field kinds") |
@@ -94,7 +95,7 @@ Cursor positions are offsets in UTF-16 code units from the start of the text.
 | event | meaning |
 |---|---|
 | `{"type": "insert", "text": s}` | the keys that produce the characters of `s` are pressed in order. Letters a to z and A to Z are letter keys; every other character is the key that types it. The characters are what the keys produce in that field. |
-| `{"type": "insert", "text": s, "answer": "pending"}` | as above, and the engine's answer for the open word does not arrive |
+| `{"type": "insert", "text": s, "answer": "pending"}` | as above, and the engine's answer for the open word and its word emoji do not arrive |
 | `{"type": "space"}` | the space key |
 | `{"type": "space", "quick": true}` | the space key within 0.35 s of a previous space key press |
 | `{"type": "enter"}` | the Return key; the host inserts a newline (a textarea; a single-line field whose Return submits differs) |
@@ -120,7 +121,7 @@ says when it happens.
 | `open.literal` | what the field shows for the open word: the engine's literal, the keys as typed for a smiley or literal-mode token, or a smart opening quote for an apostrophe at a word boundary |
 | `open.replacement` | what a commit inserts instead of the literal (an exact loanword or the gate's replacement), or null |
 | `open.protection` | null until an answer has been applied to the open word; then `{literal, top}`: whether the literal is protected, and whether the first gate record that differs from the literal is protected (null when there is no such record) |
-| `offered` | the text entries of the bar, in order (the emoji strip is not part of the cases) |
+| `offered` | the entries of the bar, in order: the text entries, then any word emoji (at most three), which take the last text slot while two text entries always stay. A tap's index counts across both. |
 | `quoted` | the entry the bar shows in quotes as "keep my spelling", or null |
 | `committed` | null, or `{word, by}` for a commit that happened during the event |
 | `undo` | null, or `{removed, restored}` when the event undid an automatic replacement |
@@ -138,6 +139,7 @@ says when it happens.
 | `tapLiteral` | a tap committed the literal |
 | `alternative` | a tap replaced the committed word at the cursor |
 | `nextWord` | a tap inserted a next word |
+| `emoji` | a tap took a word emoji: in place of the open word, after a phrase, or at the cursor after a commit |
 
 A learn entry's `committed` is the text before the word, from the start of the field. `event` is
 the engine's event code and `eventName` the wasm name:
@@ -219,6 +221,11 @@ Everything the cases check is app policy, applied by the input layer to those an
   loanword; the web commits the literal. `loanword-before-answer` is therefore iOS only. Both
   commit the literal for every other word (`gate-refuse-before-answer`).
 - Tab belongs to iOS only; on the web Tab moves focus.
+- Word emoji cases are web only until the iOS keyboard takes word emoji from the engine. They
+  follow iOS where iOS has an answer (a word's emoji replace it; after a commit they stay offered
+  until the next letter; a tap ends the offer) and two decisions iOS has no code for: an emoji for
+  a phrase follows the phrase (owner decision, 2026-12-10), and the offer after a commit belongs to
+  the word that committed, so a replacement is looked up again (iOS keeps the typed word's).
 - iOS learns through its own store and has no receipts. The event codes above are the engine's
   (design 5.1). Unlearning a replacement's receipt on undo comes from the engine and web designs.
 - Host deletion: a backspace on committed text removes one Unicode scalar in the iOS test host,
@@ -227,7 +234,7 @@ Everything the cases check is app policy, applied by the input layer to those an
 - The host reports the whole text before and after the cursor, as the iOS test host does. Real
   iOS hosts may report only part of it; the cases do not cover that.
 
-Not covered: the word emoji strip, swipe typing, the long-press letter choices, iPad flick
+Not covered: emoji skin tones, swipe typing, the long-press letter choices, iPad flick
 secondaries, cursor dragging on the space bar, voice typing, and a held backspace deleting whole
 words of committed text.
 

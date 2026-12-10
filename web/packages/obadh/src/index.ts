@@ -73,8 +73,8 @@ export interface StartOptions {
    */
   fullModel?: 'auto' | 'later';
   /**
-   * Load the word emoji file (`bn_emoji.bin`) with tier 1, for `emoji()`. Off by default: a set's
-   * word emoji file is left out unless asked for.
+   * Load the word emoji file (`bn_emoji.bin`) with tier 1, for `wordEmoji()` and the typing layer's
+   * emoji offers. Off by default: a set's word emoji file is left out unless asked for.
    */
   wordEmoji?: boolean;
 }

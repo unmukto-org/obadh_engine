@@ -10,20 +10,26 @@ declare global {
 }
 
 /**
- * Starts the library with the test bundle (both tiers loaded), puts `html` in the page and
- * attaches to its first field with `options`. In the test bundle, `ani` types আনি, a rare word
- * the gate replaces with আমি, and `server` is an exact loanword (সার্ভার).
+ * Starts the library with the test bundle (both tiers loaded) and `start` options, puts `html` in
+ * the page and attaches to its first field with `options`. In the test bundle, `ani` types আনি, a
+ * rare word the gate replaces with আমি, and `server` is an exact loanword (সার্ভার); its word
+ * emoji file has আমি 🙋, শুভ ✨ and শুভ কামনা 🍀.
  */
-async function setup(page: Page, options: Record<string, unknown> = {}, html = '<textarea id="field"></textarea>') {
+async function setup(
+  page: Page,
+  options: Record<string, unknown> = {},
+  html = '<textarea id="field"></textarea>',
+  start: Record<string, unknown> = {},
+) {
   await page.goto('/');
   await page.evaluate(
-    async ([options, html, client]) => {
+    async ([options, html, client, start]) => {
       const lib = await import('/dist/index.js' as string);
       const input = await import('/dist/input/index.js' as string);
       input.defineObadhBar();
       document.body.innerHTML = `${html}<obadh-bar id="bar"></obadh-bar>`;
       const models = await (await fetch(`/models/manifest.json?client=${client}`)).json();
-      window.obadh = await lib.start({ models, personal: null });
+      window.obadh = await lib.start({ models, personal: null, ...start });
       await window.obadh.ready(2);
       window.seen = [];
       window.attachTo = (selector, extra = {}) => {
@@ -33,7 +39,7 @@ async function setup(page: Page, options: Record<string, unknown> = {}, html = '
       };
       window.attachTo('#field');
     },
-    [options, html, test.info().testId] as const,
+    [options, html, test.info().testId, start] as const,
   );
   await page.focus('#field');
 }
@@ -282,4 +288,37 @@ test("a phone keyboard's composed word becomes keys when it ends", async ({ page
   expect(await page.evaluate(() => window.field.open?.keys)).toBe('ami');
   await page.keyboard.type(' ');
   expect(await value(page)).toBe('আমি ');
+});
+
+test('an emoji takes the word it was offered for, and follows a phrase', async ({ page }) => {
+  await setup(page, {}, undefined, { wordEmoji: true });
+  await page.keyboard.type('ami');
+  await expect.poll(() => options(page)).toContain('🙋');
+  await page.locator('#bar [role=option]', { hasText: '🙋' }).first().click();
+  expect(await value(page)).toBe('🙋');
+  await page.keyboard.type(' shubho kamona');
+  await expect.poll(() => options(page)).toContain('🍀');
+  await page.locator('#bar [role=option]', { hasText: '🍀' }).click();
+  expect(await value(page)).toBe('🙋 শুভ কামনা 🍀');
+  await expect(page.locator('#field')).toBeFocused();
+});
+
+test("after the space the word's emoji stay until the next letter", async ({ page }) => {
+  await setup(page, {}, undefined, { wordEmoji: true });
+  await page.keyboard.type('ami ');
+  await expect.poll(() => options(page)).toContain('🙋');
+  await page.keyboard.type('k');
+  await expect.poll(() => options(page)).not.toContain('🙋');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('shubho ');
+  await expect.poll(() => options(page)).toContain('✨');
+  await page.locator('#bar [role=option]', { hasText: '✨' }).click();
+  expect(await value(page)).toBe('আমি শুভ ✨');
+});
+
+test('no word emoji without the word emoji file', async ({ page }) => {
+  await setup(page);
+  await page.keyboard.type('ami');
+  await answered(page);
+  expect(await options(page)).not.toContain('🙋');
 });

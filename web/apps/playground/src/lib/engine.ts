@@ -211,6 +211,7 @@ async function boot(): Promise<void> {
       models: manifest ?? false,
       signal: downloads.signal,
       fullModel: saveData ? 'later' : 'auto',
+      wordEmoji: true,
     });
   } catch (error) {
     if (boot !== boots) return;

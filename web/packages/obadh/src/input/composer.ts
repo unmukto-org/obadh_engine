@@ -2,7 +2,8 @@
 // and what is learned. It is the behaviour the shared typing cases state (tests/typing-cases), as a
 // synchronous state machine over a model of the field: the DOM layer (attach.ts) feeds it events
 // and engine answers and writes its text back. The engine's own output (literals, the generator's
-// list, smileys, protection) comes in through `ComposerEngine` and `answer()`.
+// list, smileys, protection, word emoji) comes in through `ComposerEngine`, `answer()` and the
+// other answer methods.
 import type { Correction } from '../../wasm/obadh.js';
 import { gateReplaces, allowsCorrectionOf } from './gate.js';
 
@@ -38,6 +39,8 @@ export interface ComposerSettings {
    * (default true). With false, it is offered like any other correction.
    */
   loanwords?: boolean;
+  /** Offer emoji for the word or phrase before the cursor (default true). */
+  wordEmoji?: boolean;
 }
 
 /** The engine's synchronous answers. */
@@ -78,7 +81,13 @@ export interface LearnCall {
   word: string;
 }
 
-export type CommitBy = 'literal' | 'gate' | 'loanword' | 'tap' | 'tapLiteral' | 'alternative' | 'nextWord';
+export type CommitBy = 'literal' | 'gate' | 'loanword' | 'tap' | 'tapLiteral' | 'alternative' | 'nextWord' | 'emoji';
+
+/** The engine's word emoji for a text: how many of its last words the match covers, and the emoji. */
+export interface EmojiAnswer {
+  words: number;
+  emoji: string[];
+}
 
 /** What an event did, besides the text. */
 export interface EventResult {
@@ -113,6 +122,8 @@ export interface Wants {
   alternatives: string | null;
   /** Next words after the text before the cursor. */
   nextWords: string | null;
+  /** Word emoji for this text: the text before the cursor or before a committed word's end, ending with a word. */
+  emoji: string | null;
 }
 
 // ------------------------------------------------------------------------------- field policy
@@ -125,6 +136,7 @@ interface Policy {
   allowsCursorCorrections: boolean;
   allowsLearning: boolean;
   allowsSmileys: boolean;
+  allowsWordEmoji: boolean;
   smartQuotes: boolean;
   smartDashes: boolean;
   smartSpacing: boolean;
@@ -148,6 +160,7 @@ function policyOf(kind: FieldKind, o: FieldOptions): Policy {
     allowsCursorCorrections: allowsCorrections && o.spellCheck !== false,
     allowsLearning: usesBangla && !personName,
     allowsSmileys: prose && o.autocorrection !== false && !personName,
+    allowsWordEmoji: usesBangla && !personName,
     smartQuotes: prose && o.smartQuotes !== false,
     smartDashes: prose && o.smartDashes !== false,
     smartSpacing: prose && o.smartSpacing !== false,
@@ -239,6 +252,9 @@ interface Undo {
 /** A shown bar entry while a word is open: deterministic (the literal) or offered. */
 type Entry = [text: string, det: boolean];
 
+/** The emoji the bar shows at most. */
+const EMOJI_SHOWN = 3;
+
 export class Composer {
   text: string;
   cursor: number;
@@ -264,6 +280,12 @@ export class Composer {
   // Answers for the bar without an open word.
   private alternativesFor: { word: string; list: string[] } | null = null;
   private nextWordsFor: { context: string; list: string[] } | null = null;
+  private emojiFor: { text: string; answer: EmojiAnswer } | null = null;
+  /**
+   * After a commit, the text up to the committed word's end: the bar keeps offering its emoji
+   * beside the next words until the next key other than a space, a tap, or any outside change.
+   */
+  private carry: string | null = null;
 
   constructor(
     private readonly engine: ComposerEngine,
@@ -353,6 +375,16 @@ export class Composer {
     this.nextWordsFor = { context, list };
   }
 
+  /** Word emoji for `text`, as `wants().emoji` asked; shown only while it is still the text asked for. */
+  wordEmoji(text: string, answer: EmojiAnswer): void {
+    this.emojiFor = { text, answer };
+  }
+
+  /** The model changed: word emoji answers from the one before are asked again. */
+  modelChanged(): void {
+    this.emojiFor = null;
+  }
+
   // ----------------------------------------------------------------------------- state
 
   get open(): OpenWord | null {
@@ -369,6 +401,11 @@ export class Composer {
   /** What the bar offers. */
   offered(): Offer[] {
     if (!this.suggests()) return [];
+    return this.withEmoji(this.textOffers());
+  }
+
+  /** The bar's text entries, without word emoji. */
+  private textOffers(): Offer[] {
     if (this.keys !== '') {
       return this.active().map(([text, det], i) => ({
         text,
@@ -392,6 +429,37 @@ export class Composer {
       .map((text) => ({ text, kind: 'next' }));
   }
 
+  /** Word emoji go after the text entries and take the last text slot, as on iOS; two text entries always stay. */
+  private withEmoji(texts: Offer[]): Offer[] {
+    const emoji = this.emojiShown();
+    if (emoji === null) return texts;
+    return [
+      ...texts.slice(0, Math.max(2, this.settings.slots - 1)),
+      ...emoji.emoji.slice(0, EMOJI_SHOWN).map((text): Offer => ({ text, kind: 'emoji' })),
+    ];
+  }
+
+  /** The text whose word emoji the bar offers now, or null. */
+  private emojiText(): string | null {
+    if (!this.p.allowsWordEmoji || this.settings.wordEmoji === false) return null;
+    if (this.keys === '') return this.carry;
+    if (this.isSmiley() || this.literalInput || this.preview() === '') return null;
+    // Only a whole word: nothing attached to it on either side of the open word.
+    const start = this.cursor - this.composed.length;
+    const previous = lastChar(this.text.slice(0, start));
+    const next = Array.from(this.text.slice(this.cursor, this.cursor + 2))[0];
+    if (previous !== '' && !isBoundary(previous)) return null;
+    if (next !== undefined && !isBoundary(next)) return null;
+    return this.before();
+  }
+
+  /** The word emoji answer for the text now, when it has emoji. */
+  private emojiShown(): EmojiAnswer | null {
+    const text = this.emojiText();
+    if (text === null || this.emojiFor?.text !== text || this.emojiFor.answer.emoji.length === 0) return null;
+    return this.emojiFor.answer;
+  }
+
   /** The entry the bar shows in quotes as "keep my spelling", or null. */
   quoted(): string | null {
     if (this.keys === '') return null;
@@ -400,19 +468,22 @@ export class Composer {
 
   /** What the bar needs from the engine now. */
   wants(): Wants {
-    const none: Wants = { answer: null, alternatives: null, nextWords: null };
+    const none: Wants = { answer: null, alternatives: null, nextWords: null, emoji: null };
     if (!this.suggests()) return none;
+    const text = this.emojiText();
+    const emoji = text !== null && this.emojiFor?.text !== text ? text : null;
     if (this.keys !== '') {
-      if (this.resolved || !this.p.allowsCorrections || this.isSmiley() || this.literalInput) return none;
-      return { ...none, answer: { keys: this.keys, committed: this.text.slice(0, this.cursor - this.composed.length) } };
+      if (this.resolved || !this.p.allowsCorrections || this.isSmiley() || this.literalInput) return { ...none, emoji };
+      return { ...none, emoji, answer: { keys: this.keys, committed: this.text.slice(0, this.cursor - this.composed.length) } };
     }
     const before = this.before();
-    if (!/\S/u.test(before)) return none;
+    if (!/\S/u.test(before)) return { ...none, emoji };
     const word = cursorWord(before, this.text.slice(this.cursor));
     if (word) {
-      return this.p.allowsCursorCorrections && this.alternativesFor?.word !== word[0] ? { ...none, alternatives: word[0] } : none;
+      const alternatives = this.p.allowsCursorCorrections && this.alternativesFor?.word !== word[0] ? word[0] : null;
+      return { ...none, emoji, alternatives };
     }
-    return this.nextWordsFor?.context === before ? none : { ...none, nextWords: before };
+    return { ...none, emoji, nextWords: this.nextWordsFor?.context === before ? null : before };
   }
 
   // ----------------------------------------------------------------------------- internals
@@ -614,7 +685,10 @@ export class Composer {
     const start = this.cursor - this.composed.length;
     const before = this.text.slice(0, start);
     const keys = this.keys;
+    const offersEmoji = this.emojiText() !== null;
     const [committed, by] = this.commitInput(this.p.allowsCorrections)!;
+    // The emoji stay offered for the word as it commits; a correction is looked up again.
+    this.carry = offersEmoji && committed !== '' ? before + committed : null;
     if (committed && committed !== this.composed) this.setComposition(committed);
     if (trailing) this.insert(trailing);
     this.composed = '';
@@ -632,6 +706,7 @@ export class Composer {
   private pressCharacter(c: string): void {
     if (this.p.numeric) return;
     this.undo = null;
+    this.carry = null;
     this.prepareInput(c);
     if (this.canAppendSmiley(c)) {
       this.append(c);
@@ -657,6 +732,7 @@ export class Composer {
     if (this.p.numeric && !/^[0-9]$/.test(c)) return;
     const terminator = TERMINATORS.has(c) && this.p.usesBangla;
     this.undo = null;
+    this.carry = null;
     this.prepareInput(c);
     if (!terminator && this.canAppendSmiley(c)) {
       this.append(c);
@@ -709,12 +785,14 @@ export class Composer {
   private pressEnter(glyph: string): void {
     if (this.p.numeric) return;
     this.undo = null;
+    this.carry = null;
     this.commitOpen();
     this.insert(glyph);
     this.previousSpace = false;
   }
 
   private pressBackspace(unit: 'character' | 'word'): void {
+    this.carry = null;
     if (this.keys !== '') {
       if (unit === 'character') {
         if (this.deleteKey()) {
@@ -752,8 +830,17 @@ export class Composer {
 
   private tapEntry(index: number): void {
     if (!this.suggests()) return;
+    const offer = this.offered()[index];
+    if (!offer) return;
+    // Word emoji never show beside a smiley, so with them on show every emoji entry is one.
+    const wordEmoji = offer.kind === 'emoji' && this.emojiShown() !== null;
     this.undo = null;
+    this.carry = null;
     if (this.keys !== '') {
+      if (wordEmoji) {
+        this.pickWordEmoji(offer.text);
+        return;
+      }
       const entry = this.active()[index];
       if (!entry) return;
       const [text, keeps] = entry;
@@ -769,8 +856,12 @@ export class Composer {
       this.result.committed = { word: text, by: keeps ? 'tapLiteral' : 'tap', keys };
       return;
     }
-    const offer = this.offered()[index];
-    if (!offer) return;
+    if (wordEmoji) {
+      // After a commit the emoji goes in at the cursor; the words stay.
+      this.insert(offer.text);
+      this.result.committed = { word: offer.text, by: 'emoji', keys: null };
+      return;
+    }
     const word = cursorWord(this.before(), this.text.slice(this.cursor));
     if (word && offer.kind === 'alternative') {
       this.cursor += word[2].length;
@@ -790,8 +881,33 @@ export class Composer {
     this.result.committed = { word: offer.text, by: 'nextWord', keys: null };
   }
 
+  /**
+   * An emoji picked for the open word. A match of the word alone takes the word's place, and neither
+   * is learned: the word was the emoji's query. A phrase stays as it shows, the open word as its
+   * literal (a correction never changes the phrase the emoji was offered for), and the emoji follows it.
+   */
+  private pickWordEmoji(emoji: string): void {
+    const words = this.emojiShown()?.words ?? 1;
+    const keys = this.keys;
+    const literal = this.preview();
+    const before = this.text.slice(0, this.cursor - this.composed.length);
+    this.clearInput();
+    if (words <= 1) {
+      this.setComposition('');
+      this.composed = '';
+      this.insert(emoji);
+    } else {
+      this.setComposition(literal);
+      this.composed = '';
+      this.insert(this.p.smartSpacing ? ' ' + emoji : emoji);
+      this.learn(0, before, literal);
+    }
+    this.result.committed = { word: emoji, by: 'emoji', keys };
+  }
+
   private resetBookkeeping(): void {
     this.clearInput();
+    this.carry = null;
     this.undo = null;
     this.composed = '';
     this.oov = false;

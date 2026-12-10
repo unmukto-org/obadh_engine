@@ -87,7 +87,7 @@ export interface PlaygroundContent {
     tabs: Record<'candidates' | 'next' | 'timings' | 'raw', string>;
     untracked: string;
     typing: string;
-    committedBy: Record<'literal' | 'gate' | 'loanword' | 'tap' | 'tapLiteral' | 'alternative' | 'nextWord' | 'left', string>;
+    committedBy: Record<'literal' | 'gate' | 'loanword' | 'tap' | 'tapLiteral' | 'alternative' | 'nextWord' | 'emoji' | 'left', string>;
     keys: string;
     waiting: string;
     needsLexicon: string;
@@ -268,6 +268,7 @@ export const playground: PlaygroundContent = {
       tapLiteral: 'Kept as typed',
       alternative: 'Swapped',
       nextWord: 'Next word',
+      emoji: 'Emoji',
       left: 'Left open',
     },
     keys: 'Keys',

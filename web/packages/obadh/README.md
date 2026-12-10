@@ -87,7 +87,8 @@ last three words, the longest phrase with emoji wins (শুভ জন্মদ�
 punctuation or a digit ends a phrase. `words` is how many words the match covers, so an app that
 replaces the typed word with a tapped emoji can insert after a phrase instead; `emoji` is best
 first, at most three. Before the word emoji file loads, or with no match, `words` is 0 and `emoji`
-is empty. What to offer and when is the app's choice; the engine learns from neither.
+is empty. The engine learns from neither; [typing in a field](#typing-in-a-field) offers them in
+the bar.
 
 ## Typing in a field
 
@@ -133,6 +134,7 @@ frameworks that control a field's value see them.
 | `learn` | `true` | teach the personal store what is committed and chosen |
 | `smartPunctuation` | `true` | curly quotes, `--` to a dash, `...` to an ellipsis, a double space to a dari |
 | `showKeys` | `false` | the open word's Roman keys on a second line of its entry (`[data-part=detail]`) |
+| `wordEmoji` | `true` | emoji for the word or phrase being typed, when the word emoji file is loaded |
 
 With `autoReplace` off the bar offers corrections and nothing is replaced. With it on, a word
 commits as the generator's top correction when the shared rule accepts it
@@ -140,8 +142,17 @@ commits as the generator's top correction when the shared rule accepts it
 and a backspace right after the commit restores the word as typed, once, and teaches the store to
 keep it. A word committed before the engine has answered commits as typed.
 
+With the word emoji file loaded (`start({ wordEmoji: true })`), the bar ends with up to three emoji
+for the word or phrase before the caret, in place of its last text entry (two text entries always
+stay), as on the Obadh keyboards. Before the space, an emoji for the word alone takes the word's
+place (`রাগ` to 😠), and an emoji for a phrase follows it (`শুভ কামনা` to `শুভ কামনা 🍀`). After a
+commit the emoji of the committed word or phrase stay beside the next words, and taking one puts it
+at the caret; they go at the next key other than a space, any tap, and any change the field did not
+make. Neither the emoji nor a word it replaced is learned; a phrase's last word is learned as
+typed. The `commit` event reports an emoji taken with `by: 'emoji'`.
+
 Password, email, URL, number and one-time-code fields are left alone. Name fields type Bangla but
-never replace or learn. Search fields have no double-space dari.
+never replace or learn, and offer no word emoji. Search fields have no double-space dari.
 
 `field.open` is the word being typed, `field.offered` what the bar shows and `field.ranking` the
 engine's answer for the open word; the `change` event follows each of them, `commit` reports each

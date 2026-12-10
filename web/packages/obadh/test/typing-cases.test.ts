@@ -33,6 +33,7 @@ interface Case {
     nextWords: Record<string, string[]>;
     smileys: Record<string, { emoji: string | null; prefix: boolean }>;
     protected: string[];
+    wordEmoji?: Record<string, { words: number; emoji: string[] }>;
   };
   steps: { event: Event; expect: Expect }[];
 }
@@ -140,6 +141,9 @@ function play(c: Case): Expect[] {
     }
     if (wants.alternatives !== null) composer.alternatives(wants.alternatives, c.engine.alternatives[wants.alternatives] ?? []);
     if (wants.nextWords !== null) composer.nextWords(wants.nextWords, c.engine.nextWords[wants.nextWords] ?? []);
+    if (wants.emoji !== null && !pending) {
+      composer.wordEmoji(wants.emoji, c.engine.wordEmoji?.[wants.emoji] ?? { words: 0, emoji: [] });
+    }
     const committed = results.map((r) => r.committed).filter((x) => x !== null);
     const undo = results.map((r) => r.undo).filter((x) => x !== null);
     out.push({

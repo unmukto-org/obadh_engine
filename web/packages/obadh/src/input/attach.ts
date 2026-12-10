@@ -32,6 +32,11 @@ export interface AttachOptions {
   smartPunctuation?: boolean;
   /** Show the open word's Roman keys under its entry in the bar (default false). */
   showKeys?: boolean;
+  /**
+   * Offer emoji for the word or phrase being typed, and for the one just committed, when the word
+   * emoji file is loaded (`start({ wordEmoji: true })`; default true).
+   */
+  wordEmoji?: boolean;
 }
 
 /** A field Obadh types in. Events: `change` when the open word or the bar changes, `commit`, and `error`. */
@@ -64,6 +69,8 @@ export interface CommitDetail {
 
 /** The engine reads at most this much committed text; longer text is cut to its end first. */
 const COMMITTED_UNITS = 4096;
+/** A word emoji key is at most three words: the lookup is sent this much of the text's end, cut at a space. */
+const EMOJI_CONTEXT_UNITS = 256;
 /** A second space within this time after a space is a double space (dari). */
 const DOUBLE_SPACE_MS = 350;
 /** Receipts kept for undo. Only the latest commit can be undone. */
@@ -141,7 +148,7 @@ class Field extends EventTarget implements ObadhField {
       },
       this.kind,
       fieldOptions,
-      { slots: this.slots, autoReplace, loanwords: options.loanwords ?? autoReplace },
+      { slots: this.slots, autoReplace, loanwords: options.loanwords ?? autoReplace, wordEmoji: options.wordEmoji ?? true },
       { text: element.value, cursor: element.selectionEnd ?? element.value.length },
     );
     if (!this.composer.composes) {
@@ -169,7 +176,10 @@ class Field extends EventTarget implements ObadhField {
     on(element.ownerDocument, 'selectionchange', () => {
       if (element.ownerDocument.activeElement === element) this.changed();
     });
-    on(obadh, 'parts', () => this.refresh());
+    on(obadh, 'parts', () => {
+      this.composer.modelChanged();
+      this.refresh();
+    });
     if (this.bar) on(this.bar, 'choose', (e: CustomEvent<BarChoice>) => this.choose(e.detail.index));
     this.refresh();
   }
@@ -481,6 +491,17 @@ class Field extends EventTarget implements ObadhField {
         })
         .catch((e: unknown) => this.fail(e));
     }
+    if (wants.emoji !== null && this.obadh.parts?.wordEmoji === 'Ok') {
+      const text = wants.emoji;
+      this.obadh
+        .wordEmoji(emojiContext(text))
+        .then((answer) => {
+          if (revision !== this.revision) return;
+          this.composer.wordEmoji(text, answer);
+          this.render();
+        })
+        .catch((e: unknown) => this.fail(e));
+    }
     if (wants.nextWords !== null && this.obadh.tier > 0 && this.session) {
       const context = wants.nextWords;
       this.session
@@ -565,6 +586,17 @@ function tail(text: string): string {
   if (text.length <= COMMITTED_UNITS) return text;
   const cut = text.slice(-COMMITTED_UNITS);
   return isLowSurrogate(cut.charCodeAt(0)) ? cut.slice(1) : cut;
+}
+
+/**
+ * The end of `text` a word emoji lookup needs: its last words, never a word cut short (a cut word's
+ * end could itself be a key). Empty when the last word alone is longer than the bound.
+ */
+function emojiContext(text: string): string {
+  if (text.length <= EMOJI_CONTEXT_UNITS) return text;
+  const cut = text.slice(-EMOJI_CONTEXT_UNITS);
+  const space = cut.search(/\s/u);
+  return space < 0 ? '' : cut.slice(space);
 }
 
 function isLowSurrogate(code: number): boolean {

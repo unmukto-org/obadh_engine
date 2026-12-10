@@ -2038,3 +2038,51 @@ Engine fixture answers marked `"answersFrom": "engine"` were read from the engin
 - ObadhKeyboard/Sources/KeyboardViewController.swift:2916-2955 (observeCommittedToken)
 - obadh_engine docs/design/engine-1.0.md section 5.1 (learn events, receipts)
 - obadh_engine src/personal.rs:40-54 (Event codes)
+
+## emoji
+
+### emoji-word-replaces-open-word
+
+- ObadhKeyboard/Sources/KeyboardViewController.swift:3996-4020 (acceptEmojiSuggestion)
+- Shared/Sources/Keyboard/SuggestionBarView.swift:87-94 (three emoji, textSlotCount)
+- Shared/Sources/Engine/KeyboardComposer.swift:306 (emoji for the literal; none for a smiley or literal input)
+- obadh_engine docs/design/emoji-1.0.md section 3 (word emoji lookup); data/emoji/map.tsv
+
+### emoji-phrase-keeps-words
+
+- ObadhKeyboard/Sources/KeyboardViewController.swift:3996-4020 (acceptEmojiSuggestion)
+- owner decision 2026-12-10: an emoji for a phrase follows the phrase
+- obadh_engine docs/design/emoji-1.0.md section 3 (word emoji lookup); data/emoji/map.tsv
+
+### emoji-carry-after-space
+
+- ObadhKeyboard/Sources/KeyboardViewController.swift:2690-2693 (commitActiveInputIfNeeded, carriedEmojis)
+- Shared/Sources/Keyboard/SuggestionBarView.swift:87-94 (three emoji, textSlotCount)
+- ObadhKeyboard/Sources/KeyboardViewController.swift:4013-4015 (taking the offer ends it)
+- obadh_engine docs/design/emoji-1.0.md section 3 (word emoji lookup); data/emoji/map.tsv
+
+### emoji-carry-ends-at-next-letter
+
+- ObadhKeyboard/Sources/KeyboardViewController.swift:2690-2693 (commitActiveInputIfNeeded, carriedEmojis)
+- ObadhKeyboard/Sources/KeyboardViewController.swift:2073-2075 (the next letter clears carriedEmojis)
+
+### emoji-carry-after-punctuation
+
+- ObadhKeyboard/Sources/KeyboardViewController.swift:2690-2693 (commitActiveInputIfNeeded, carriedEmojis)
+- ObadhKeyboard/Sources/KeyboardViewController.swift:3904-3908 (didSelectEmoji inserts at the cursor)
+
+### emoji-carry-ends-at-cursor-move
+
+- ObadhKeyboard/Sources/KeyboardViewController.swift:2690-2693 (commitActiveInputIfNeeded, carriedEmojis)
+- obadh_engine docs/design/web-1.0.md section 2.6 (word emoji: any change the composer did not make ends the offer)
+
+### emoji-whole-word-only
+
+- Shared/Sources/Engine/KeyboardComposer.swift:306 (emoji for the literal; none for a smiley or literal input)
+- obadh_engine docs/design/emoji-1.0.md section 3 (the caller passes text that ends where a word ends)
+
+### emoji-carry-follows-replacement
+
+- ObadhKeyboard/Sources/KeyboardViewController.swift:2690-2693 (commitActiveInputIfNeeded, carriedEmojis)
+- Shared/Sources/Engine/KeyboardComposer.swift:150-182 (resolveAutocorrectTarget)
+- obadh_engine docs/design/web-1.0.md section 2.6 (the offer after a commit is looked up for the word that committed)
