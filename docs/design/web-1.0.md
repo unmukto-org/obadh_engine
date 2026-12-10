@@ -265,8 +265,10 @@ policy.
 - The candidate bar is a custom element, `<obadh-bar>`: a `listbox` the field controls as a
   combobox (`aria-activedescendant`). Arrow keys choose and Escape closes only while the list is
   active; digits type digits unless the list is active. Tab is never taken: it moves focus, as
-  everywhere on the web. Touch and a screen reader are tested paths. Styling is through CSS custom
-  properties and `::part`.
+  everywhere on the web. Touch and a screen reader are tested paths. The options are the element's
+  own children, not shadow content, because the field's `aria-activedescendant` must reach them and
+  an ID reference does not cross into a shadow root; styling is through CSS custom properties and
+  plain selectors on the options (`obadh-bar [data-kind=literal]`).
 - Writing text: `setRangeText` with an `input` event, so controlled fields of frameworks see the
   edit. `execCommand('insertText')`, which keeps the browser's undo, is an optional adapter behind
   a reentrancy guard and its own tests; browser undo is promised only where those tests pass.
