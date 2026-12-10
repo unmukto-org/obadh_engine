@@ -97,6 +97,10 @@ field.addEventListener('commit', (e) => console.log(e.detail));   // { word, by 
 field.detach();                            // restores the field
 ```
 
+Call `defineObadhBar()` before a framework renders an `<obadh-bar>`. Safari does not upgrade an
+element a template created before its definition existed, so a bar registered afterwards stays a
+plain element there.
+
 `attach()` types Bangla in a `textarea` or a text `input`. Each Roman key shows the open word's
 Bangla at once; space, Return and punctuation commit it. Backspace inside the open word removes
 one key (`qq`, the chandrabindu, is one key). The bar shows the word as typed first, then the
