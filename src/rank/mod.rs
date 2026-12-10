@@ -26,10 +26,9 @@ use crate::session::Session;
 /// Version of the input list below; a ranker artifact names the version it was trained on.
 pub const FEATURE_VERSION: u32 = 3;
 
-/// Candidate source codes (the C ABI's stable codes) that get their own input, in order.
+/// Candidate source codes (the C ABI's stable codes) that get their own input, in order. Code 11
+/// is not assigned.
 const SOURCES: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
-/// The emoticon channel offers symbols, not spellings; it is never ranked.
-const SOURCE_EMOTICON: u8 = 11;
 
 pub const FEATURES: [&str; 43] = [
     "is_literal",
@@ -282,7 +281,7 @@ pub fn items_traced(
     let mut entries: Vec<(String, Option<(usize, &Evidence)>)> =
         vec![(q.literal.to_string(), None)];
     for (i, c) in q.candidates.iter().enumerate() {
-        if c.source == SOURCE_EMOTICON || c.text.is_empty() {
+        if c.text.is_empty() {
             continue;
         }
         if let Some(e) = entries.iter_mut().find(|(t, _)| *t == c.text) {
@@ -474,12 +473,7 @@ mod tests {
         let model = Arc::new(Model::from_bytes(FIXTURE.to_vec()).unwrap());
         let w = |i| model.lm().word(i).unwrap().to_string();
         let (a, b) = (w(5), w(6));
-        let cands = [
-            ev(&b, 1, 10),
-            ev(":)", SOURCE_EMOTICON, 0),
-            ev(&a, 0, 50),
-            ev(&b, 2, 9),
-        ];
+        let cands = [ev(&b, 1, 10), ev("", 1, 0), ev(&a, 0, 50), ev(&b, 2, 9)];
         let mut s = Session::new(Some(model.clone()));
         let q = Query {
             roman: "abc",

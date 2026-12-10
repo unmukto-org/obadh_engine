@@ -509,8 +509,6 @@ pub enum FstCandidateSource {
     RomanRepairExact,
     EnglishLoanwordExact,
     EnglishLoanwordFuzzy,
-    /// Exact emoticon alternative; never scored as a spelling correction.
-    EmoticonExact,
     /// A word the learned transliteration channel decoded from the Roman input.
     /// Carries a calibrated `confidence`.
     Transliteration,
@@ -530,7 +528,6 @@ impl FstCandidateSource {
             Self::RomanRepairExact => "fst_roman_repair_exact",
             Self::EnglishLoanwordExact => "fst_english_loanword_exact",
             Self::EnglishLoanwordFuzzy => "fst_english_loanword_fuzzy",
-            Self::EmoticonExact => "emoticon_exact",
             Self::Transliteration => "translit_channel",
         }
     }
@@ -555,7 +552,6 @@ impl FstCandidateSource {
             Self::RomanRepairExact => 8,
             Self::EnglishLoanwordExact => 9,
             Self::EnglishLoanwordFuzzy => 10,
-            Self::EmoticonExact => 11,
             Self::Transliteration => 12,
         }
     }
@@ -601,7 +597,7 @@ impl FstCandidateSource {
             Self::RomanRepairExact => 0,
             Self::EnglishLoanwordExact => ENGLISH_LOANWORD_EXACT_PRIOR,
             Self::EnglishLoanwordFuzzy => ENGLISH_LOANWORD_FUZZY_PRIOR,
-            Self::EmoticonExact | Self::Transliteration => 0,
+            Self::Transliteration => 0,
         }
     }
 }
@@ -1981,7 +1977,6 @@ mod tests {
             (RomanRepairExact, 8),
             (EnglishLoanwordExact, 9),
             (EnglishLoanwordFuzzy, 10),
-            (EmoticonExact, 11),
         ] {
             assert_eq!(source.stable_code(), code, "{source:?}");
         }

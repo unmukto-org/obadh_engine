@@ -151,9 +151,6 @@ impl Generator {
     /// Every correction for an engine input, best first in the generator's own order, with the
     /// deterministic baseline and its lexicon frequency. `None` for blank input.
     pub fn suggest(&self, input: &str) -> Option<FstSuggestResult> {
-        if let Some(result) = crate::emoticon_suggestions(input, DEPTH) {
-            return Some(result);
-        }
         if input.trim().is_empty() {
             return None;
         }
@@ -242,11 +239,6 @@ impl Generator {
         }
         let limit = limit.clamp(1, DEPTH);
         let mut out = Vec::with_capacity(limit);
-        if let Some(result) = crate::emoticon_suggestions(input, limit.saturating_sub(1)) {
-            out.push(result.baseline);
-            out.extend(result.candidates.into_iter().map(|c| c.text));
-            return out;
-        }
         out.push(self.engine.transliterate(input));
         let corrections = self
             .suggest(input)

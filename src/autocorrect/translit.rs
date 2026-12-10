@@ -654,7 +654,6 @@ pub fn keep_deliberate_word(
                     | FstCandidateSource::PrefixCompletion
                     | FstCandidateSource::StemSuffixCompletion
                     | FstCandidateSource::EnglishLoanwordExact
-                    | FstCandidateSource::EmoticonExact
             )
     });
 }

@@ -26,7 +26,7 @@ SOURCE_NAMES = {
     0: "exact", 1: "edit_distance", 2: "diacritic_edit", 3: "vowel_length_edit",
     4: "prefix_completion", 5: "stem_suffix_completion", 6: "skeleton_vowel_drop",
     7: "consonant_confusion", 8: "roman_repair_exact", 9: "loanword_exact",
-    10: "loanword_fuzzy", 11: "emoticon_exact", 12: "transliteration",
+    10: "loanword_fuzzy", 12: "transliteration",
 }
 SRC_TRANSLIT = 12
 # Client gate for the transliteration channel: auto-insert its top word when

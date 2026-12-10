@@ -1263,7 +1263,6 @@ mod tests {
             (RomanRepairExact, 8),
             (EnglishLoanwordExact, 9),
             (EnglishLoanwordFuzzy, 10),
-            (EmoticonExact, 11),
             (Transliteration, 12),
         ];
         let candidates: Vec<FstCandidate> = sources
@@ -1329,21 +1328,21 @@ mod tests {
         );
     }
 
-    /// Rank orders words only: a smiley's literal is its transliteration and its emoji is never a
-    /// ranked item. The emoji reaches the app through the detailed records.
+    /// Smileys are the probe's (`obadh_smiley`). The generator offers spellings only: a smiley's
+    /// literal is its transliteration, and no ranked item or detailed record is its emoji.
     #[test]
-    fn rank_leaves_emoticons_to_the_app() {
+    fn smileys_stay_out_of_the_generator() {
         let m = TempModel::lexicon("emoticons", &[("বাংলা", 10)]);
         let engine = crate::ObadhEngine::new();
         for (input, emoji) in [(":)", "😃"), (":-)", "😃"), (":D", "😄"), (":-D", "😄")] {
             let ranked = m.rank(input);
             assert_eq!(ranked[0], (engine.transliterate(input), 1), "{input}");
             assert!(ranked.iter().all(|(text, _)| text != emoji), "{input}");
-            let records = m.detailed(input, 2);
-            assert_eq!(records.len(), 1);
-            assert_eq!(records[0].text, emoji);
-            assert_eq!(records[0].source, 11);
-            assert_eq!(records[0].frequency, 0);
+            let records = m.detailed(input, 8);
+            assert!(
+                records.iter().all(|r| r.text != emoji && r.source != 11),
+                "{input}"
+            );
         }
     }
 

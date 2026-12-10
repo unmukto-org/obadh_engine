@@ -65,7 +65,7 @@ Every gate record has the wasm camelCase shape:
 | field | type | meaning |
 |---|---|---|
 | `text` | string | the Bangla word |
-| `source` | integer | provenance code: 0 exact, 1 editDistance, 2 diacriticEdit, 3 orthographicVowelLength, 4 prefixCompletion, 5 stemSuffixCompletion, 6 skeletonVowelDrop, 7 consonantConfusion, 8 romanRepairExact, 9 englishLoanwordExact, 10 englishLoanwordFuzzy, 11 emoticonExact, 12 transliteration; any other code is unknown |
+| `source` | integer | provenance code: 0 exact, 1 editDistance, 2 diacriticEdit, 3 orthographicVowelLength, 4 prefixCompletion, 5 stemSuffixCompletion, 6 skeletonVowelDrop, 7 consonantConfusion, 8 romanRepairExact, 9 englishLoanwordExact, 10 englishLoanwordFuzzy, 12 transliteration; 11 is not assigned, and any other code is unknown |
 | `editCost` | integer | the generator's Bangla edit cost |
 | `romanRepairCost` | integer or null | the roman-side repair cost; null when the record reports none |
 | `frequency` | string | lexicon frequency, a u64 as a decimal string |

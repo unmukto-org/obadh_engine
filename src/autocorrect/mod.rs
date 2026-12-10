@@ -19,9 +19,7 @@ mod skeleton;
 mod translit;
 
 pub use edit::{weighted_edit_distance, EditCost};
-pub use emoticon::{
-    emoticon_emoji, emoticon_rules, emoticon_suggestions, smiley, Smiley, SMILEY_BANGLA_DIGITS,
-};
+pub use emoticon::{emoticon_rules, smiley, Smiley, SMILEY_BANGLA_DIGITS};
 pub use fst_lexicon::{
     FstCandidate, FstCandidateSource, FstLexicon, FstLoanwordMatch, FstRepairedBaseline,
     FstSuggestError, FstSuggestOptions, FstSuggestResult, DEFAULT_FST_MAX_DISTANCE,

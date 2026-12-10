@@ -123,7 +123,8 @@ fn opening_reports_status_and_parts() {
         assert_eq!(parts, 0b0100 | NOT_SUPPLIED << 8);
         assert_eq!(obadh_model_part_status(m, 0), NOT_SUPPLIED);
         assert_eq!(obadh_model_part_status(m, 2), OK);
-        assert_eq!(obadh_model_part_status(m, 4), INVALID_ARGUMENT);
+        assert_eq!(obadh_model_part_status(m, 4), NOT_SUPPLIED);
+        assert_eq!(obadh_model_part_status(m, 5), INVALID_ARGUMENT);
         assert_ne!(obadh_model_fingerprint(m), 0);
         obadh_model_free(m);
 

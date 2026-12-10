@@ -149,7 +149,7 @@ fn suggestions_respect_deliberate_crowded_area_spellings() {
 
         let ranked = api::rank(&bundle, &mut session, "", input, 0, 0).unwrap();
         let literal_ranked = ranked.items.iter().any(|i| i.literal && i.text == baseline);
-        if obadh_engine::emoticon_emoji(input).is_none() && !literal_ranked {
+        if !literal_ranked {
             failures.push(format!("{input}: the literal {baseline} is not ranked"));
         }
         for item in ranked.items.iter().filter(|i| !i.literal) {
