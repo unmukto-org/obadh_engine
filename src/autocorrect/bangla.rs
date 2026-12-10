@@ -89,24 +89,6 @@ pub(crate) fn unit_similarity(left: &str, right: &str) -> u16 {
     3
 }
 
-pub(crate) fn phonetic_skeleton(text: &str) -> String {
-    let mut skeleton = String::with_capacity(text.len());
-    let mut previous: Option<char> = None;
-
-    for ch in text.chars() {
-        let Some(code) = skeleton_char(ch) else {
-            continue;
-        };
-        if previous == Some(code) {
-            continue;
-        }
-        skeleton.push(code);
-        previous = Some(code);
-    }
-
-    skeleton
-}
-
 pub(crate) fn differs_only_by_nasal_or_breath_mark(left: &str, right: &str) -> bool {
     if left == right {
         return false;
@@ -201,22 +183,6 @@ fn vowel_length_fold(ch: char) -> char {
     }
 }
 
-fn skeleton_char(ch: char) -> Option<char> {
-    if is_independent_vowel(ch) {
-        return None;
-    }
-
-    match ch {
-        '\u{0981}'..='\u{0983}' => Some('ং'),
-        '\u{0995}'..='\u{09B9}'
-        | '\u{09CE}'
-        | '\u{09DC}'..='\u{09DD}'
-        | '\u{09DF}'..='\u{09E1}' => Some(fold_base_consonant(ch)),
-        _ if matches!(unit_class(ch), UnitClass::VowelSign | UnitClass::Hasant) => None,
-        _ => None,
-    }
-}
-
 fn is_independent_vowel(ch: char) -> bool {
     matches!(
         ch,
@@ -242,43 +208,11 @@ pub(crate) fn has_bengali_letter(text: &str) -> bool {
     text.chars().any(is_bengali_letter)
 }
 
-fn fold_base_consonant(ch: char) -> char {
-    let ch = fold_aspiration(ch).unwrap_or(ch);
-    match ch {
-        'ঙ' | 'ঞ' | 'ণ' | 'ন' => 'ন',
-        'শ' | 'ষ' | 'স' => 'স',
-        'য' | 'য়' => 'য',
-        'ড়' | 'ঢ়' => 'ড',
-        _ => ch,
-    }
-}
-
-fn fold_aspiration(ch: char) -> Option<char> {
-    const VARGA_STARTS: [u32; 5] = [0x0995, 0x099A, 0x099F, 0x09A4, 0x09AA];
-
-    let codepoint = ch as u32;
-    for start in VARGA_STARTS {
-        if !(start..=start + 4).contains(&codepoint) {
-            continue;
-        }
-
-        let offset = codepoint - start;
-        let folded_offset = match offset {
-            1 => 0,
-            3 => 2,
-            _ => offset,
-        };
-        return char::from_u32(start + folded_offset);
-    }
-
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         bangla_units, differs_only_by_nasal_or_breath_mark, differs_only_by_vowel_length,
-        for_each_chandrabindu_variant, has_bengali_letter, phonetic_skeleton,
+        for_each_chandrabindu_variant, has_bengali_letter,
     };
 
     #[test]
@@ -298,16 +232,6 @@ mod tests {
         for non in [",", "।", "?", "১", "২০১১", "ঁ", "ং", "ঃ", "্", "া"] {
             assert!(!has_bengali_letter(non), "{non:?}");
         }
-    }
-
-    #[test]
-    fn phonetic_skeleton_is_consonant_heavy_and_folded() {
-        assert_eq!(phonetic_skeleton("কিরণ"), "করন");
-        assert_eq!(phonetic_skeleton("করণ"), "করন");
-        assert_eq!(phonetic_skeleton("শাসন"), "সন");
-        assert_eq!(phonetic_skeleton("বিজ্ঞান"), "বজন");
-        assert_eq!(phonetic_skeleton("অঞ্চল"), phonetic_skeleton("আনছল"));
-        assert_eq!(phonetic_skeleton("অক্ষর"), phonetic_skeleton("আক্ষার"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
-// Verify the reviewed data through the shipped native and browser runtimes.
-// Prerequisites: cargo build --features cli; ./build.sh wasm.
+// Verify the reviewed loanword data through the native CLI.
+// Prerequisite: cargo build --features cli.
 // Add --verify-sources to fetch and check pinned localization snapshots.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -87,7 +87,6 @@ const cli = join(root, 'target/debug/obadh-autocorrect');
 const nativeFst = join(dataset, 'models/bn.fst');
 const loanwords = join(dataset, 'models/en_bn_loanwords.fst');
 const temp = mkdtempSync(join(tmpdir(), 'obadh-verified-loanwords-'));
-let model;
 try {
   const rebuilt = join(temp, 'loanwords.fst');
   const report = JSON.parse(execFileSync(cli, ['build-loanword-lexicon', '--input', join(dataset, 'lexicons/loanwords/en_bn_loanwords.tsv'), '--output', rebuilt], {encoding: 'utf8'}));
@@ -95,10 +94,6 @@ try {
   for (const field of ['duplicate_rows', 'malformed_rows', 'empty_rows', 'non_bangla_rows', 'invalid_english_rows']) assert.equal(report[field], 0, field);
   assert.deepEqual(readFileSync(rebuilt), readFileSync(loanwords), 'Dataset model does not reproduce from the runtime TSV');
   assert.deepEqual(readFileSync(loanwords), read('www/assets/autocorrect/en_bn_loanwords.fst'), 'Playground uses a different loanword model');
-  const moduleSource = read('www/js/obadh_engine.js').toString();
-  const wasm = await import('data:text/javascript;base64,' + Buffer.from(moduleSource).toString('base64'));
-  wasm.initSync({module: read('www/js/obadh_engine_bg.wasm')});
-  model = wasm.ObadhAutocorrectWasm.fromFstLexiconWithLoanwords(read('www/assets/autocorrect/bn.fst'), readFileSync(loanwords));
   const nativeSuggest = (input) => JSON.parse(execFileSync(cli, ['suggest-fst', '--lexicon', nativeFst, '--loanwords', loanwords, '--input', input, '--response-candidates', '8'], {encoding: 'utf8'}));
   const verifySuggestion = (result, expected, input, surface, source) => {
     const expectedText = normalize(expected);
@@ -111,16 +106,13 @@ try {
   };
   for (const entry of manifest.entries) {
     verifySuggestion(nativeSuggest(entry.english), entry.bangla, entry.english, 'CLI');
-    verifySuggestion(model.suggest(entry.english), entry.bangla, entry.english, 'WASM');
-    verifySuggestion(model.suggest(entry.english.toUpperCase()), entry.bangla, entry.english.toUpperCase(), 'WASM uppercase');
+    verifySuggestion(nativeSuggest(entry.english.toUpperCase()), entry.bangla, entry.english.toUpperCase(), 'CLI uppercase');
   }
   for (const probe of manifest.fuzzy_probes) {
     assert(!Array.from(runtimePairs).some((pair) => pair.startsWith(probe.input + '\t')), 'Fuzzy typo must not become an exact dictionary key');
     verifySuggestion(nativeSuggest(probe.input), probe.bangla, probe.input, 'CLI fuzzy', 'fst_english_loanword_fuzzy');
-    verifySuggestion(model.suggest(probe.input), probe.bangla, probe.input, 'WASM fuzzy', 'fst_english_loanword_fuzzy');
   }
-  console.log(`Verified ${manifest.entries.length} reviewed pairs through native CLI and shipped WASM, uppercase inputs, fuzzy probes, artifact reproducibility, and playground model parity (${report.entries} pairs; ${report.unique_english_keys} keys).`);
+  console.log(`Verified ${manifest.entries.length} reviewed pairs through the CLI, uppercase inputs, fuzzy probes, artifact reproducibility, and playground model parity (${report.entries} pairs; ${report.unique_english_keys} keys).`);
 } finally {
-  model?.free();
   rmSync(temp, {recursive: true, force: true});
 }

@@ -5,12 +5,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
 AUTOCORRECT_PATH="data/autocorrect"
-AUTOSUGGEST_PATH="data/autosuggest"
-AUTOSUGGEST_GENERATOR_PREFIX="$AUTOSUGGEST_PATH/models/neural/autosuggest-generator-gru256-topk128-c64-balanced"
+# The sentence corpus the language-model tooling reads; fetched only with --full-data.
+CORPUS_PATH="data/autosuggest"
 
-# By default only the runtime artifacts under models/ are downloaded (~160 MB).
-# The corpora and source lexicons (~700 MB more) are needed only to rebuild the
-# datasets with tools/; pass --full-data to fetch them. The data repos are
+# By default only the lexicon artifacts under data/autocorrect/models/ are
+# downloaded. The source lexicons and the sentence corpus (data/autosuggest) are
+# needed only to rebuild datasets and train models; pass --full-data to fetch them. The data repos are
 # public, so every LFS download counts against the org's bandwidth quota.
 RUNTIME_LFS_INCLUDE="models/**"
 FULL_DATA=0
@@ -19,8 +19,8 @@ usage() {
   cat <<'USAGE'
 Usage: ./init.sh [--full-data]
 
-  --full-data  also download the corpora and source lexicons (needed only to
-               rebuild datasets with tools/; about 700 MB more)
+  --full-data  also download the source lexicons and the sentence corpus
+               (needed only to rebuild datasets and train models)
 USAGE
 }
 
@@ -127,30 +127,21 @@ ensure_git_lfs
 info "Initializing data submodules"
 git lfs install
 prepare_submodule_path "$AUTOCORRECT_PATH"
-prepare_submodule_path "$AUTOSUGGEST_PATH"
-git submodule sync --recursive -- "$AUTOCORRECT_PATH" "$AUTOSUGGEST_PATH"
+git submodule sync --recursive -- "$AUTOCORRECT_PATH"
 # Skip the smudge filter here: otherwise checkout downloads every LFS object
 # before pull_lfs can scope the fetch.
-GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive -- "$AUTOCORRECT_PATH" "$AUTOSUGGEST_PATH"
-
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive -- "$AUTOCORRECT_PATH"
 pull_lfs "$AUTOCORRECT_PATH"
-pull_lfs "$AUTOSUGGEST_PATH"
-
 verify_resolved_file "$AUTOCORRECT_PATH/models/bn.fst"
 verify_resolved_file "$AUTOCORRECT_PATH/models/en_bn_loanwords.fst"
-verify_file "$AUTOSUGGEST_PATH/corpus/manifest.json"
-verify_file "$AUTOSUGGEST_PATH/models/ngram/vocab.manifest.json"
-verify_resolved_file "$AUTOSUGGEST_PATH/models/ngram/vocab.tsv"
-verify_file "$AUTOSUGGEST_PATH/models/ngram/autosuggest-ngram.manifest.json"
-verify_resolved_file "$AUTOSUGGEST_PATH/models/ngram/autosuggest-ngram.bin"
-verify_file "$AUTOSUGGEST_PATH/models/ngram/autosuggest-ngram-c64.manifest.json"
-verify_resolved_file "$AUTOSUGGEST_PATH/models/ngram/autosuggest-ngram-c64.bin"
-verify_file "$AUTOSUGGEST_GENERATOR_PREFIX.manifest.json"
-verify_resolved_file "$AUTOSUGGEST_GENERATOR_PREFIX.onnx"
-verify_resolved_file "$AUTOSUGGEST_GENERATOR_PREFIX.int8.onnx"
-verify_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Manifest.json"
-verify_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Data/com.apple.CoreML/model.mlmodel"
-verify_resolved_file "$AUTOSUGGEST_GENERATOR_PREFIX.mlpackage/Data/com.apple.CoreML/weights/weight.bin"
+
+if [ "$FULL_DATA" -eq 1 ]; then
+  prepare_submodule_path "$CORPUS_PATH"
+  git submodule sync --recursive -- "$CORPUS_PATH"
+  GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive -- "$CORPUS_PATH"
+  pull_lfs "$CORPUS_PATH"
+  verify_file "$CORPUS_PATH/corpus/manifest.json"
+fi
 
 info "Fetching runtime models (models.lock)"
 ./tools/fetch-models.sh || warn "Some runtime models are missing from models/; the features that need them are off"

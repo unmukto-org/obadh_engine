@@ -24,9 +24,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           # data/autocorrect and data/autosuggest are Git-LFS submodules holding
-          # the FST and n-gram artifacts. The test suite must pass without them:
-          # it reads only the in-repo data/rules files, and the CLI tests write
-          # their own temp fixtures. Not checking them out keeps that honest.
+          # the lexicon artifacts and the sentence corpus. The test suite must pass
+          # without them: it reads only the in-repo data/rules files, and the CLI
+          # tests write their own temp fixtures. Not checking them out keeps that
+          # honest.
           submodules: false
 
       # The toolchain (1.89.0) and the wasm32 target both come from

@@ -1,11 +1,11 @@
 //! Content fingerprints for pinned runtime artifacts.
 //!
-//! Downstreams pin the FST and n-gram artifacts (`bn.fst`, the loanword FST, the
-//! autosuggest LM) in their app resources, versioned separately from this crate.
-//! A fingerprint lets them detect a stale or mismatched artifact **loudly at
-//! load time** instead of silently degrading — the failure mode a keyboard
-//! integrator actually hits when a pinned artifact drifts from the engine
-//! version.
+//! Downstreams pin the bundle's artifacts (`bn.fst`, the loanword FST, the
+//! transliteration channel, obadh-lm, the ranker) in their app resources,
+//! versioned separately from this crate. A fingerprint lets them detect a stale or
+//! mismatched artifact **loudly at load time** instead of silently degrading: the
+//! failure a keyboard integrator hits when a pinned artifact drifts from the
+//! engine version.
 //!
 //! The fingerprint is an FNV-1a hash over the whole artifact byte image. It is
 //! deliberately not cryptographic: it defends against accidental staleness (the

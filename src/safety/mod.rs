@@ -73,12 +73,14 @@ fn is_listed(word: &str) -> bool {
         .is_ok()
 }
 
-/// Every listed word, for layers that resolve the list to their own IDs once.
+/// Every listed word.
+#[cfg(test)]
 pub(crate) fn suppressed_words() -> &'static [&'static str] {
     &table::WORDS
 }
 
 /// Every `(context, next)` pair suppressed only after its context word.
+#[cfg(test)]
 pub(crate) fn suppressed_bigrams() -> &'static [(&'static str, &'static str)] {
     &table::BIGRAMS
 }

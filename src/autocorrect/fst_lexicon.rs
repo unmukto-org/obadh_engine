@@ -84,9 +84,7 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
 
     /// Content fingerprint of the backing FST bytes. A downstream pinning
     /// `bn.fst` compares this against the value published for its crate version
-    /// to catch a stale or mismatched artifact. Matches
-    /// [`AutosuggestLm::artifact_fingerprint`](crate::AutosuggestLm::artifact_fingerprint).
-    /// See [`crate::fingerprint`].
+    /// to catch a stale or mismatched artifact. See [`crate::fingerprint`].
     pub fn artifact_fingerprint(&self) -> u64 {
         crate::fingerprint::artifact_fingerprint(self.map.as_fst().as_bytes())
     }
@@ -536,7 +534,7 @@ impl FstCandidateSource {
         }
     }
 
-    /// Stable numeric code for the C ABI (`obadh_autocorrect_suggest_detailed`).
+    /// Stable numeric code for the C ABI's candidate records (`obadh_model_detailed`).
     ///
     /// **Frozen and append-only:** a downstream branches on these values, so a
     /// code is never renumbered and a new channel only ever takes the next

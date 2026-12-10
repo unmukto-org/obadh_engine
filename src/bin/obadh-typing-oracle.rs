@@ -15,7 +15,7 @@
 //!   {"id", "p", "n" (letters in the word), "whole", "known" (in obadh-lm's vocabulary),
 //!    "bar": rank of the intended word in the generator's bar (the literal, then the
 //!           generator's candidates), or null,
-//!    "<index>": its rank in that index's list for the prefix (most observations first),
+//!    "\<index>": its rank in that index's list for the prefix (most observations first),
 //!    "bpre": its rank among obadh-lm's words that begin with the literal or a candidate (most
 //!            frequent first),
 //!    "u": size of the union (bar + each index's first --cap + bpre's first --cap),

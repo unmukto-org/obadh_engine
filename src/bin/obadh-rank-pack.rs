@@ -4,7 +4,7 @@
 //!       --lexicon bn.fst --loanwords en_bn_loanwords.fst --calibration calibration.json --out FILE
 //!   obadh-rank-pack --check FILE --golden golden.jsonl
 //!
-//! trees.json comes from tools/eval/rank/export.py: {"feature_version", "features": [names],
+//! trees.json comes from tools/eval/rank/export.py: {"feature_version", "features": \[names\],
 //! "trees": [[node, ...], ...]}, each node {"f": input, "t": threshold, "l": left, "r": right}
 //! or {"v": leaf value}, every number given as the bits of a double (JSON numbers are not
 //! exact). The input names must be the engine's, in its order.

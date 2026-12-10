@@ -9,131 +9,36 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 #[test]
-fn emoticons_bypass_spelling_correction_in_both_cli_backends() {
+fn emoticons_bypass_spelling_correction_in_suggest_fst() {
     let workspace = TempWorkspace::new("obadh-emoticon-cli");
     let source = workspace.path("lexicon.tsv");
+    let artifact = workspace.path("bn.fst");
     fs::write(&source, "বাংলা\t100\n").unwrap();
-    for (build_command, suggest_command) in [
-        ("build-lexicon", "suggest"),
-        ("build-fst-lexicon", "suggest-fst"),
-    ] {
-        let artifact = workspace.path(build_command);
-        let output = run_obadh_autocorrect([
-            build_command,
-            "--input",
-            path_str(&source),
-            "--output",
-            path_str(&artifact),
-        ]);
-        assert!(output.status.success(), "{}", stderr(&output));
-        for (input, emoji) in [(":)", "😃"), (":-)", "😃"), (":D", "😄"), (":-D", "😄")] {
-            let output = run_obadh_autocorrect([
-                suggest_command,
-                "--lexicon",
-                path_str(&artifact),
-                "--input",
-                input,
-            ]);
-            assert!(output.status.success(), "{}", stderr(&output));
-            let result = json_stdout(&output);
-            assert_eq!(result["obadh_output"], input);
-            assert_eq!(result["candidates"][0]["text"], emoji);
-            assert_eq!(result["candidates"][0]["source"], "emoticon_exact");
-            assert_eq!(result["candidates"][0]["frequency"], 0);
-            assert_eq!(result["returned_candidates"], 1);
-            assert!(result.get("replacement").is_none_or(Value::is_null));
-        }
-    }
-}
-
-#[test]
-fn autocorrect_cli_builds_inspects_and_evaluates_artifacts() {
-    let workspace = TempWorkspace::new("obadh-autocorrect-cli-roundtrip");
-    let lexicon_tsv = workspace.path("lexicon.tsv");
-    let artifact = workspace.path("obadh.bn.lex");
-    let bangla_eval = workspace.path("bangla-eval.tsv");
-    let roman_eval = workspace.path("roman-eval.tsv");
-
-    fs::write(&lexicon_tsv, "আমি\t100\nআমার\t80\nবিজ্ঞান\t70\nকিরণ\t60\n")
-        .expect("lexicon fixture should write");
-    fs::write(&bangla_eval, "আমী\tআমি\nবিজান\tবিজ্ঞান\n").expect("bangla eval fixture should write");
-    fs::write(&roman_eval, "biggan\tবিজ্ঞান\nami\tআমি\n").expect("roman eval fixture should write");
-
-    let build = run_obadh_autocorrect([
-        "build-lexicon",
+    let output = run_obadh_autocorrect([
+        "build-fst-lexicon",
         "--input",
-        path_str(&lexicon_tsv),
+        path_str(&source),
         "--output",
         path_str(&artifact),
     ]);
-    assert!(build.status.success(), "stderr: {}", stderr(&build));
-    let build_json = json_stdout(&build);
-    assert_eq!(build_json["entries"], 4);
-    assert_eq!(build_json["input_rows"], 4);
-    assert_eq!(build_json["duplicate_rows"], 0);
-    assert_eq!(build_json["total_frequency"], 310);
-    assert_eq!(build_json["max_frequency"], 100);
-    assert!(build_json["trie_nodes"].as_u64().unwrap() >= 4);
-    assert_eq!(build_json["skeleton_keys"], 4);
-    assert!(build_json["skeleton_delete_keys"].as_u64().unwrap() >= 4);
-    assert!(artifact.exists());
-
-    let inspect = run_obadh_autocorrect(["inspect-lexicon", "--input", path_str(&artifact)]);
-    assert!(inspect.status.success(), "stderr: {}", stderr(&inspect));
-    let inspect_json = json_stdout(&inspect);
-    assert_eq!(inspect_json["entries"], 4);
-    assert_eq!(inspect_json["artifact_bytes"], build_json["artifact_bytes"]);
-    assert_eq!(inspect_json["skeleton_keys"], build_json["skeleton_keys"]);
-    assert_eq!(
-        inspect_json["skeleton_delete_keys"],
-        build_json["skeleton_delete_keys"]
-    );
-
-    let bangla_report = run_obadh_autocorrect([
-        "eval",
-        "--lexicon",
-        path_str(&artifact),
-        "--input",
-        path_str(&bangla_eval),
-        "--input-kind",
-        "bangla",
-    ]);
-    assert!(
-        bangla_report.status.success(),
-        "stderr: {}",
-        stderr(&bangla_report)
-    );
-    let bangla_json = json_stdout(&bangla_report);
-    assert_eq!(bangla_json["total"], 2);
-    assert_eq!(bangla_json["target_in_lexicon"], 2);
-    assert_eq!(bangla_json["target_in_candidates"], 2);
-    assert_eq!(bangla_json["target_lexicon_coverage"], 1.0);
-    assert_eq!(bangla_json["candidate_recall_given_target_in_lexicon"], 1.0);
-    assert_eq!(bangla_json["suggestion_recall"], 2);
-    assert!(
-        bangla_json["mean_reciprocal_rank"].as_f64().unwrap() > 0.0,
-        "expected candidates to be ranked for typo pairs: {bangla_json}"
-    );
-
-    let roman_report = run_obadh_autocorrect([
-        "eval",
-        "--lexicon",
-        path_str(&artifact),
-        "--input",
-        path_str(&roman_eval),
-        "--input-kind",
-        "roman",
-    ]);
-    assert!(
-        roman_report.status.success(),
-        "stderr: {}",
-        stderr(&roman_report)
-    );
-    let roman_json = json_stdout(&roman_report);
-    assert_eq!(roman_json["total"], 2);
-    assert_eq!(roman_json["target_in_lexicon"], 2);
-    assert_eq!(roman_json["final_output_correct"], 2);
-    assert_eq!(roman_json["baseline_accuracy"], 1.0);
+    assert!(output.status.success(), "{}", stderr(&output));
+    for (input, emoji) in [(":)", "😃"), (":-)", "😃"), (":D", "😄"), (":-D", "😄")] {
+        let output = run_obadh_autocorrect([
+            "suggest-fst",
+            "--lexicon",
+            path_str(&artifact),
+            "--input",
+            input,
+        ]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let result = json_stdout(&output);
+        assert_eq!(result["obadh_output"], input);
+        assert_eq!(result["candidates"][0]["text"], emoji);
+        assert_eq!(result["candidates"][0]["source"], "emoticon_exact");
+        assert_eq!(result["candidates"][0]["frequency"], 0);
+        assert_eq!(result["returned_candidates"], 1);
+        assert!(result.get("replacement").is_none_or(Value::is_null));
+    }
 }
 
 #[test]
@@ -911,16 +816,13 @@ fn autocorrect_cli_builds_lexicon_from_multiple_sources() {
     let workspace = TempWorkspace::new("obadh-autocorrect-cli-merge-lexicons");
     let primary = workspace.path("primary.tsv");
     let secondary = workspace.path("secondary.tsv");
-    let artifact = workspace.path("obadh.bn.lex");
-    let pairs = workspace.path("pairs.tsv");
-    let output = workspace.path("candidates.jsonl");
+    let artifact = workspace.path("bn.fst");
 
     fs::write(&primary, "আমি\t100\nবিজ্ঞান\t70\n").expect("primary lexicon fixture should write");
     fs::write(&secondary, "আমি\t50\nকিরণ\t40\n").expect("secondary lexicon fixture should write");
-    fs::write(&pairs, "আমী\tআমি\n").expect("pair fixture should write");
 
     let build = run_obadh_autocorrect([
-        "build-lexicon",
+        "build-fst-lexicon",
         "--input",
         path_str(&primary),
         "--input",
@@ -937,80 +839,33 @@ fn autocorrect_cli_builds_lexicon_from_multiple_sources() {
     assert_eq!(build_json["total_frequency"], 260);
     assert_eq!(build_json["max_frequency"], 150);
 
-    let export = run_obadh_autocorrect([
-        "export-candidates",
+    let suggest = run_obadh_autocorrect([
+        "suggest-fst",
         "--lexicon",
         path_str(&artifact),
         "--input",
-        path_str(&pairs),
-        "--output",
-        path_str(&output),
-        "--input-kind",
-        "bangla",
+        "ami",
     ]);
-    assert!(export.status.success(), "stderr: {}", stderr(&export));
-
-    let jsonl = fs::read_to_string(&output).expect("candidate export should read");
-    let record = serde_json::from_str::<Value>(jsonl.trim()).expect("JSONL line should parse");
-    let merged = record["candidates"]
+    assert!(suggest.status.success(), "stderr: {}", stderr(&suggest));
+    let merged = json_stdout(&suggest)["candidates"]
         .as_array()
         .unwrap()
         .iter()
         .find(|candidate| candidate["text"] == "আমি")
-        .expect("merged target candidate should be present");
+        .cloned()
+        .expect("merged word should be a candidate");
     assert_eq!(merged["frequency"], 150);
-}
-
-#[test]
-fn autocorrect_cli_exports_compact_lexicon_to_mergeable_tsv() {
-    let workspace = TempWorkspace::new("obadh-autocorrect-cli-export-lexicon");
-    let lexicon_tsv = workspace.path("lexicon.tsv");
-    let artifact = workspace.path("obadh.bn.lex");
-    let exported = workspace.path("exported.tsv");
-
-    fs::write(&lexicon_tsv, "আমি\t100\nবিজ্ঞান\t70\n").expect("lexicon fixture should write");
-    let build = run_obadh_autocorrect([
-        "build-lexicon",
-        "--input",
-        path_str(&lexicon_tsv),
-        "--output",
-        path_str(&artifact),
-    ]);
-    assert!(build.status.success(), "stderr: {}", stderr(&build));
-
-    let export = run_obadh_autocorrect([
-        "export-lexicon",
-        "--input",
-        path_str(&artifact),
-        "--output",
-        path_str(&exported),
-    ]);
-    assert!(export.status.success(), "stderr: {}", stderr(&export));
-    let export_json = json_stdout(&export);
-    assert_eq!(export_json["entries"], 2);
-    assert_eq!(export_json["total_frequency"], 170);
-    assert_eq!(export_json["max_frequency"], 100);
-
-    let exported_tsv = fs::read_to_string(&exported).expect("exported TSV should read");
-    assert!(exported_tsv.contains("আমি\t100"));
-    assert!(exported_tsv.contains("বিজ্ঞান\t70"));
-
-    let audit = run_obadh_autocorrect(["audit-lexicon", "--input", path_str(&exported)]);
-    assert!(audit.status.success(), "stderr: {}", stderr(&audit));
-    let audit_json = json_stdout(&audit);
-    assert_eq!(audit_json["accepted_rows"], 2);
-    assert_eq!(audit_json["non_bangla_rows"], 0);
 }
 
 #[test]
 fn autocorrect_cli_rejects_non_bangla_lexicon_words_by_default() {
     let workspace = TempWorkspace::new("obadh-autocorrect-cli-rejects-pollution");
     let lexicon_tsv = workspace.path("lexicon.tsv");
-    let artifact = workspace.path("obadh.bn.lex");
+    let artifact = workspace.path("bn.fst");
     fs::write(&lexicon_tsv, "আমি\t100\nhello\t1\n").expect("lexicon fixture should write");
 
     let output = run_obadh_autocorrect([
-        "build-lexicon",
+        "build-fst-lexicon",
         "--input",
         path_str(&lexicon_tsv),
         "--output",
@@ -1029,7 +884,7 @@ fn autocorrect_cli_rejects_non_bangla_lexicon_words_by_default() {
 fn autocorrect_cli_normalizes_bangla_lexicon_tsv_words() {
     let workspace = TempWorkspace::new("obadh-autocorrect-cli-normalizes-lexicon");
     let lexicon_tsv = workspace.path("lexicon.tsv");
-    let artifact = workspace.path("obadh.bn.lex");
+    let artifact = workspace.path("bn.fst");
     fs::write(&lexicon_tsv, "বড়\t3\nবড\u{09BC}\t4\n").expect("lexicon fixture should write");
 
     let audit = run_obadh_autocorrect(["audit-lexicon", "--input", path_str(&lexicon_tsv)]);
@@ -1041,7 +896,7 @@ fn autocorrect_cli_normalizes_bangla_lexicon_tsv_words() {
     assert_eq!(audit_json["duplicate_rows"], 1);
 
     let build = run_obadh_autocorrect([
-        "build-lexicon",
+        "build-fst-lexicon",
         "--input",
         path_str(&lexicon_tsv),
         "--output",
@@ -1353,66 +1208,6 @@ fn autocorrect_cli_extracts_json_prose_and_rejects_assamese_only_letters() {
 }
 
 #[test]
-fn autocorrect_cli_prepares_local_corpus_lexicon_in_one_pass() {
-    let workspace = TempWorkspace::new("obadh-autocorrect-cli-prepare-lexicon");
-    let corpus_dir = workspace.path("corpus");
-    fs::create_dir_all(&corpus_dir).expect("corpus directory should create");
-    fs::write(corpus_dir.join("a.txt"), "আমি বই").expect("text corpus should write");
-    write_minimal_epub(
-        &corpus_dir.join("b.epub"),
-        "<html><body>বই নদী নদী</body></html>",
-    );
-    let words = workspace.path("prepared/words.tsv");
-    let artifact = workspace.path("prepared/obadh.bn.lex");
-
-    let prepare = run_obadh_autocorrect([
-        "prepare-lexicon",
-        "--input",
-        path_str(&corpus_dir),
-        "--words-output",
-        path_str(&words),
-        "--lexicon-output",
-        path_str(&artifact),
-        "--min-frequency",
-        "2",
-        "--pretty",
-    ]);
-    assert!(prepare.status.success(), "stderr: {}", stderr(&prepare));
-    let prepare_json = json_stdout(&prepare);
-    assert_eq!(
-        prepare_json["extract"]["inputs"].as_array().unwrap().len(),
-        1
-    );
-    assert_eq!(prepare_json["extract"]["expanded_inputs"], 2);
-    assert_eq!(prepare_json["extract"]["text_inputs"], 1);
-    assert_eq!(prepare_json["extract"]["json_inputs"], 0);
-    assert_eq!(prepare_json["extract"]["epub_inputs"], 1);
-    assert_eq!(prepare_json["extract"]["token_count"], 5);
-    assert_eq!(prepare_json["extract"]["unique_words"], 3);
-    assert_eq!(prepare_json["extract"]["emitted_entries"], 2);
-    assert_eq!(prepare_json["audit"]["accepted_rows"], 2);
-    assert_eq!(prepare_json["audit"]["non_bangla_rows"], 0);
-    assert_eq!(prepare_json["lexicon"]["entries"], 2);
-    assert!(words.exists());
-    assert!(artifact.exists());
-
-    let prepared_tsv = fs::read_to_string(&words).expect("prepared TSV should read");
-    assert!(prepared_tsv.contains("বই\t2"));
-    assert!(prepared_tsv.contains("নদী\t2"));
-    assert!(!prepared_tsv.contains("আমি\t1"));
-
-    let inspect = run_obadh_autocorrect([
-        "inspect-lexicon",
-        "--input",
-        path_str(&artifact),
-        "--pretty",
-    ]);
-    assert!(inspect.status.success(), "stderr: {}", stderr(&inspect));
-    let inspect_json = json_stdout(&inspect);
-    assert_eq!(inspect_json["entries"], 2);
-}
-
-#[test]
 fn autocorrect_cli_merges_lexicon_sources_with_explicit_invalid_drops() {
     let workspace = TempWorkspace::new("obadh-autocorrect-cli-merge-clean");
     let primary = workspace.path("primary.tsv");
@@ -1528,154 +1323,6 @@ fn autocorrect_cli_audits_clean_roman_pair_quality() {
     assert_eq!(audit_json["non_roman_source_rows"], 2);
     assert_eq!(audit_json["non_bangla_expected_rows"], 0);
     assert_eq!(audit_json["baseline_exact_rate"], 1.0);
-}
-
-#[test]
-fn autocorrect_cli_suggests_runtime_candidates_for_roman_input() {
-    let workspace = TempWorkspace::new("obadh-autocorrect-cli-suggest");
-    let lexicon_tsv = workspace.path("lexicon.tsv");
-    let artifact = workspace.path("obadh.bn.lex");
-
-    fs::write(
-        &lexicon_tsv,
-        "কেমন\t100\nকোন\t80\nকেন\t60\nএখন\t40\nতোমার\t30\nকোথায়\t20\nযেমন\t10\nযাবো\t9\nকরবো\t8\n",
-    )
-    .expect("lexicon fixture should write");
-
-    let build = run_obadh_autocorrect([
-        "build-lexicon",
-        "--input",
-        path_str(&lexicon_tsv),
-        "--output",
-        path_str(&artifact),
-    ]);
-    assert!(build.status.success(), "stderr: {}", stderr(&build));
-
-    let suggest = run_obadh_autocorrect([
-        "suggest",
-        "--lexicon",
-        path_str(&artifact),
-        "--input",
-        "kmn",
-        "--max-candidates",
-        "64",
-        "--max-skeleton-candidates",
-        "64",
-        "--response-candidates",
-        "64",
-    ]);
-    assert!(suggest.status.success(), "stderr: {}", stderr(&suggest));
-    let suggest_json = json_stdout(&suggest);
-
-    assert_eq!(suggest_json["input"], "kmn");
-    assert_eq!(suggest_json["obadh_output"], "ক্মন");
-    assert!(suggest_json["candidate_count"].as_u64().unwrap() >= 2);
-    assert_eq!(
-        suggest_json["returned_candidates"].as_u64().unwrap(),
-        suggest_json["candidates"].as_array().unwrap().len() as u64
-    );
-    let candidate = suggest_json["candidates"]
-        .as_array()
-        .unwrap()
-        .first()
-        .expect("suggestion response should include at least one candidate");
-    assert!(candidate["text"].as_str().is_some());
-    assert!(candidate["source"].as_str().is_some());
-    assert_eq!(candidate["features"].as_array().unwrap().len(), 9);
-
-    let suggest = run_obadh_autocorrect([
-        "suggest",
-        "--lexicon",
-        path_str(&artifact),
-        "--input",
-        "kem",
-        "--max-candidates",
-        "64",
-        "--max-prefix-candidates",
-        "8",
-        "--max-skeleton-candidates",
-        "0",
-        "--response-candidates",
-        "64",
-    ]);
-    assert!(suggest.status.success(), "stderr: {}", stderr(&suggest));
-    let suggest_json = json_stdout(&suggest);
-    assert_eq!(suggest_json["obadh_output"], "কেম");
-    let kemon = suggest_json["candidates"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|candidate| candidate["text"] == "কেমন")
-        .expect("কেমন should be present as a prefix completion");
-    assert_eq!(kemon["source"], "prefix_completion");
-    assert_eq!(kemon["features"][0], 4);
-    assert_eq!(kemon["edit_cost"], 0);
-}
-
-#[test]
-fn autocorrect_cli_exports_labeled_candidate_jsonl() {
-    let workspace = TempWorkspace::new("obadh-autocorrect-cli-export-candidates");
-    let lexicon_tsv = workspace.path("lexicon.tsv");
-    let artifact = workspace.path("obadh.bn.lex");
-    let pairs = workspace.path("pairs.tsv");
-    let output = workspace.path("candidates.jsonl");
-
-    fs::write(&lexicon_tsv, "আমি\t1000\nবিজ্ঞান\t900\n").expect("lexicon fixture should write");
-    fs::write(&pairs, "আমী\tআমি\nবিজ্ঞান\tবিজ্ঞান\n").expect("pair fixture should write");
-
-    let build = run_obadh_autocorrect([
-        "build-lexicon",
-        "--input",
-        path_str(&lexicon_tsv),
-        "--output",
-        path_str(&artifact),
-    ]);
-    assert!(build.status.success(), "stderr: {}", stderr(&build));
-
-    let export = run_obadh_autocorrect([
-        "export-candidates",
-        "--lexicon",
-        path_str(&artifact),
-        "--input",
-        path_str(&pairs),
-        "--output",
-        path_str(&output),
-        "--input-kind",
-        "bangla",
-        "--max-candidates",
-        "1",
-    ]);
-    assert!(export.status.success(), "stderr: {}", stderr(&export));
-    let export_json = json_stdout(&export);
-    assert_eq!(export_json["rows"], 2);
-    assert_eq!(export_json["target_in_lexicon_rows"], 2);
-    assert_eq!(export_json["target_present_rows"], 2);
-    assert!(export_json["candidate_rows"].as_u64().unwrap() >= 2);
-
-    let jsonl = fs::read_to_string(&output).expect("candidate export should read");
-    let records = jsonl
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).expect("JSONL line should parse"))
-        .collect::<Vec<_>>();
-
-    assert_eq!(records.len(), 2);
-    assert_eq!(records[0]["candidates"].as_array().unwrap().len(), 1);
-    assert_eq!(records[0]["baseline"], "আমী");
-    assert_eq!(records[0]["baseline_exact"], false);
-    assert_eq!(records[0]["target_in_lexicon"], true);
-    assert!(records[0]["target_rank"].as_u64().unwrap() >= 1);
-    let labeled = records[0]["candidates"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|candidate| candidate["label"] == true)
-        .expect("expected target candidate should be labeled");
-    assert_eq!(labeled["text"], "আমি");
-    assert_eq!(labeled["source"], "lexicon_edit");
-    assert_eq!(labeled["features"].as_array().unwrap().len(), 9);
-
-    assert_eq!(records[1]["baseline"], "বিজ্ঞান");
-    assert_eq!(records[1]["baseline_exact"], true);
 }
 
 #[test]

@@ -5,23 +5,19 @@
 //! Learned model weights can be added behind the same candidate/ranker boundary
 //! later without changing the transliteration hot path.
 
-mod artifact;
 mod bangla;
 mod edit;
 mod edit_row;
 mod emoticon;
 mod fst_lexicon;
-mod lexicon;
 mod loanword;
 mod morphology;
 mod phoneme;
 mod qwerty;
-mod ranker;
 mod roman_repair;
 mod skeleton;
 mod translit;
 
-pub use artifact::LexiconArtifactError;
 pub use edit::{weighted_edit_distance, EditCost};
 pub use emoticon::{emoticon_emoji, emoticon_suggestions};
 pub use fst_lexicon::{
@@ -29,15 +25,10 @@ pub use fst_lexicon::{
     FstSuggestError, FstSuggestOptions, FstSuggestResult, DEFAULT_FST_MAX_DISTANCE,
     DEFAULT_FST_PREFIX_CANDIDATES, FST_MAX_LEVENSHTEIN_DISTANCE,
 };
-pub use lexicon::{Lexicon, LexiconEntry, LexiconStats};
 pub use loanword::{
     build_loanword_bytes, default_loanword_fuzzy_distance, is_loanword_key, LoanwordArtifactError,
     LoanwordEntry, LoanwordLexicon, LoanwordMatch, LoanwordSearchOptions, LoanwordSuggestion,
     LoanwordSuggestionKind, DEFAULT_LOANWORD_FUZZY_CANDIDATES, LOANWORD_FUZZY_MAX_DISTANCE,
-};
-pub use ranker::{
-    AutocorrectConfig, AutocorrectDecision, AutocorrectEngine, CandidateFeatures,
-    CorrectionCandidate, CorrectionRequest, CorrectionSource, AUTOCORRECT_FEATURE_DIM,
 };
 pub use roman_repair::{
     roman_repair_beam, roman_repaired_outputs, RomanRepair, RomanRepairKind, RomanRepairOptions,

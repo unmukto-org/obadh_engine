@@ -462,7 +462,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
     /// Joint log-probability of `roman` (lowercase ASCII letters, as [`translit_channel_input`]
     /// gives it) and the Bangla `word`, summed over its segmentations into graphones: a forward
     /// pass over trigram histories, so any word can be scored, not only those the beam finds in
-    /// the lexicon. A partial path more than [`FORCED_MARGIN`] below the best path that has read
+    /// the lexicon. A partial path more than `FORCED_MARGIN` below the best path that has read
     /// the same Roman letters and written the same part of the word is dropped: such paths share
     /// their whole future except the trigram history, so this bounds the work while staying close
     /// to the exact sum (measured with [`TranslitModel::score_word_with_margin`]). `None` if the channel cannot produce `word`

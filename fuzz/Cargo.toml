@@ -19,13 +19,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "neural_abi"
-path = "fuzz_targets/neural_abi.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "neural_cache"
 path = "fuzz_targets/neural_cache.rs"
 test = false
