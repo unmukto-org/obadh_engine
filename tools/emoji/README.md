@@ -53,14 +53,15 @@ its emoji first for its word. A generic word maps to no CLDR emoji.
    letters, signs and digits, normalized like the apps' keys (NFC, no ZWJ or ZWNJ, trimmed),
    at least two characters long.
 3. A word earns CLDR emoji when some emoji has it as its whole name or as a whole keyword, and
-   either some name of at most three words contains it or at most two emoji carry it. A generic
+   either some name of at most three words contains it or at most three emoji carry it. A generic
    word earns none.
 4. The candidates are ordered by evidence: curated; the word is the whole name; it is one of the
    two words of the name; it is a whole keyword; it is part of a longer name; it is only inside a
    keyword phrase. Then by the shorter name, then by the frequency rank (matched without the
    presentation selector), then by Unicode order.
-5. Emoji that differ only by the presentation selector or a skin tone count once. A word keeps
-   its first three.
+5. Emoji that differ only by the presentation selector or a skin tone count once, and so do the
+   man, woman and person forms of one role (man teacher, woman teacher, teacher). The form that
+   ranks first stays. A word keeps its first three.
 
 The file stores keys sorted by their UTF-8 bytes; each value is up to three emoji joined by
 U+001F. The header records the Unicode emoji version (1700 for 17.0).

@@ -43,17 +43,20 @@ MAX_EMOJI_PER_WORD = 3
 # A word earns CLDR emoji only when some name of at most SHORT_NAME_WORDS words contains it,
 # or at most FEW_EMOJI emoji carry it at all.
 SHORT_NAME_WORDS = 3
-FEW_EMOJI = 2
+FEW_EMOJI = 3
 UNRANKED = 10_000
 
-VS16 = "️"
-ZWJ = "‍"
-ZWNJ = "‌"
+VS16 = "\ufe0f"
+ZWJ = "\u200d"
+ZWNJ = "\u200c"
 SKIN_TONES = ("\U0001F3FB", "\U0001F3FC", "\U0001F3FD", "\U0001F3FE", "\U0001F3FF")
-GENDER_SIGNS = (ZWJ + "♀", ZWJ + "♂")
+GENDER_SIGNS = (ZWJ + "\u2640", ZWJ + "\u2642")
+# Man, woman and person: a role sequence starts with one of them and names no other person.
+ROLE_HOLDERS = ("\U0001F468", "\U0001F469", "\U0001F9D1")
+PEOPLE = ROLE_HOLDERS + ("\U0001F466", "\U0001F467", "\U0001F9D2")
 # A Bangla word in a CLDR phrase: a run of Bengali-block characters (letters, signs, digits),
 # with the joiners that normalization removes.
-WORD_RUN = re.compile("[ঀ-৿‌‍]+")
+WORD_RUN = re.compile("[\u0980-\u09ff\u200c\u200d]+")
 
 # Evidence classes, strongest first.
 CURATED = 0
@@ -107,10 +110,14 @@ def bare(emoji: str) -> str:
 
 
 def canonical(emoji: str) -> str:
-    """Two emoji with one canonical form look the same; a word lists only the first."""
+    """Emoji with one canonical form count once; a word lists only the first of them. The form
+    drops the presentation selector and skin tones, and the man, woman and person forms of one
+    role (man teacher, woman teacher, teacher) share it."""
     form = bare(emoji)
     for tone in SKIN_TONES:
         form = form.replace(tone, "")
+    if form[:1] in ROLE_HOLDERS and form[1:2] == ZWJ and not any(person in form[2:] for person in PEOPLE):
+        form = ROLE_HOLDERS[2] + form[1:]
     return form
 
 
@@ -536,7 +543,7 @@ def snapshot_frequency(source: str, source_url: str, capture_url: str) -> None:
     seen: set[str] = set()
     for group, cell in cells:
         for item in html.unescape(re.sub(r"<[^>]+>", "", cell)).split():
-            emoji = item.rstrip("…")
+            emoji = item.rstrip("\u2026")
             if not emoji or bare(emoji) in seen:
                 continue
             seen.add(bare(emoji))
