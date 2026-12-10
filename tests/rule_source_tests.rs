@@ -262,7 +262,6 @@ fn cargo_package_excludes_non_runtime_audit_and_web_sources() {
         "/tools/**",
         "/web/**",
         "/Makefile",
-        "/init.sh",
     ] {
         assert!(
             cargo_manifest_exclude_entries(CARGO_MANIFEST_DOC).contains(&excluded_path),

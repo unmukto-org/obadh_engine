@@ -1,0 +1,69 @@
+# Builds the playground and publishes it to GitHub Pages at https://obadh.im.
+#
+# The page is the playground's production build (web/apps/playground): the obadh library built
+# from this commit's engine, reading the model set models.lock pins from Hugging Face. The custom
+# domain is set in the repository's Pages settings, with GitHub Actions as the source; the DNS
+# records at the registrar point obadh.im at GitHub Pages.
+name: Playground
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'models.lock'
+      - 'web/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time. A queued run is allowed to finish rather than being cancelled, so a push
+# never leaves the site half published.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: make web-deps
+      - run: make web
+      - run: make playground-build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/apps/playground/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -10,8 +10,9 @@ obadh-lm, and on-device personal learning.
 The engine ranks; it never replaces text. Whether a candidate is applied, and
 when, is the app's decision.
 
-Playground: [obadh.unmukto.org/playground](https://obadh.unmukto.org/playground/). On the
-web, the engine is the [`obadh`](web/packages/obadh/README.md) npm package.
+Playground: [obadh.im](https://obadh.im), a Bangla editor on the engine with an inspector for
+every answer (Ctrl+I). On the web, the engine is the [`obadh`](web/packages/obadh/README.md) npm
+package.
 
 Version history: [CHANGELOG.md](CHANGELOG.md). Design:
 [docs/design/engine-1.0.md](docs/design/engine-1.0.md).
@@ -33,7 +34,7 @@ Version history: [CHANGELOG.md](CHANGELOG.md). Design:
 - [Web](#web)
 - [Rust Usage](#rust-usage)
 - [Project Layout](#project-layout)
-- [Checks and Release](#checks-and-release)
+- [Development](#development)
 
 ## Install
 
@@ -64,23 +65,7 @@ obadh_engine = { version = "0.12.0", features = ["cabi"] }
 | `wasm` | the web build ([Web](#web)) | `wasm-bindgen`, `js-sys` |
 | `cabi` | the C ABI ([C ABI](#c-abi)) | nothing extra |
 
-Development checkout:
-
-```bash
-git clone https://github.com/unmukto-org/obadh_engine.git
-cd obadh_engine
-./init.sh
-```
-
-`init.sh` fetches the model files pinned in `models.lock` into `models/` and
-checks each against its SHA-256. The Rust
-toolchain (1.89.0) and the wasm32 target come from `rust-toolchain.toml`; the web
-library also needs `wasm-pack` and Node 22 ([Web](#web)).
-
-```bash
-cargo run --features cli --bin obadh -- 'aji e probhate robir kor'
-cargo test --all-features
-```
+To work on the engine itself, see [Development](#development).
 
 ## Architecture
 
@@ -310,7 +295,7 @@ Conventions:
 
 The crate carries code, tests and the small rule tables (`data/`). The model
 files are on Hugging Face: `models.lock` names each with its source and SHA-256,
-and `tools/fetch-models.sh` (run by `init.sh`) puts them in `models/`.
+and `tools/fetch-models.sh` (run by `make models`) puts them in `models/`.
 `tools/models/provenance.json` records what built each file from which inputs.
 
 An app pins an engine version and the matching model files, and ships only the
@@ -375,11 +360,15 @@ obadh.transliterate('aji e probhate robir kor');
 // আজি এ প্রভাতে রবির কর
 ```
 
+The playground in [`web/apps/playground`](web/apps/playground/README.md) is an app on that
+library, as any website would build one: a plain-text editor with the engine's answers in an
+inspector. It is published at [obadh.im](https://obadh.im) and runs from a checkout with
+`make playground` ([Development](#development)).
+
 ```bash
-cd web && npm ci && cd packages/obadh
-npm run build          # wasm-pack, then TypeScript
-npm test               # Node
-npm run test:browser   # Chromium, Firefox and WebKit
+make web               # the library: wasm-pack, then TypeScript
+make web-test          # its types, size budgets, Node and browser tests
+make playground-test   # the playground end to end in Chromium, Firefox and WebKit
 ```
 
 ## Rust Usage
@@ -406,50 +395,45 @@ the browser bindings are transports over the same functions.
 ## Project Layout
 
 ```text
-src/engine/        deterministic tokenizer and transliterator
-src/definitions/   compiled rule tables
-src/autocorrect/   candidate generator: FST lexicon, loanwords, transliteration channel, emoticons
-src/bundle.rs      model bundle: fixed names, optional parts, ranker binding, fingerprint
-src/session.rs     obadh-lm loading, context window and cache
-src/neural.rs      obadh-lm scoring
-src/rank/          ranker inputs and the ranker
-src/suggest.rs     next words
-src/personal.rs    personal store
-src/safety/        words and pairs never offered
-src/api.rs         the operations shared by the C ABI and the browser bindings
-src/cabi.rs        C ABI (include/obadh.h)
-src/wasm/          the web build (wasm-bindgen)
-src/bin/           command-line tools
-data/rules/        deterministic rule sources
-tools/             dataset builders, training, evaluation, the C-vs-web parity check
-web/               the obadh npm package (web/packages/obadh)
-docs/              design documents
+src/engine/          deterministic tokenizer and transliterator
+src/definitions/     compiled rule tables
+src/autocorrect/     candidate generator: FST lexicon, loanwords, transliteration channel, emoticons
+src/bundle.rs        model bundle: fixed names, optional parts, ranker binding, fingerprint
+src/session.rs       obadh-lm loading, context window and cache
+src/neural.rs        obadh-lm scoring
+src/rank/            ranker inputs and the ranker
+src/suggest.rs       next words
+src/personal.rs      personal store
+src/safety/          words and pairs never offered
+src/api.rs           the operations shared by the C ABI and the browser bindings
+src/cabi.rs          C ABI (include/obadh.h)
+src/wasm/            the web build (wasm-bindgen)
+src/bin/             command-line tools
+data/rules/          deterministic rule sources
+tools/               dataset builders, training, evaluation, the C-vs-web parity check
+web/packages/obadh   the obadh npm package
+web/apps/playground  the playground (obadh.im)
+docs/                design documents
 tests/, benches/, fuzz/
 ```
 
-## Checks and Release
-
-The checks CI runs:
+## Development
 
 ```bash
-cargo fmt --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test
-cargo test --features cli
-cargo test --features cabi
-cargo clippy --target wasm32-unknown-unknown --features wasm --lib --test wasm -- -D warnings
-cargo test --target wasm32-unknown-unknown --features wasm --test wasm
-tools/parity/run.sh
-cargo bench --bench hot_path --no-run
+git clone https://github.com/unmukto-org/obadh_engine.git
+cd obadh_engine
+make setup        # the model files models.lock pins, and the web dependencies
+make playground   # the engine of this checkout in a browser, at http://127.0.0.1:4321
+make check        # every check CI runs
 ```
 
-The web library's checks run in `web/packages/obadh`: `npm run build`, `npm run
-typecheck`, `npm run size` (the budgets), `npm test` and `npm run test:browser`.
-
-Fuzz targets (`cargo +nightly fuzz run <target>`) cover every C ABI entry point
-(`c_abi`, over a full bundle), the obadh-lm loader and cache, the ranker artifact
-and personal import.
+Every build, test and check has a name in the `Makefile`; `make` lists them, and CI runs the
+same targets. `make playground` rebuilds and reloads the page after every change to the crate or
+the library, and its inspector shows each answer the engine gave, in Bangla a terminal often
+cannot render. [CONTRIBUTING.md](CONTRIBUTING.md) has the targets, the toolchain and the rules of
+the code.
 
 For a release: bump the Cargo and npm versions together, run the checks and
 `cargo publish --dry-run`, commit, publish the crate, then tag the published
-commit ([RELEASING.md](RELEASING.md)).
+commit ([RELEASING.md](RELEASING.md)). A new model set is published with
+`tools/models/publish.py` and pinned in `models.lock`.

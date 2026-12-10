@@ -34,25 +34,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Formatting
-        run: cargo fmt --check
+      - name: Formatting and Clippy
+        run: make lint
 
-      - name: Clippy
-        run: cargo clippy --locked --all-targets --all-features -- -D warnings
-
-      - name: Core tests
-        run: cargo test --locked
-
-      - name: CLI tests
-        run: cargo test --locked --features cli
-
-      - name: C ABI tests
-        run: cargo test --locked --features cabi
-
-      - name: Web build clippy
-        run: >
-          cargo clippy --locked --target wasm32-unknown-unknown
-          --features wasm --lib --test wasm -- -D warnings
+      - name: Tests (library, command-line tools, C ABI)
+        run: make test
 
       # The runner must match the wasm-bindgen version in Cargo.lock exactly.
       - name: Install wasm-bindgen's test runner
@@ -61,24 +47,21 @@ jobs:
           cargo install wasm-bindgen-cli --version "$version" --locked
 
       - name: Web build tests (Node)
-        run: cargo test --locked --target wasm32-unknown-unknown --features wasm --test wasm
+        run: make wasm-test
 
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-pack@0.15.1
 
       - name: C-vs-web parity
-        run: tools/parity/run.sh
+        run: make parity
 
       - name: Benchmarks compile
-        run: cargo bench --locked --bench hot_path --no-run
+        run: make bench-build
 
   web:
-    name: web library
+    name: web library and playground
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web/packages/obadh
     steps:
       - uses: actions/checkout@v7
 
@@ -95,27 +78,27 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - name: Install
-        working-directory: web
-        run: npm ci
+        run: make web-deps
 
-      - name: Build
-        run: npm run build
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Size budgets
-        run: npm run size
-
-      - name: Tests (Node)
-        run: npm test
+      - name: Build the library
+        run: make web
 
       - name: Browsers
+        working-directory: web
         run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: Tests (Chromium, Firefox, WebKit)
-        run: npm run test:browser
+      - name: Library checks (types, size budgets, Node, Chromium, Firefox, WebKit)
+        run: make web-test
 
       - name: Consumer projects (plain page, Vite, webpack, esbuild, Next.js)
-        working-directory: web
-        run: npm run consumers
+        run: make consumers
+
+      # The playground's tests read the page's structure, not particular words, so the test
+      # bundle serves them without downloading the model set.
+      - name: Test model files
+        run: |
+          cargo run --locked --example fixture_bundle -- "$RUNNER_TEMP/models"
+          echo "OBADH_MODELS=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+
+      - name: Playground (types, end to end in Chromium, Firefox, WebKit)
+        run: make playground-test

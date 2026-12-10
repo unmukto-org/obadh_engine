@@ -18,7 +18,11 @@ gives autocorrect sentence context for the first time.
   softmax, top-k next words. C ABI: `obadh_neural_open`, `_free`, `_reset`, `_push`, `_score`,
   `_next` (additive; ABI version still 3).
 - `models.lock` and `tools/fetch-models.sh`: runtime model files are downloaded from a pinned
-  Hugging Face revision and checked by SHA-256; `init.sh` runs the fetch.
+  Hugging Face revision and checked by SHA-256; `make models` runs the fetch.
+- The playground, in `web/apps/playground`: a Bangla plain-text editor on the `obadh` library with
+  an inspector for every answer, served from a checkout by `make playground` and published at
+  https://obadh.im.
+- `Makefile`: every build, test and check by one name; CI runs the same targets.
 
 ## [0.12.0] - 2026-12-07
 

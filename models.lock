@@ -1,5 +1,5 @@
 # The model files the engine reads, under fixed names, fetched by tools/fetch-models.sh (run by
-# ./init.sh) into models/ and checked against these SHA-256 sums. Every consumer reads this file:
+# `make models`) into models/ and checked against these SHA-256 sums. Every consumer reads this file:
 # the apps download the files at build time, the engine's tools and tests fetch them, and the web
 # library's default manifest is generated from it (docs/design/web-1.0.md, 4.1).
 #

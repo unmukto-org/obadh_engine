@@ -352,9 +352,9 @@ web/
   claims are made only for deployments that are tested.
 - Models: on Hugging Face, never in git and never on GitHub Releases (section 4.1). GitHub
   Release files also cannot serve browsers (no CORS headers, tested).
-- The playground ships with the website: after a library release, the website moves its `obadh`
-  dependency to the new version and deploys through its own Pages workflow, which keeps the
-  previous artifact for rollback. The engine's own Pages site becomes a redirect to that page.
+- The playground ships with the engine: `.github/workflows/pages.yml` builds it from `main`
+  against the library of the same commit and publishes it to the engine's GitHub Pages site at
+  obadh.im, which keeps the previous deployment for rollback.
 - Release preflight, before anything is published: the packed tarball in every consumer project;
   the exact hosted model files and worker URLs from the real playground origin; cold start, cached
   start, a cancelled tier 2, recovery after going offline; and one real phone (an iPhone in Safari
@@ -369,11 +369,11 @@ their stores.
 
 | GitHub (code) | Hugging Face (files) | Packages and apps |
 |---|---|---|
-| `obadh_engine`: engine, C ABI, wasm, the `obadh` library, the lexicon, loanword and transliteration builders, the ranker trainer | `unmukto/obadh_engine`: `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank`, `bn_emoji.bin` | crates.io `obadh_engine`; npm `obadh` |
+| `obadh_engine`: engine, C ABI, wasm, the `obadh` library, the playground, the lexicon, loanword and transliteration builders, the ranker trainer | `unmukto/obadh_engine`: `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank`, `bn_emoji.bin` | crates.io `obadh_engine`; npm `obadh` |
 | `obadh-lm`: training code | `unmukto/obadh-lm`: `obadh-lm.obnlm` and its card | |
 | `obadh-speech`: voice model build | `unmukto/obadh-speech`: the voice model | |
 | `obadh-ios`, `obadh-macos`, `obadh-android` | | App Store; DMG and pkg on GitHub Releases; APK on GitHub Releases, Play later |
-| `obadh-website` | | GitHub Pages: obadh.unmukto.org, with the playground |
+| `obadh-website` | | GitHub Pages: obadh.unmukto.org |
 
 The builders of the engine's files stay beside the engine code that reads them, so a file format
 and its reader change in one commit. The four engine files share one Hugging Face repository
@@ -470,32 +470,41 @@ storage only when the user chooses to keep Obadh offline.
 
 ### 9.2 What it shows
 
-- The writing surface is the page, not a card on a page. Bangla type leads (Anek Bangla, the
-  brand's face), with the Roman keys under the open word.
-- The inspector, docked beside the text, for the word under the caret: the learned order with
-  probabilities and "none of these"; the generator's order the auto-replace gate reads, side by
-  side, because that difference is what Obadh's design is about; each candidate's evidence in
-  words (exact word, spelling edit, loanword, transliteration) with the source code beside it;
-  next words with scores; timings with the clock's real resolution; the raw response.
-- Model status in words and sizes: "Lexicon loaded (12.5 MB). Language model 18 of 31 MB.",
-  with a cancel. Typing works from the first moment.
-- States: downloading, partly loaded, offline from cache, download failed (cause and retry),
-  integrity failure, storage full, browser not supported.
-- The personal store: what it holds, export, import, and forget.
+- The page is the document: a title and the text, with nothing around them while keys go in. A
+  few controls float at the top right and step back while typing: the typing language (Ctrl+.),
+  a menu for the file, find and replace, copy, undo and the text size, and the inspector.
+- The open word's candidates in a small window under the word, up to five. The down arrow enters
+  it on the top correction, the left and right arrows move along it, the up arrow leaves it; Tab,
+  Return, the space bar or a digit takes the entry, and Tab takes the top correction without
+  entering. After a committed word the likeliest next word waits in grey at the caret: Tab writes
+  it, Shift+Tab shows the next one.
+- The inspector (Ctrl+I), for the word under the caret: the generator's order beside the ranker's
+  with probabilities and "none of these", each word joined to its other place, and the
+  auto-replace cut; each candidate's evidence; next words with their probabilities and the
+  learned ones marked; every call's timing on one axis with the clock's resolution; and the raw
+  responses as a tree.
+- Problems only, in words, with what to do: retry, restart or download again. Typing works from
+  the first moment, before the language model arrives.
+- The personal store: its size, export, import and forget.
 
 ### 9.3 Structure
 
-- A page of the website repository (`obadh-website`, Astro): `/playground`, with the site's header
-  and footer around a tool layout of its own, denser than the marketing pages and with its own
-  tokens, keeping the brand's type (Anek Bangla) and teal.
-- The tool is a Svelte 5 island loaded only in the browser. All engine work goes through the
-  `obadh` package from npm; the page has no direct wasm access, so it uses the library exactly as
-  any website would. Astro 5 builds with Vite 6, which needs `optimizeDeps.exclude: ['obadh']` (or
-  explicit `wasmUrl` and `workerUrl`) until the site moves to Vite 8.
+- An app of the engine repository, `web/apps/playground`, beside the library in the `web/` npm
+  workspace, with a design language of its own: the page is the document, with no site header or
+  footer. Published at https://obadh.im by the engine's Pages workflow. Its three uses: the
+  public Bangla editor, an example of the library in a real app, and the place a contributor sees
+  a change to the engine in a browser (`make playground` builds the library from the checkout,
+  serves the page with the model files in `models/`, and rebuilds and reloads on every change).
+- Vite and Svelte 5. All engine work goes through the `obadh` package, linked from the
+  workspace; the page has no direct wasm access, so it uses the library exactly as any website
+  would. `defineObadhBar()` runs before the first render, because WebKit does not upgrade an
+  element a template created before its definition existed.
+- The dev and preview servers serve a model directory at `/models/` with a model list; the
+  production build reads the set `models.lock` pins, from Hugging Face.
 - State lives in Svelte stores (engine status, document, open word, inspector selection); views
-  only render stores and send intents. The inspector tab and options live in the URL hash; typed
-  text never does.
-- Its copy follows the website's rules and goes to the owner for review before release.
+  only render stores and send intents. The inspector tab lives in the URL hash; typed text never
+  does.
+- Its copy goes to the owner for review before release.
 - Budgets: first input usable within 1 second on a fast connection; interaction to next paint
   under 100 ms on a mid-range phone; no layout shift as models arrive.
 
@@ -504,11 +513,12 @@ storage only when the user chooses to keep Obadh offline.
 - `obadh_engine`: add `src/wasm/` bindings, `scripts/build-wasm.sh` and `web/` (the library and the
   consumer fixtures). Remove `www/`, the playground files and committed model files under `docs/`
   (`docs/assets/autocorrect`, `docs/assets/autosuggest`, `docs/js`, `docs/css`,
-  `docs/index.html`), `build.sh`'s wasm mode and the playground part of `init.sh`; `docs/` keeps
-  the written documentation. The Pages site becomes a redirect to the website's playground.
+  `docs/index.html`), `build.sh` and `init.sh`; `docs/` keeps the written documentation. The
+  `Makefile` names every build, test and check, and CI runs its targets. The Pages site serves the
+  playground (`web/apps/playground`) at obadh.im, deployed by GitHub Actions.
 - `obadh_engine`: drop the `data/autocorrect` and `data/autosuggest` submodules. Tools and tests
   that read real model files get them through `models.lock` (`tools/fetch-models.sh`).
-- `obadh-website`: the `/playground` page and its island.
+- `obadh-website`: its `/playground` page redirects to obadh.im.
 - Retire, each only after its replacement works: archive `obadh_autosuggest_dataset` (the engine
   reads no n-gram files; the lab can still read its sentences from the archive) and
   `obadh_autocorrect_dataset` (once its built files are on Hugging Face; the sources of the shipped
@@ -523,16 +533,19 @@ storage only when the user chooses to keep Obadh offline.
 
 Made by the owner on 2026-12-10:
 
-1. The playground serves writers first, with the direction of section 9.1, in a tool look of its
-   own inside the website's header and footer, as a page of the Obadh website.
+1. The playground serves writers first, with the direction of section 9.1, as an app of the
+   engine repository with a design language of its own, published at obadh.im. It is also the
+   library's example and the way a contributor sees the engine in a browser.
 2. Svelte 5 for the playground.
 3. The library is `obadh` on npm; the `@unmukto` organisation is reserved.
 4. Code on GitHub, model files on Hugging Face (section 4.1): `unmukto/obadh_engine` for the
    engine's files, `unmukto/obadh-lm`, `unmukto/obadh-speech`. Apps and the web pin the same
    commits through `models.lock`.
 5. Automatic replacement on the web: offers only in 1.0, opt-in once the web event matrix passes.
-6. Accounts and settings are set up at the 1.0 release: the npm name and organisation, the npm
-   trusted publisher, the Hugging Face repositories, the engine's Pages redirect.
-7. The live playground stays as it is until the website page replaces it.
-8. Archive `obadh_autosuggest_dataset` and `obadh_autocorrect_dataset`, retire the engine's Pages
-   playground, and delete `obadh-stickers` (done 2026-12-10).
+6. The Hugging Face repositories `unmukto/obadh_engine` and `unmukto/obadh-lm` and the GitHub
+   repository `obadh-lm` are public (2026-12-10). At the 1.0 release: the npm name and
+   organisation, the npm trusted publisher, and the engine's Pages site on obadh.im.
+7. The live playground at unmukto.org/obadh_engine stays as it is until obadh.im serves this one;
+   GitHub then sends the old address to the custom domain.
+8. Archive `obadh_autosuggest_dataset` and `obadh_autocorrect_dataset`, and delete
+   `obadh-stickers` (done 2026-12-10).

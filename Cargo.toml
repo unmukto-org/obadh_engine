@@ -15,7 +15,6 @@ exclude = [
     "/tools/**",
     "/web/**",
     "/Makefile",
-    "/init.sh",
 ]
 
 [lib]
