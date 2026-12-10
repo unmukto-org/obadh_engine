@@ -1,0 +1,181 @@
+name: Release
+
+# One tag (vX.Y.Z) releases the crate, the obadh npm package and the GitHub Release
+# (docs/design/web-1.0.md, section 4). Nothing is published until every check passes on the
+# tagged commit; the publishing jobs run in the `release` environment, whose reviewers approve
+# them, and authenticate with trusted publishing (OIDC): no token is stored in the repository.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  prepare:
+    name: checks and the npm tarball
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: One version everywhere
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          crate=$(cargo pkgid --manifest-path Cargo.toml | sed 's/.*[#@]//')
+          npm=$(node -p 'require("./web/packages/obadh/package.json").version')
+          echo "tag $version, crate $crate, npm $npm"
+          [ "$crate" = "$version" ] && [ "$npm" = "$version" ]
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "CHANGELOG.md has no [$version] entry"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Rust checks
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked --all-features
+          cargo publish --locked --dry-run
+
+      # Every pinned model file, downloaded again from Hugging Face and checked against
+      # models.lock byte for byte; a file without a published source stops the release.
+      - name: The pinned model set
+        run: tools/fetch-models.sh
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: C-vs-web parity on the release set
+        run: tools/parity/run.sh "$PWD/models"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build and test the library
+        working-directory: web/packages/obadh
+        run: |
+          npm ci --prefix ../..
+          npm run build
+          grep -q 'DEFAULT_MANIFEST: Manifest | null = {' src/generated/manifest.ts \
+            || { echo "the default manifest is empty: models.lock names no complete published set"; exit 1; }
+          npm run typecheck
+          npm run size
+          npm test
+          npx playwright install --with-deps chromium firefox webkit
+          npm run test:browser
+
+      - name: Pack
+        id: pack
+        working-directory: web/packages/obadh
+        run: |
+          tarball=$(npm pack --silent)
+          sha=$(sha256sum "$tarball" | cut -d' ' -f1)
+          echo "$sha  $tarball" > "$tarball.sha256"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-tarball
+          path: |
+            web/packages/obadh/${{ steps.pack.outputs.tarball }}
+            web/packages/obadh/${{ steps.pack.outputs.tarball }}.sha256
+          if-no-files-found: error
+
+  crate:
+    name: publish the crate
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+
+      - run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  npm:
+    name: publish the npm package
+    needs: [prepare, crate]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-tarball
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later. A new trusted publisher stages the
+      # release: the owner approves it on npmjs.com with two-factor authentication.
+      - name: Publish the tested tarball
+        env:
+          TARBALL: ${{ needs.prepare.outputs.tarball }}
+          SHA256: ${{ needs.prepare.outputs.sha256 }}
+        run: |
+          echo "$SHA256  $TARBALL" | sha256sum --check
+          npm install --global npm@11
+          npm publish "./$TARBALL" --access public
+
+  github:
+    name: the GitHub Release
+    needs: [prepare, npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-tarball
+
+      - name: Release with the CHANGELOG entry and the tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TARBALL: ${{ needs.prepare.outputs.tarball }}
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          gh release create "v$VERSION" "$TARBALL" "$TARBALL.sha256" \
+            --verify-tag --title "v$VERSION" --notes-file notes.md

@@ -41,27 +41,44 @@ When a release is cut, that whole section becomes the new version's entry.
 
 ## Cutting a release
 
-SemVer with the `0.x` caveat: a `0.x` minor may carry breaking changes; a patch
-(`0.9.0` to `0.9.1`) is a bug fix or docs-only release.
+SemVer: a major version for a breaking change to the Rust API, the C ABI, the npm
+package's API or a file format; a minor version for features and for a new model
+set without a code change; a patch version for fixes.
 
-1. `git fetch origin && git switch main && git reset --hard origin/main`, with a
-   clean working tree, so you are exactly at origin.
-2. Run the checklist from the README's Release Checklist section: `cargo test`,
-   `cargo test --features cli`, `cargo test --features cabi`, the wasm32 check,
-   `cargo bench --bench hot_path --no-run`, `cargo publish --dry-run`.
-3. Bump the version together in `Cargo.toml`, `Cargo.lock` (run `cargo build` to
-   refresh it), `web/packages/obadh/package.json` and the install snippets in
-   `README.md` (tests in `tests/rule_source_tests.rs` check both), and
+One tag releases three things from the tagged commit: the crate on crates.io, the
+`obadh` package on npm and the GitHub Release (`.github/workflows/release.yml`).
+The model files are released before, to Hugging Face, and pinned in
+`models.lock` (docs/design/web-1.0.md, section 4.1); a release cannot start
+without a complete pinned set.
+
+1. From an up-to-date `origin/main`, on a `release/vX.Y.Z` branch: bump the
+   version together in `Cargo.toml`, `Cargo.lock` (run `cargo build` to refresh
+   it), `web/packages/obadh/package.json` and the install snippets in `README.md`
+   (tests in `tests/rule_source_tests.rs` check both), and
    `tools/eval/romanization/harness/Cargo.lock` (run `cargo build
-   --manifest-path tools/eval/romanization/harness/Cargo.toml`).
-4. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z]` and add a fresh
-   empty `## [Unreleased]` above it.
-5. Commit all of the above as a single commit titled `Release vX.Y.Z`.
-6. `cargo publish` (crates.io versions are immutable; there is no undo, only yank).
-7. Tag the exact published commit and push both:
-   `git tag -a vX.Y.Z -m "..."` then `git push origin main vX.Y.Z`.
-8. `gh release create vX.Y.Z --title "..." --notes-file <notes>`, notes drawn from
-   the CHANGELOG entry.
+   --manifest-path tools/eval/romanization/harness/Cargo.toml`). In
+   `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z]` and add a fresh empty
+   `## [Unreleased]` above it. Commit it as `Release vX.Y.Z`, open a PR, let CI
+   pass, merge.
+2. `git fetch origin && git switch main && git reset --hard origin/main`, then tag
+   the merge commit and push the tag: `git tag -a vX.Y.Z -m vX.Y.Z` and `git push
+   origin vX.Y.Z`.
+3. The Release workflow checks the tagged commit: one version everywhere and a
+   CHANGELOG entry, the Rust checks and `cargo publish --dry-run`, every pinned
+   model file downloaded again and compared with `models.lock`, the C-vs-web
+   parity check on that set, and the library's build, budgets and tests in Node,
+   Chromium, Firefox and WebKit. It packs the npm tarball once.
+4. Approve the `release` environment in the workflow run. It publishes the crate
+   (crates.io versions are immutable; there is no undo, only yank), then stages
+   the tested tarball on npm: approve it on npmjs.com with two-factor
+   authentication. The GitHub Release follows with the CHANGELOG entry, the
+   tarball and its SHA-256.
+5. Move the website's `obadh` dependency to the new version; its own Pages
+   workflow deploys the playground.
+
+One-time setup, by the owner: crates.io and npm trusted publishers for this
+repository's `release.yml` in the `release` environment, and the `release`
+environment in the repository settings with the owner as its required reviewer.
 
 Do not publish a behavior change that is data-dependent (frequency, ranking) until
 the downstream keyboard (`obadh-ios`) has validated it on the real `bn.fst`. CI
