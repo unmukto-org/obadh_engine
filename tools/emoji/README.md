@@ -1,16 +1,20 @@
 # Inline emoji index
 
-`build.py` builds `bn_emoji.bin`, the inline index of the model set: a normalized Bangla word
-maps to up to three emoji, best first, in the `OBEMOJIBN1` layout the apps read
-(docs/design/emoji-1.0.md, section 3). The emoji panel's files are app assets and are not built
-here.
+`build.py` builds `bn_emoji.bin`, the inline index of the model set: a normalized Bangla word,
+or a phrase of two or three words, maps to up to three emoji, best first, in the `OBEMOJIBN1`
+layout the apps read (docs/design/emoji-1.0.md, section 3). The emoji panel's files are app
+assets and are not built here.
+
+The file is built from the reviewed map, `data/emoji/map.tsv`. The rules further down are the
+candidate pipeline, which proposes entries for the next review.
 
 ## Build and check
 
 ```bash
 python3 tools/emoji/build.py                          # writes target/emoji/bn_emoji.bin
 python3 tools/emoji/build.py --check FILE             # rebuilds in memory and compares with FILE
-python3 tools/emoji/build.py --evidence FILE.tsv      # also writes the evidence for every word
+python3 tools/emoji/build.py --candidates FILE.tsv    # where the candidates differ from the reviewed map
+python3 tools/emoji/build.py --candidates FILE.tsv --evidence EVIDENCE.tsv
 python3 tools/emoji/build.py --offline                # uses the download cache only
 ```
 
@@ -18,10 +22,31 @@ Python 3.10 or later, standard library only. Downloads are cached under `target/
 The same inputs give the same bytes. `--check` prints the words that differ and exits with 1
 when the files are not identical.
 
-The evidence file has one row per word and emoji: the slot, the evidence class, what puts the
+The candidates file lists every key whose candidate list differs from the reviewed one, with
+both lists and the kind of difference (candidate only, reviewed only, different, reordered). The
+evidence file has one row per candidate word and emoji: the slot, the evidence class, what puts the
 emoji ahead of the next candidate (`rank_reason`), whether it is curated, the emoji's CLDR name
 and how many words it has, the CLDR keywords that contain the word, whether one of them is the
 word alone, and the emoji's frequency rank and Unicode order.
+
+## The reviewed map
+
+`data/emoji/map.tsv` has one row per key: the key, its emoji best first, and a note with the
+reason. It was reviewed and edited as a whole by Codex, the owner's delegated editor, against
+everyday Bangladeshi Bangla, and holds both single words and phrases (শুভ কামনা 🍀, ঈদ মোবারক
+🌙). The build checks every row and stops on any problem:
+
+- the key is NFC, without ZWJ, ZWNJ or outer space;
+- it is one to three words of letters and combining marks, with single spaces between them;
+- it is listed once;
+- it has one to three emoji, none repeated, each fully-qualified in the pinned emoji list.
+
+`data/emoji/review/flags.tsv` records the review's judgments of the candidate map (harmful,
+wrong, odd, misordered, lost) as evidence; the build does not read it.
+
+To change the map, edit `map.tsv` with a note, rebuild, and compare with `--check` against the
+previous file. After an input changes (a CLDR release, a new emoji version), `--candidates` lists
+what the pipeline proposes, for review before anything enters `map.tsv`.
 
 ## Inputs
 
@@ -44,7 +69,7 @@ committed snapshot of an archived capture.
 `curated.tsv` and `generic.tsv` are product data the owner reviews like copy. A curated row puts
 its emoji first for its word. A generic word maps to no CLDR emoji.
 
-## How a word gets its emoji
+## The candidate pipeline
 
 1. The emoji are the fully-qualified entries of `emoji-test.txt` outside the Component group.
    Skin-tone and gender-sign variants stay out: the index offers neutral emoji.
@@ -75,5 +100,4 @@ U+001F. The header records the Unicode emoji version (1700 for 17.0).
   `python3 tools/emoji/build.py --snapshot-frequency SOURCE SOURCE_URL CAPTURE_URL`. SOURCE is the
   page as a URL or a saved file; the command writes `frequency.tsv` and its lock entry, with the
   page's SHA-256 and the date.
-- Curated or generic words: edit the TSV, rebuild, and review the words that change with
-  `--check` against the previous file.
+- Curated or generic words: edit the TSV and review what `--candidates` reports.

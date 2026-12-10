@@ -1,0 +1,1428 @@
+# Review evidence for data/emoji/map.tsv: every pair the review judged, at its highest severity.
+# harmful: could offend in everyday use; wrong: fits no common sense; odd: a rare sense only;
+# order: a better emoji is not first; lost: a good pair the automatic rules dropped. rank is the
+# word's frequency rank in the candidate map. Not read by the build.
+rank	word	emoji	severity	note
+43	বড়	🤪	harmful	A zany face attached to an ordinary size or age adjective can read as ridicule.
+81	ছোট	🤪	harmful	A mocking or frantic face is inappropriate for an ordinary size adjective.
+145	ভর্তি	🫃	harmful	Pregnancy bodies on admission, enrollment or filling up are embarrassing and inaccurate.
+145	ভর্তি	🫄	harmful	Pregnancy bodies on admission, enrollment or filling up are embarrassing and inaccurate.
+164	ভাগ	🤢	harmful	A nauseated face for division or a share can signal disgust at an ordinary topic.
+181	হাত	🤦	harmful	Facepalm makes the common body word sound contemptuous or embarrassed.
+302	মাথায়	🤕	harmful	Injury icon adds an injury to ordinary phrases using on the head.
+302	মাথায়	🤦	harmful	Facepalm adds ridicule or frustration to an ordinary reference to one's head.
+335	দু	☠️	harmful	Skull and crossbones adds death to a common form of two.
+484	শোনা	🙉	harmful	A hear-no-evil monkey on the ordinary verb hear reads as mockery or refusal.
+485	ডেভিড	✡️	harmful	Star of David projects a religion from a generic personal name.
+499	হোটেল	🏩	harmful	Love hotel implies sex for an ordinary hotel query.
+504	হালকা	🏳️‍⚧️	harmful	Light or slight does not imply transgender identity. The flag creates an unwanted sensitive association.
+579	দক্ষ	🤓	harmful	Nerd face can mock someone described as skilled.
+635	কৃত্রিম	🦾	harmful	Prostheses imply disability for a generic adjective. There is no body context.
+635	কৃত্রিম	🦿	harmful	Prostheses imply disability for a generic adjective. There is no body context.
+785	আকর্ষণীয়	🐵	harmful	Comparing someone called attractive with a monkey can sound like a racialized insult.
+813	মোটা	🐖	harmful	Pig on a common word for fat or thick invites body mockery.
+832	মেরি	🧑‍🎄	harmful	A religious amulet and Christmas figure attach religion to a generic personal name.
+832	মেরি	🪬	harmful	A religious amulet and Christmas figure attach religion to a generic personal name.
+848	ঘুষ	🧧	harmful	A red gift envelope alone can stereotype an ordinary gift custom as a bribe.
+1011	পর্দা	🧕	harmful	A headscarf maps a generic screen or curtain to religious clothing.
+1055	দুঃখজনক	🪊	harmful	A gravestone adds death to any ordinary sad news, including where nobody died.
+1098	পারদর্শী	🤓	harmful	Nerd face makes ordinary expertise look like mockery.
+1195	ঔষধ	🩸	harmful	Blood adds an unnecessary injury association to ordinary medicine.
+1292	গর্ব	🏳️‍🌈	harmful	Pride flag projects sexual identity onto ordinary personal pride.
+1293	বোকা	🤓	harmful	Nerd face makes a stereotype stand in for stupidity.
+1425	শিখা	🧨	harmful	Firecracker adds an explosion to an ordinary flame.
+1440	কুমারী	👧	harmful	A child icon attached to virgin/maiden introduces an inappropriate sexualized reading of age.
+1448	সৌভাগ্য	🔯	harmful	Six-pointed star risks an unrelated religious or occult association in a bare good-luck word.
+1474	বুদ্ধিমান	🤓	harmful	Nerd icon stereotypes ordinary intelligence.
+1544	ধন	🏴‍☠️	harmful	Pirate flag introduces violence or lawlessness to ordinary wealth or treasure.
+1546	আঠারো	🔞	harmful	Age restriction introduces adult content for an ordinary number.
+1549	নক্ষত্র	✡️	harmful	Star of David projects religion onto the ordinary word for a star.
+1691	হতবাক	🤦	harmful	Facepalm projects ridicule onto ordinary astonishment.
+1727	গোলাপী	🏳️‍⚧️	harmful	A gender identity flag is unrelated to the generic color word.
+1786	অবিশ্বাস	🤦	harmful	Facepalm adds contempt to doubt.
+1829	মুমূর্ষু	🥵	harmful	A hot face can read as uncomfortable or flirtatious for a critically ill person.
+1915	উৎসুক	🐵	harmful	A monkey or villain can tease a person described as curious.
+1915	উৎসুক	🦹	harmful	A monkey or villain can tease a person described as curious.
+2150	অপরিণত	🔞	harmful	Adult-only badge introduces sexual restriction to a generic immature or unripe adjective.
+2214	স্ফীত	🫃	harmful	Pregnancy emojis introduce a gendered body or medical reading for any swollen object.
+2214	স্ফীত	🫄	harmful	Pregnancy emojis introduce a gendered body or medical reading for any swollen object.
+2481	ফ্ল্যাগ	🏳️‍⚧️	harmful	Gender-identity flag is an unwarranted default for ordinary flag.
+2485	বোবা	🧋	harmful	Bubble tea is an unrelated loan homophone for the usual Bengali adjective about speech. Avoid a mocking cue.
+2491	উদর	🫃	harmful	Pregnancy inference is inappropriate for a neutral anatomical abdomen word.
+2491	উদর	🫄	harmful	Pregnancy inference is inappropriate for a neutral anatomical abdomen word.
+2501	কুরুচিপূর্ণ	🪳	harmful	Cockroach on poor taste is an unnecessary insult or disgust cue.
+2512	পটু	🤓	harmful	Nerd face can mock ordinary skill.
+2556	চালাক	🤓	harmful	Nerd face can mock an ordinary quality of cleverness.
+2623	পাপী	🦹	harmful	Supervillain prejudges someone called a sinner in religious or ordinary discussion.
+2678	মধ্যমা	🖕	harmful	The middle-finger gesture can insult on the ordinary digit name. Use a neutral finger reference or silence.
+2741	চটপটে	🤓	harmful	Nerd face can mock ordinary agility or smartness.
+2747	একগুঁয়ে	🫏	harmful	A donkey stereotype adds a personal insult to an ordinary character adjective.
+2778	মিরিয়াম	🪬	harmful	A religious amulet attaches a religious identity to an ordinary personal name.
+2806	বন্ধ্যা	🪾	harmful	Dead/bare tree is an insensitive infertility metaphor with no benefit for the ordinary word.
+3089	সবজান্তা	🤓	harmful	Nerd is a social stereotype for a know-it-all.
+3101	আধমরা	🧛	harmful	Vampire can mock a person who says they are half-dead or exhausted.
+3101	আধমরা	🧟	harmful	Zombie can mock a person who says they are half-dead or exhausted.
+3104	ফতিমা	🪬	harmful	A religious amulet projects identity onto an ordinary given name.
+3115	কদাকার	🤓	harmful	Nerd face stigmatizes a person described as ugly.
+3235	উদরপূর্তি	🫃	harmful	Pregnancy emojis attach a body inference to the ordinary act of eating one's fill.
+3235	উদরপূর্তি	🫄	harmful	Pregnancy emojis attach a body inference to the ordinary act of eating one's fill.
+3361	দীপাধার	🕎	harmful	Menorah projects religion onto a generic lamp-holder term.
+3384	স্নায়ুবৈকল্য	💗	harmful	Growing-heart reaction trivializes a generic neurological condition.
+3536	বাতিদান	🕎	harmful	Menorah imposes a religious reference on a generic lamp stand.
+3762	পাতাক	🏳️‍🌈	harmful	Pride flag attached to generic flag misspelling may reveal or imply identity.
+15	প্রথম	🌓	wrong	Moon phases are unrelated to ordinal first.
+15	প্রথম	🌛	wrong	Moon phases are unrelated to ordinal first.
+34	নতুন	🌚	wrong	New moon is a phrase, not a general sense of new.
+37	পরে	🔀	wrong	Shuffle does not mean afterward or putting on clothes.
+42	শেষ	🌗	wrong	Final phase of the moon requires an unstated lunar phrase.
+42	শেষ	🌜	wrong	Final phase of the moon requires an unstated lunar phrase.
+43	বড়	⭕	wrong	A circle does not express largeness.
+46	নাম	🚅	wrong	A bullet train does not mean a name.
+50	ভালো	👎	wrong	Thumbs down reverses the positive word.
+50	ভালো	🦸	wrong	A superhero is a character, not a general good.
+51	অংশ	〽️	wrong	A Japanese music mark does not mean part.
+58	স্থানীয়	🍹	wrong	A cocktail does not mean local.
+59	দাবি	🛄	wrong	Baggage claim is an English label, not the meaning of দাবি in Bangla.
+96	ছবি	🫰	wrong	A finger heart is not a picture.
+102	ছেলে	👨‍✈️	wrong	A boy is not a male technologist or a pilot.
+102	ছেলে	👨‍💻	wrong	A boy is not a male technologist or a pilot.
+130	সমস্যা	🙋	wrong	A raised hand does not convey a problem.
+177	গোল	🚣	wrong	Rowing and lacrosse do not mean goal or round.
+177	গোল	🥍	wrong	Rowing and lacrosse do not mean goal or round.
+205	মেয়ে	👩‍🎤	wrong	Female technologist and singer are arbitrary jobs for girl.
+205	মেয়ে	👩‍💻	wrong	Female technologist and singer are arbitrary jobs for girl.
+222	বল	🍙	wrong	Confetti and rice balls both require specific borrowed phrases.
+222	বল	🎊	wrong	Confetti and rice balls both require specific borrowed phrases.
+225	কঠিন	☯️	wrong	Yin yang does not convey difficult or hard.
+227	চূড়ান্ত	🥏	wrong	A flying disc reflects the name of a niche sport.
+239	গল্প	💁	wrong	An information desk gesture does not tell a story.
+244	পোশাক	☔	wrong	A crown and umbrella are not ordinary clothing.
+244	পোশাক	👑	wrong	A crown and umbrella are not ordinary clothing.
+250	ভবন	👷	wrong	The worker represents construction, not the building.
+269	ভিডিও	🎮	wrong	Game controller is a video-game phrase association.
+273	অভিনেতা	👩‍🎤	wrong	A female singer does not represent a generic actor.
+275	পা	🍗	wrong	Cooked poultry leg is an object-specific sense.
+289	সম্পূর্ণ	😲	wrong	An astonished face does not convey complete.
+292	পরিবহন	🛸	wrong	A flying saucer is not routine transportation.
+316	বার	🍫	wrong	Chocolate bar, bar chart and drinking bar are English compounds for a usually temporal Bengali word.
+316	বার	🍻	wrong	Chocolate bar, bar chart and drinking bar are English compounds for a usually temporal Bengali word.
+316	বার	📊	wrong	Chocolate bar, bar chart and drinking bar are English compounds for a usually temporal Bengali word.
+320	সাদা	💮	wrong	A decorative flower stamp is not a useful symbol for white.
+335	দু	🥺	wrong	Pleading face has no relevant sense of two.
+340	বিজয়ী	😤	wrong	The huffing face is easily read as anger, not winning.
+341	মন্দির	🕍	wrong	A synagogue is ordinarily সিনাগগ or ইহুদি উপাসনালয়, not the default sense here.
+355	ইন	☯️	wrong	Neither depicts common uses of ইন or an in-state without a phrase.
+355	ইন	🛫	wrong	Neither depicts common uses of ইন or an in-state without a phrase.
+370	চালানো	🚳	wrong	Prohibition is the opposite of operating or driving.
+376	উপদেষ্টা	🧑‍🏫	wrong	Teacher is not an adviser.
+388	সংস্কৃতি	🧫	wrong	Petri dish is an English bacterial-culture sense, not ordinary Bengali culture.
+389	মুক্ত	🦪	wrong	Oyster is unrelated to free or released.
+392	ভাইস	🗜️	wrong	A vise is a different English meaning from familiar ভাইস as deputy.
+393	বন	🫈	wrong	A kidney bean does not mean forest.
+397	উদ্দেশ্য	🫵	wrong	Pointing at the reader does not mean intention.
+398	মাথা	🗣️	wrong	Speaking head and head-shaking gesture encode speech/refusal.
+398	মাথা	🙂‍↔️	wrong	Speaking head and head-shaking gesture encode speech/refusal.
+401	পিতা	🫓	wrong	Pita bread is an unrelated cross-language homograph.
+413	মাটি	🤣	wrong	Rolling on the floor laughing confuses a phrase or translation with soil.
+446	শুটিং	🌠	wrong	A shooting star is an English phrase, not a common sense of Bengali shooting.
+451	সামান্য	🙂	wrong	A smile does not mean a small quantity.
+452	প্রতিক্রিয়া	🪃	wrong	Boomerang is only a metaphor for a reaction.
+472	কন্যা	♍	wrong	Virgo and a mermaid are not general meanings of daughter.
+472	কন্যা	🧜	wrong	Virgo and a mermaid are not general meanings of daughter.
+477	কাটা	🏁	wrong	Racing finish does not convey cutting.
+494	হাই	🚄	wrong	A train is unrelated without an English high-speed compound.
+505	কার	🏎️	wrong	Cars do not mean whose in everyday Bangla.
+505	কার	🚡	wrong	Cars do not mean whose in everyday Bangla.
+508	যুবক	👦	wrong	Boy and child depict markedly younger people than young man.
+508	যুবক	🧒	wrong	Boy and child depict markedly younger people than young man.
+518	দৃশ্য	⏭️	wrong	Skip track does not mean scene.
+525	ইঙ্গিত	🙅	wrong	The particular signs represent I love you, no and displeasure, not a general hint.
+525	ইঙ্গিত	🙍	wrong	The particular signs represent I love you, no and displeasure, not a general hint.
+525	ইঙ্গিত	🤟	wrong	The particular signs represent I love you, no and displeasure, not a general hint.
+531	গুণ	❌	wrong	Cross mark is a rejection cue, not multiplication or merit.
+551	পাই	🥧	wrong	Pie is obscure beside the everyday verb get or receive.
+557	হলুদ	🔰	wrong	The Japanese beginner sign has a separate meaning.
+564	সোনা	🪎	wrong	A hook does not denote gold.
+597	উল্টো	👈	wrong	Ordinary right and left points do not indicate reversal on their own.
+597	উল্টো	👉	wrong	Ordinary right and left points do not indicate reversal on their own.
+605	রেডিও	🔘	wrong	Radio button is an English UI term rather than radio.
+609	কপি	🥦	wrong	Broccoli and greens are specialized compounds. Standalone কপি ordinarily means copy.
+609	কপি	🥬	wrong	Broccoli and greens are specialized compounds. Standalone কপি ordinarily means copy.
+612	সেট	📐	wrong	A set square does not express a general set.
+634	নিরপেক্ষ	🧑	wrong	Person and child are not neutral in the ordinary attitude or impartiality sense.
+634	নিরপেক্ষ	🧒	wrong	Person and child are not neutral in the ordinary attitude or impartiality sense.
+635	কৃত্রিম	😏	wrong	A smirk does not denote artificial.
+673	বাগান	🐜	wrong	An ant is arbitrary in a garden.
+679	এক্স	🩻	wrong	X-ray is a phrase, not the letter X.
+683	ত্রাণ	😮‍💨	wrong	Sigh of relief is the wrong English sense for aid or supplies.
+695	গলা	🫠	wrong	Melting face does not mean throat, voice or neck.
+712	নোট	🎵	wrong	Musical notes are an English compound here. Note commonly means written note or banknote.
+712	নোট	🎶	wrong	Musical notes are an English compound here. Note commonly means written note or banknote.
+716	যাতায়াত	🛸	wrong	Flying saucer is unsuitable for ordinary transport.
+721	ধনী	🧐	wrong	Monocle face signals scrutiny, not wealth.
+728	স্পিকার	🔇	wrong	Muted speaker is a different setting from speaker.
+733	মাঝারি	⭐	wrong	A star suggests excellence rather than medium.
+736	তাও	☯️	wrong	Taoism is an unrelated reading of nevertheless in Bangla.
+744	কান	🌽	wrong	Corn cob comes from English ear of corn; কান does not name corn.
+761	মেরামত	🚩	wrong	Flag does not indicate repair.
+766	কলা	🐒	wrong	Monkey is an association with bananas, not bananas themselves.
+774	দুর্যোগ	🛘	wrong	Stop sign does not directly denote a disaster.
+780	ক্রমবর্ধমান	💗	wrong	Growing heart refers to affection rather than generic increase.
+792	গ্রিন	🥗	wrong	A green salad is not a general green marker.
+806	জ্যাক	🎃	wrong	Jack-o'-lantern homograph does not fit the bare name or lifting device.
+807	বাঁধা	💝	wrong	Gift ribbon and empty nest are phrase associations rather than tied or impeded.
+807	বাঁধা	🪹	wrong	Gift ribbon and empty nest are phrase associations rather than tied or impeded.
+813	মোটা	🟰	wrong	Equals does not denote thick or fat.
+817	রঙিন	🥽	wrong	Goggles are unrelated to colorful.
+844	লুট	🪎	wrong	Bead is arbitrary for loot or plunder.
+857	ভাইরাস	🦟	wrong	Mosquito transmits some viruses. It is not a virus.
+858	টেনিস	🏓	wrong	Table tennis and badminton are different sports.
+858	টেনিস	🏸	wrong	Table tennis and badminton are different sports.
+896	স্থপতি	🧑‍💼	wrong	An office worker does not identify an architect.
+909	পিছনে	⛅	wrong	A sun behind a cloud is a phrase association, not behind.
+912	বিন্দু	🧿	wrong	Evil-eye amulet is unrelated to point or dot in ordinary use.
+928	সেমি	🚛	wrong	Semi-truck is an English sense, while সেমি usually means centimetre or semifinal.
+939	প্রদীপ	🧞	wrong	Genie is a story association, not a lamp.
+943	ব্যানার	🎋	wrong	A Tanabata tree does not denote an ordinary banner.
+952	বেকার	🈵	wrong	Japanese full symbol has the opposite implication to unemployment.
+954	আড্ডা	💁	wrong	Help-desk gesture is not an adda or conversation.
+974	আটটা	🕣	wrong	Half past eight is not eight o'clock.
+979	তরুণী	👧	wrong	A girl glyph is younger than a young woman.
+988	জ্বর	🦟	wrong	Mosquito is a carrier for some illnesses, not fever.
+990	ভিতরে	💠	wrong	Diamond shape does not convey inside.
+998	নয়টা	🕤	wrong	Half past nine is not nine o'clock.
+1003	ভূমিকম্প	🛘	wrong	Stop sign is neither earthquake nor shaking.
+1016	নাক	🥸	wrong	Disguise does not mean nose.
+1021	পুরাণ	🪽	wrong	Wing does not depict myths.
+1026	ছয়টা	🕡	wrong	Half past six is not six o'clock.
+1031	প্রাপ্তবয়স্ক	🧑‍🧒	wrong	Adult with child is parenthood, not adulthood.
+1033	টপ	🎩	wrong	Top hat is an English compound, not the ordinary bare loan of top.
+1043	হিট	🥵	wrong	Hot face depends on the English heat homograph.
+1050	সিল	🦭	wrong	A seal animal is different from a stamp or seal.
+1074	প্রতারণা	🤹	wrong	Juggling is not deception.
+1076	যোদ্ধা	⚜️	wrong	Fleur-de-lis does not denote a warrior.
+1086	উড়োজাহাজ	👨‍✈️	wrong	Pilot depicts the person, not the aircraft and arbitrarily selects a gender.
+1097	ওয়াটার	🤽	wrong	A water sport is not water itself.
+1114	পাঁচটা	🕠	wrong	Half past five is not five o'clock.
+1120	আকৃতি	🧲	wrong	Magnet does not represent shape.
+1143	রাবার	🪠	wrong	Toilet plunger requires a rubber part, not rubber itself.
+1146	পাইপ	🪈	wrong	A flute is an instrument, not the ordinary pipe sense.
+1152	চিংড়ি	🦞	wrong	Lobster is a different animal from shrimp.
+1162	কাস্টম	🛃	wrong	Customs checkpoint reflects the separate কাস্টমস form, not bespoke.
+1176	বালক	🧑‍🍼	wrong	Adult feeding a baby does not mean boy.
+1188	গাইড	🦮	wrong	Guide dog and hamsa both require unrelated specific senses or phrases.
+1188	গাইড	🪬	wrong	Guide dog and hamsa both require unrelated specific senses or phrases.
+1196	পোড়া	🪼	wrong	Jellyfish does not indicate burned.
+1198	জীবিকা	🫓	wrong	Flatbread imports English bread-and-butter metaphors for livelihood.
+1206	বিকৃত	😼	wrong	Smirking cat is unrelated to distorted or malformed.
+1219	জীব	👽	wrong	Troll, alien and game monster are fictional species for the ordinary living being.
+1219	জীব	👾	wrong	Troll, alien and game monster are fictional species for the ordinary living being.
+1219	জীব	🧌	wrong	Troll, alien and game monster are fictional species for the ordinary living being.
+1224	ইঞ্জিনিয়ার	👩‍🔬	wrong	Scientist is a different profession from engineer.
+1233	থাক	🤧	wrong	Sneezing is unrelated to let it be or stay.
+1234	বাঁশি	😮‍💨	wrong	Party face and exhale do not depict flute or whistle.
+1234	বাঁশি	🥳	wrong	Party face and exhale do not depict flute or whistle.
+1238	আওয়াজ	🔇	wrong	Mute reverses the ordinary request for sound.
+1267	কিক	🛴	wrong	Scooter reflects a borrowed compound rather than kicking.
+1273	পিচ	🍑	wrong	Peach fruit is a different word from the cricket or sports pitch.
+1287	ধূমপান	🚭	wrong	The no-smoking symbol reverses the smoking cue.
+1290	বিনামূল্যে	🈶	wrong	Japanese sign expresses availability, not free of charge.
+1295	হাঁস	🦢	wrong	A swan is a different bird from a duck.
+1296	পাক	🏒	wrong	Puck is a cross-language niche reading for common পাক senses.
+1306	অজ্ঞান	🤷	wrong	Shrug conveys ignorance, not the usual unconscious sense.
+1317	তাজা	🪟	wrong	Window does not suggest freshness.
+1343	রশ্মি	📀	wrong	DVD is unrelated to a ray.
+1344	সাতটা	🕢	wrong	Half past seven is not seven o'clock.
+1351	নাহ	😩	wrong	Exhaustion is too specific for the everyday negative interjection.
+1362	পারাপার	🚷	wrong	No pedestrians reverses the passage cue.
+1365	চকলেট	🍬	wrong	Generic sweets do not depict chocolate.
+1365	চকলেট	🍭	wrong	Generic sweets do not depict chocolate.
+1373	বুলেট	🚅	wrong	Bullet train is an English compound.
+1385	স্থগিতাদেশ	🚟	wrong	Suspension railway reflects the wrong sense of suspension.
+1403	বুট	🤵	wrong	Person in tuxedo is unrelated to boots.
+1415	বেলুন	💬	wrong	Thought and speech bubbles are different senses of balloon in English.
+1415	বেলুন	💭	wrong	Thought and speech bubbles are different senses of balloon in English.
+1421	বুড়ো	👍	wrong	Neither finger heart nor thumbs up denotes an old person.
+1421	বুড়ো	🫰	wrong	Neither finger heart nor thumbs up denotes an old person.
+1427	লোহা	🧇	wrong	Waffle iron compound is unrelated to iron as a material.
+1444	ধস	🛘	wrong	Stop sign does not mean collapse or landslide.
+1455	মাথাব্যথা	💆	wrong	Massage is not a headache.
+1465	বলো	😯	wrong	Giving gesture and surprise do not express tell me.
+1465	বলো	🫴	wrong	Giving gesture and surprise do not express tell me.
+1469	মেরু	🎣	wrong	Fishing pole is the wrong English sense of pole.
+1472	বেবি	🐤	wrong	Chick and auto rickshaw are arbitrary for a baby.
+1472	বেবি	🛺	wrong	Chick and auto rickshaw are arbitrary for a baby.
+1477	লেবু	🍊	wrong	Orange is a different fruit.
+1481	ডিপার্টমেন্ট	🏬	wrong	Department store is an English compound.
+1488	প্রাণবন্ত	🍋‍🟩	wrong	Tipping-hand person and lime do not mean lively.
+1488	প্রাণবন্ত	💁	wrong	Tipping-hand person and lime do not mean lively.
+1497	স্বাস্থ্যকর	❤️‍🩹	wrong	Mending heart conveys recovery, not the healthy lifestyle adjective.
+1508	নব	🎛️	wrong	A knob is unrelated to the Bangla prefix meaning new.
+1512	কৌতূহল	🦝	wrong	Raccoon does not conventionally signify curiosity.
+1517	কপাল	🧧	wrong	A red envelope does not depict a forehead or generic luck.
+1518	তরমুজ	🍈	wrong	Melon is not watermelon.
+1535	ড্রাম	🛢️	wrong	Barrel sense is distinct from the usual percussion instrument.
+1538	মোড়ানো	🥨	wrong	Pretzel is not a general wrapping cue.
+1549	নক্ষত্র	🪐	wrong	Saturn is a planet rather than a star.
+1554	বাহক	⛎	wrong	Snake and its zodiac do not mean bearer or vehicle.
+1554	বাহক	🐍	wrong	Snake and its zodiac do not mean bearer or vehicle.
+1559	মরুভূমি	🏝️	wrong	An island or beach is not a desert.
+1570	বিস্কুট	🥨	wrong	A pretzel is not a usual biscuit.
+1575	সহানুভূতি	😮	wrong	Surprise is not a supportive sympathy cue.
+1592	সুস্বাদু	🧂	wrong	Salt is an ingredient and does not express delicious.
+1597	রূপা	🪎	wrong	Nazar-like bead or jewelry does not specify silver.
+1608	বিয়ার	🐻‍❄️	wrong	Bear and teddy bear are cross-language homophones for beer in ordinary Bangla.
+1608	বিয়ার	🧸	wrong	Bear and teddy bear are cross-language homophones for beer in ordinary Bangla.
+1610	পনির	🪤	wrong	Mousetrap depicts a device rather than cheese.
+1621	ব্যাং	‼️	wrong	Frog and exclamation marks are unrelated to a bank or the usual loan spelling.
+1621	ব্যাং	🐸	wrong	Frog and exclamation marks are unrelated to a bank or the usual loan spelling.
+1639	চতুর্থাংশ	🌓	wrong	Lunar phase and face are not quarter as an ordinary fraction.
+1639	চতুর্থাংশ	🌗	wrong	Lunar phase and face are not quarter as an ordinary fraction.
+1639	চতুর্থাংশ	🌛	wrong	Lunar phase and face are not quarter as an ordinary fraction.
+1642	সমাগম	🧑‍🏭	wrong	Factory worker is unrelated to a gathering.
+1654	লেবেল	🎚️	wrong	Slider control is unrelated to a label.
+1672	বাইসাইকেল	🚳	wrong	No bicycles contradicts the ordinary bicycle cue.
+1673	খোকা	🧑‍🍼	wrong	The feeding adult is not a boy.
+1675	কুল	🫐	wrong	Blueberries do not denote cool in either common sense.
+1685	উদ্ভাবক	👩‍💻	wrong	A female technologist is not a generic inventor.
+1704	অক্ষ	🧿	wrong	Evil-eye amulet does not denote an axis or axle.
+1720	ঘুমন্ত	🫩	wrong	Bags under eyes show exhaustion while awake, not sleeping.
+1726	স্যুট	♠️	wrong	Card suits are a specialized English sense. Standalone স্যুট is usually clothing.
+1726	স্যুট	♥️	wrong	Card suits are a specialized English sense. Standalone স্যুট is usually clothing.
+1726	স্যুট	♦️	wrong	Card suits are a specialized English sense. Standalone স্যুট is usually clothing.
+1727	গোলাপী	😊	wrong	Smile does not indicate pink.
+1732	অকেজো	🪴	wrong	Potted plant is unrelated to useless or broken.
+1736	ভয়ঙ্কর	😝	wrong	Teasing tongue-out face does not convey frightening.
+1756	উল্লম্ব	⏸️	wrong	Pause, signal lights and cyclic arrows do not convey vertical orientation.
+1756	উল্লম্ব	🔃	wrong	Pause, signal lights and cyclic arrows do not convey vertical orientation.
+1756	উল্লম্ব	🚦	wrong	Pause, signal lights and cyclic arrows do not convey vertical orientation.
+1765	বিনোদনমূলক	🚙	wrong	A car is unrelated to entertainment without an English RV compound.
+1775	পার্ল	🧋	wrong	Bubble tea needs an unstated tapioca pearl phrase.
+1778	অনুগ্রহ	✋	wrong	Raised palm does not express favor or kindness.
+1823	দশটা	🕥	wrong	Half past ten is not ten o'clock.
+1828	মহিষ	♉	wrong	Taurus and American bison are different referents from buffalo.
+1828	মহিষ	🦬	wrong	Taurus and American bison are different referents from buffalo.
+1863	পোল	💈	wrong	Barber's pole is an unrelated English compound.
+1868	গুপ্তচর	🦝	wrong	Raccoon has no conventional spy meaning.
+1875	ওহ	🫗	wrong	Pouring a liquid has no semantic link to this exclamation.
+1880	বর্গাকার	🆔	wrong	ID and Japanese service charge symbols do not convey square geometry.
+1880	বর্গাকার	🈂️	wrong	ID and Japanese service charge symbols do not convey square geometry.
+1887	ডুবুরি	🦪	wrong	Oyster is a possible find rather than a depiction of a diver.
+1898	তিমি	🫍	wrong	Orca is a specific animal and may be read as a different familiar species. Regular whale is clearer.
+1915	উৎসুক	🦝	wrong	Raccoon does not express curiosity in ordinary typing.
+1973	মোরগ	🦃	wrong	Turkey is a different animal.
+1985	জেলি	🪼	wrong	Jellyfish reflects the wrong sense of jelly.
+1996	ব্যারেল	🍯	wrong	Honey pot does not depict a barrel.
+2001	ঘুরপাক	💞	wrong	Revolving hearts are an emotion cue rather than circling generally.
+2002	ফুলকপি	🥦	wrong	Broccoli is a different vegetable from cauliflower.
+2044	ধাঁধা	🌽	wrong	Corn is unrelated to a riddle.
+2068	নিশান	㊗️	wrong	Japanese congratulation/secrecy signs do not denote a flag or mark.
+2068	নিশান	㊙️	wrong	Japanese congratulation/secrecy signs do not denote a flag or mark.
+2069	মোছা	⏏️	wrong	Eject does not mean erase or wipe.
+2078	হানাহানি	💨	wrong	Smoke puff does not denote fighting or violence.
+2083	ফিশিং	🦦	wrong	Otter is an animal that fishes, not fishing.
+2087	বার্গার	🥬	wrong	Leafy greens do not depict a burger.
+2099	বর্ধনশীল	♟️	wrong	Hearts and a pawn do not express growth or development.
+2099	বর্ধনশীল	💗	wrong	Hearts and a pawn do not express growth or development.
+2115	যুবতী	👧	wrong	Girl glyph is younger than the word young woman.
+2123	হতভম্ব	🥴	wrong	Wooziness is different from shock or speechlessness.
+2166	ভ্রু	🙎	wrong	Disguise and pouting do not depict eyebrows.
+2166	ভ্রু	🥸	wrong	Disguise and pouting do not depict eyebrows.
+2169	মটর	🛵	wrong	Motor scooter is an unrelated English motor reading.
+2179	ডিশ	📡	wrong	Petri dish and satellite dish are niche compound senses beside dish or plate.
+2179	ডিশ	🧫	wrong	Petri dish and satellite dish are niche compound senses beside dish or plate.
+2186	বিদ্রূপ	💁	wrong	Tipping hand alone does not convey ridicule.
+2209	প্লেন	👨‍✈️	wrong	Pilot depicts a person, not the plane.
+2234	ঘোরানো	🍥	wrong	Fish cake and finger heart do not indicate rotate.
+2234	ঘোরানো	🫰	wrong	Fish cake and finger heart do not indicate rotate.
+2242	জয়জয়কার	😤	wrong	Huffing face does not indicate cheering.
+2253	পট	🥟	wrong	Dumpling is unrelated to pot.
+2254	হাতল	🪠	wrong	Plunger only has a handle. It does not represent a handle.
+2262	স্কেটিং	⛷️	wrong	Skiing and skating are different activities.
+2263	উত্তরীয়	🎽	wrong	Tank top is not the traditional upper drape.
+2269	বারোটা	🕧	wrong	Half past twelve is not twelve o'clock.
+2292	হাসিখুশি	🥲	wrong	A tear-smile is not the usual cheerful demeanor.
+2298	ভালুক	🐨	wrong	Koala is a different animal from bear.
+2322	ক্র্যাশ	🥰	wrong	Face with hearts is for crush or affection, not crash.
+2327	স্কি	🏂	wrong	Snowboarding is a different sport.
+2329	বেকন	🫴	wrong	Palm-up gesture is unrelated to bacon.
+2340	পাখনা	🦚	wrong	Feathers and peacock do not depict a fish fin.
+2340	পাখনা	🪶	wrong	Feathers and peacock do not depict a fish fin.
+2341	বুল	🎯	wrong	Bullseye is a compound, not bull.
+2360	পাকস্থলী	🫘	wrong	Beans do not represent the stomach.
+2365	জাপানিজ	🈳	wrong	Vacancy sign is Japanese text but does not mean Japanese.
+2379	বিশ্বজনীন	♾️	wrong	Infinity differs from universal.
+2391	টো	🕑	wrong	Two o'clock confuses toe or an unrelated transliteration with two.
+2394	নিব	🔏	wrong	Sealed lock does not denote a nib.
+2400	নির্বোধ	🪿	wrong	Goose as stupid is an English idiom, not a general Bangla image.
+2449	গণিতজ্ঞ	👩‍🔬	wrong	Scientist does not depict mathematician.
+2456	সারস	🦩	wrong	Flamingo is a different bird from crane or stork.
+2466	ফিসফিস	😮‍💨	wrong	Exhaling is distinct from whispering.
+2472	আবক্ষ	👥	wrong	Double silhouette does not cue a bust.
+2538	টে	🕒	wrong	A suffix is not a specified hour.
+2538	টে	🕓	wrong	A suffix is not a specified hour.
+2563	দ্বিধাগ্রস্ত	🥴	wrong	Woozy does not generally mean hesitant.
+2566	মেডিটেশন	🙇	wrong	Bowing is not meditation itself.
+2579	ফড়িং	🦗	wrong	Cricket is a different insect from a grasshopper or dragonfly.
+2584	দ্বিধান্বিত	🧇	wrong	Waffle imports an English idiom rather than hesitation.
+2587	বোরিং	🪴	wrong	Plant is unrelated to boring.
+2601	আলোকরশ্মি	🎏	wrong	Carp streamer does not mean light ray.
+2607	বুদ্বুদ	💬	wrong	Speech and thought bubbles are specific graphical concepts. Actual bubbles have a direct emoji.
+2607	বুদ্বুদ	💭	wrong	Speech and thought bubbles are specific graphical concepts. Actual bubbles have a direct emoji.
+2607	বুদ্বুদ	🗯️	wrong	Speech and thought bubbles are specific graphical concepts. Actual bubbles have a direct emoji.
+2657	ধূর্ত	🦝	wrong	Raccoon is not a common Bengali symbol for cunning.
+2658	প্যাকিং	🛃	wrong	Customs inspection does not mean packing.
+2659	বাবল	👁️‍🗨️	wrong	The compound bubble tea and witness speech icon miss the ordinary bubble sense.
+2659	বাবল	🧋	wrong	The compound bubble tea and witness speech icon miss the ordinary bubble sense.
+2663	নোঙ্গর	🔱	wrong	Trident is distinct from an anchor.
+2674	আর্কিটেক্ট	👩‍💼	wrong	Generic female office worker does not denote architect.
+2709	পেঁচানো	🗒️	wrong	Calendar and notepad are unrelated to coiled or tangled.
+2709	পেঁচানো	🗓️	wrong	Calendar and notepad are unrelated to coiled or tangled.
+2714	ছটা	🕡	wrong	Half past six does not mean six o'clock.
+2722	ফাউন্টেন	🖋️	wrong	Fountain pen is an English compound, not fountain.
+2736	চারটে	🕟	wrong	Half past four is not four o'clock.
+2749	শেক	🍶	wrong	Sake jug does not signal a shake drink or shaking.
+2762	ছলনা	♟️	wrong	Juggler and chess piece are unrelated to deception absent context.
+2762	ছলনা	🤹	wrong	Juggler and chess piece are unrelated to deception absent context.
+2769	নেকাব	🧕	wrong	Ordinary hijab glyph does not portray a niqab and the distinction matters.
+2776	ল্যাট্রিন	🪠	wrong	A plunger is a tool rather than a latrine.
+2790	সাবালক	🧑‍🧑‍🧒	wrong	Families with children do not denote adulthood.
+2790	সাবালক	🧑‍🧑‍🧒‍🧒	wrong	Families with children do not denote adulthood.
+2800	অগ্রসরমান	🚍	wrong	Individual vehicle types do not indicate moving forward by themselves.
+2800	অগ্রসরমান	🚖	wrong	Individual vehicle types do not indicate moving forward by themselves.
+2800	অগ্রসরমান	🚘	wrong	Individual vehicle types do not indicate moving forward by themselves.
+2827	শিম্পাঞ্জি	🦍	wrong	Gorilla and orangutan are different species from chimpanzee.
+2827	শিম্পাঞ্জি	🦧	wrong	Gorilla and orangutan are different species from chimpanzee.
+2828	দস্তানা	🥎	wrong	Softball is not a glove.
+2880	দাঁড়িপাল্লা	👩‍⚖️	wrong	Judge is a user rather than a balance scale.
+2892	পরনিন্দা	💁	wrong	Help-desk pose does not convey backbiting.
+2902	বাঁদিকে	🔍	wrong	Punch and search do not signal a left direction.
+2902	বাঁদিকে	🤛	wrong	Punch and search do not signal a left direction.
+2919	এগারোটা	🕦	wrong	Half past eleven is not eleven o'clock.
+2922	ট্রামওয়ে	🚡	wrong	Cable car is distinct from the ordinary tram.
+2924	পরচর্চা	💁	wrong	Tipping hand does not convey gossip.
+2925	মোষ	🦬	wrong	American bison is a different animal from buffalo.
+2927	স্বর্ণকেশী	👩	wrong	Generic woman glyph does not indicate blond hair.
+2934	পরিশ্রান্ত	🙀	wrong	Shocked cat does not suggest exhaustion.
+2956	ওয়েস্টার	🥡	wrong	Takeout only implies oyster through an arbitrary meal.
+2966	মাছধরা	🦦	wrong	Otter is a fishing animal, not fishing itself.
+2977	ক্যাডি	🏌️	wrong	Golfer is not a caddie.
+3003	উল্লুক	🦧	wrong	Orangutan is not a hoolock gibbon.
+3022	জলহস্তী	🐃	wrong	Buffalo is a different animal.
+3038	ব্যাঙ্গাত্মক	🫠	wrong	Melting face does not conventionally indicate sarcasm.
+3043	বিমুগ্ধ	🫣	wrong	Peeking face cues fear or embarrassment rather than enthrallment.
+3061	মিক্সার	🧂	wrong	A salt shaker does not depict a mixer.
+3075	বরখা	🧕	wrong	Ordinary hijab is not a full burqa.
+3088	শ্লেষাত্মক	😼	wrong	Smirking cat is an indirect attitude cue for a verbal pun or sarcasm.
+3107	ম্যাটাডোর	🛻	wrong	Pickup model name is an obscure brand homonym beside bullfighter.
+3194	জই	🦘	wrong	Kangaroo is unrelated to oats.
+3207	ছেল	👨‍⚖️	wrong	Male judge reflects an accidental match, not ordinary boy/ছেলে.
+3208	নটা	🕤	wrong	Half past nine is not nine o'clock.
+3213	তুষারকণা	🥶	wrong	Cold face does not depict a snowflake.
+3229	কুঁড়ে	🛖	wrong	Hut confuses কুঁড়ে with কুঁড়েঘর. The bare word ordinarily means lazy.
+3243	অ্যাসেমব্লি	👨‍🏭	wrong	Female or male factory role would still be wrong for an assembly.
+3252	উন্নতিশীল	❤️‍🩹	wrong	Mending heart indicates recovery, not development.
+3321	পাতিহাঁস	🪿	wrong	Goose is distinct from a domestic duck.
+3325	স্কিমার	🥯	wrong	Bagel does not depict a skimmer.
+3357	গ্লোভ	🥎	wrong	Softball is not a glove.
+3362	ধনভাণ্ডার	🪎	wrong	A bead does not convey a treasury.
+3370	চিরা	🪚	wrong	A saw does not depict flattened rice.
+3380	মার্শেল	💪	wrong	Bicep is unrelated to a marshal, name or brand.
+3400	হামানদিস্তা	🧱	wrong	Brick is unrelated to a mortar and pestle.
+3423	রামছাগল	🐏	wrong	A ram is male sheep; রামছাগল is a male goat.
+3435	শেভ্রন	🔰	wrong	Japanese beginner mark is not a generic chevron.
+3437	ইনভেন্টর	👩‍💻	wrong	A female technologist is not necessarily an inventor.
+3447	আঁচড়ান	🦞	wrong	Lobster is unrelated to scratching.
+3448	আউচ	🪼	wrong	Jellyfish does not convey ouch by itself.
+3471	তুষারধ্বস	🛘	wrong	Stop sign is not an avalanche.
+3486	উর্দ্ধমুখী	👍	wrong	Thumbs-up conveys approval, not upward orientation.
+3501	হাস্যরত	🤩	wrong	Star-struck enthusiasm alone does not convey laughing.
+3502	আতস	🎆	wrong	Fireworks is a collocation rather than a useful standalone reading.
+3507	কুম্ভরাশি	🏺	wrong	Jar is the homograph for water vessel. Aquarius is the actual zodiac sign.
+3522	অশ্বখুর	🧲	wrong	Horseshoe magnet relies on a compound, not horse's hoof.
+3531	তুলাদণ্ড	👩‍⚖️	wrong	Judge depicts a user rather than a scale.
+3552	কন্যারাশি	👧	wrong	Child icon reflects maiden rather than the Virgo zodiac wording.
+3567	শৈলশ্রেণি	🪸	wrong	Coral is unrelated to a mountain range.
+3593	বিদ্রুপপূর্ণ	🤌	wrong	Pinched fingers do not universally mean derisive or sarcastic.
+3666	মুখবিকৃতি	🥵	wrong	Hot face conveys being overheated rather than grimacing.
+3686	অপহাস	😵‍💫	wrong	Dizzy face does not express mockery.
+3696	ইনভেন্টোর	🧑‍💻	wrong	Technologist is not necessarily an inventor.
+3700	উদ্ভিদ্ভোজী	🍄‍🟫	wrong	Mushroom is a fungus and does not express the term herbivore.
+3722	গম্ভীরস্বভাব	🪐	wrong	Saturn does not represent a serious demeanor.
+3745	তুষারিকা	🥶	wrong	Cold face does not depict a snow particle.
+3776	ফায়ারট্রাক	👨‍🚒	wrong	Firefighter is a person, not a fire truck.
+3807	রোদালো	🫡	wrong	Salute is unrelated to sunshine.
+3823	৩০	🕡	wrong	Arbitrary times do not mean thirty. The digit key also violates word/phrase key policy.
+3823	৩০	🕣	wrong	Arbitrary times do not mean thirty. The digit key also violates word/phrase key policy.
+3823	৩০	🕤	wrong	Arbitrary times do not mean thirty. The digit key also violates word/phrase key policy.
+10	তার	🧵	odd	Thread is a secondary material sense beside the everyday possessive.
+13	এক	🕐	odd	One is a number, while these require an unstated clock reading.
+13	এক	🕜	odd	One is a number, while these require an unstated clock reading.
+20	কথা	🦜	odd	A parrot works only as a particular speaker or imitation.
+22	দুই	🐫	odd	These require an unstated time or two-humped camel.
+22	দুই	🕝	odd	These require an unstated time or two-humped camel.
+36	দেখা	🙈	odd	Covering one's eyes conveys avoiding a look, the opposite of ordinary দেখা.
+37	পরে	🥳	odd	Celebration makes sense only in an unstated after-party.
+40	নয়	9️⃣	odd	Nine belongs to the numerical homograph. Refusal is the usual reading of নয় in prose.
+43	বড়	🧓	odd	Old person represents the narrower older-relative sense.
+48	তিন	🕒	odd	These require an unstated clock reading.
+48	তিন	🕞	odd	These require an unstated clock reading.
+69	তথ্য	💁	odd	The help-desk gesture is only an indirect information cue.
+74	কম	🔈	odd	Low-volume symbol is a narrower technical association than low quantity.
+74	কম	🪫	odd	A low battery is one example of little remaining.
+79	পাঁচ	🕔	odd	Five o'clock is a narrower phrase than five.
+81	ছোট	🛩️	odd	A small aircraft illustrates only one possible object.
+97	মূল	🫚	odd	Edible roots require the botanical sense. The common main, origin and mathematical senses have no link.
+97	মূল	🫜	odd	Edible roots require the botanical sense. The common main, origin and mathematical senses have no link.
+99	অর্থ	🧧	odd	These are indirect money associations and fail the usual meaning or significance sense.
+99	অর্থ	🫰	odd	These are indirect money associations and fail the usual meaning or significance sense.
+101	সাড়ে	🕟	odd	Arbitrary half-hour clock times for the multiplier or time word.
+101	সাড়ে	🕠	odd	Arbitrary half-hour clock times for the multiplier or time word.
+101	সাড়ে	🕦	odd	Arbitrary half-hour clock times for the multiplier or time word.
+122	কেন্দ্র	🫀	odd	An anatomical heart is only a metaphorical or anatomical center.
+147	শিশু	👼	odd	Angel is a religious or endearment interpretation of child.
+153	দ্রুত	⏪	odd	Down or rewind needs an unstated direction.
+153	দ্রুত	⏬	odd	Down or rewind needs an unstated direction.
+156	স্বাস্থ্য	👩‍⚕️	odd	Healthcare worker represents the occupation rather than health.
+159	জীবন	🛟	odd	A life ring depicts rescue rather than life generally.
+172	পশ্চিম	↖️	odd	Southwest and northwest are different directions.
+172	পশ্চিম	↙️	odd	Southwest and northwest are different directions.
+176	মহিলা	💃	odd	A dancing woman is an arbitrary action for the neutral noun.
+176	মহিলা	🤰	odd	Pregnancy unnecessarily narrows a generic word for woman.
+180	পোস্ট	🚩	odd	Flag fits marking a post only in a specialized digital workflow.
+183	সাত	🕖	odd	Seven o'clock is narrower than seven.
+194	আলো	🚨	odd	A siren represents warning lights only.
+211	নিয়ন্ত্রণ	🤹	odd	Juggling is a particular kind of physical control.
+223	কেবল	🚠	odd	Cable cars require the cable sense and are very specific for the usual only.
+223	কেবল	🚡	odd	Cable cars require the cable sense and are very specific for the usual only.
+233	আগুন	👩‍🚒	odd	Fire crews are indirect for literal fire.
+233	আগুন	🚒	odd	Fire crews are indirect for literal fire.
+234	রাজা	🫅	odd	A gender-neutral crown wearer is less precise than king here.
+239	গল্প	🧜	odd	Merperson only fits particular fiction.
+241	পরিচয়	🫆	odd	Fingerprint is a sensitive ID method rather than general identity.
+243	ব্যক্তিগত	💻	odd	A laptop is personal only through an English compound.
+249	চলাচল	🦶	odd	A foot fits only the narrower walking sense.
+253	কৃষি	🧺	odd	A basket suggests harvest indirectly rather than agriculture generally.
+254	শিল্প	🧑‍🏭	odd	Industrial worker is one sense of শিল্প. Fine art is a different ordinary sense.
+259	সাহায্য	🩼	odd	A crutch implies physical assistance only.
+263	আট	🕗	odd	Eight o'clock needs the missing time phrase.
+275	পা	🦿	odd	A prosthetic leg is a specific medical or accessibility association.
+286	উৎসব	🎎	odd	The dolls and mooncake require specific cultural festivals.
+286	উৎসব	🥮	odd	The dolls and mooncake require specific cultural festivals.
+298	দূরে	💨	odd	Motion puff implies leaving in a hurry rather than distance.
+302	মাথায়	👳	odd	Turban fits only an unstated item worn on the head.
+309	পয়েন্ট	👇	odd	Pointing with a finger fits a narrower use than a point or score.
+309	পয়েন্ট	👉	odd	Pointing with a finger fits a narrower use than a point or score.
+314	আমেরিকান	🏈	odd	American football is a secondary English compound, not American identity.
+317	বোর্ড	🎬	odd	Clapperboard and skateboard are narrower than the common board senses.
+317	বোর্ড	🛹	odd	Clapperboard and skateboard are narrower than the common board senses.
+321	একবার	🔂	odd	Repeat one means playing one item in a loop, not once.
+327	কাপ	🧁	odd	Cupcake is indirect for cup.
+330	ইউরোপীয়	🏤	odd	A castle and post office imply no distinctive European referent.
+330	ইউরোপীয়	🏰	odd	A castle and post office imply no distinctive European referent.
+332	পদক্ষেপ	🦵	odd	Leg and ladder reflect literal steps, not the usual action or measure sense.
+332	পদক্ষেপ	🪜	odd	Leg and ladder reflect literal steps, not the usual action or measure sense.
+335	দু	🕑	odd	Two o'clock is specific and the numeral itself has a cleaner symbol.
+348	ফরাসি	🥐	odd	These are French foods, an indirect country adjective cue.
+348	ফরাসি	🥖	odd	These are French foods, an indirect country adjective cue.
+365	নিষিদ্ধ	🙈	odd	No bicycles is specific and covered eyes does not signal prohibition.
+365	নিষিদ্ধ	🚳	odd	No bicycles is specific and covered eyes does not signal prohibition.
+374	মাঠ	🛝	odd	A slide suggests playground, a specific kind of field.
+378	চোখ	😉	odd	Wink is a specific expression rather than eye.
+398	মাথা	🤯	odd	Mind blown is an expression rather than head.
+410	মৃত	😑	odd	Expressionless face works only as a metaphor for deadpan.
+421	বিভক্ত	🗂️	odd	Folder divisions are a narrow sense of divided.
+427	রোগ	🦟	odd	Mosquito and fly refer to specific carriers rather than disease generally.
+427	রোগ	🪰	odd	Mosquito and fly refer to specific carriers rather than disease generally.
+432	কারখানা	👨‍🏭	odd	Factory worker refers to a person, not the facility.
+443	চলমান	🎽	odd	Running shirt is only a sporting example of ongoing.
+455	যানবাহন	🚨	odd	The siren signals an emergency, not a general vehicle.
+462	শূন্য	🪹	odd	Empty nest is a narrower phrase than zero.
+465	মিডিয়া	📝	odd	A note depicts only written media.
+476	সার্ভিস	🐕‍🦺	odd	A service dog requires a specific English phrase.
+479	বাসা	🪹	odd	A nest is an animal's home. Weak for the ordinary residence sense.
+487	গতি	🚄	odd	Both are specific trains, weaker than the generic motion cue.
+487	গতি	🚅	odd	Both are specific trains, weaker than the generic motion cue.
+494	হাই	🥱	odd	A yawn is a valid separate Bangla sense but confusing beside the greeting.
+501	উপরে	↗️	odd	Diagonal up-right is more specific than up.
+515	রাশিয়া	🪆	odd	A nesting doll is a narrow cultural association. The flag is direct.
+517	পতাকা	🏳️‍🌈	odd	Pride and pirate flags give unexpected specific meanings to a generic flag word.
+517	পতাকা	🏴‍☠️	odd	Pride and pirate flags give unexpected specific meanings to a generic flag word.
+526	পাখি	🐦‍🔥	odd	Phoenix is a mythical special case of bird.
+530	মাত্রা	🎚️	odd	A slider illustrates level, one of multiple common meanings.
+538	বিবাহ	👰	odd	Church wedding and bride are narrower, potentially imposing one ceremony or participant.
+538	বিবাহ	💒	odd	Church wedding and bride are narrower, potentially imposing one ceremony or participant.
+542	রক্ত	🅰️	odd	These are particular blood types rather than blood.
+542	রক্ত	🅱️	odd	These are particular blood types rather than blood.
+549	বাঁধ	🦫	odd	A beaver builds a dam but does not denote a dam generally.
+553	পাথর	🥌	odd	Curling stone requires a sport-specific reading.
+558	সফটওয়্যার	👩‍💻	odd	A technologist is related to software work, but depicts a person.
+565	উজ্জ্বল	😎	odd	Cool face is more style than brightness.
+569	দশ	🕙	odd	Ten o'clock is narrower than ten.
+573	খালি	🈳	odd	Japanese vacancy label is not understood as empty by most of this audience.
+577	নৃত্য	🦚	odd	Peacock is a species, not a dance.
+580	কল্যাণ	🦸	odd	Superhero does not generally express welfare.
+581	আমেরিকা	🌎	odd	A globe showing the Americas is broad compared with the usual country sense.
+603	আল্লাহ	🕌	odd	A mosque depicts a place of worship, not Allah. Avoid implying equivalence.
+607	চিনি	🧁	odd	Cupcake represents one sweet food rather than sugar, and omits the common recognize sense.
+613	কাঁচা	🍋‍🟩	odd	A lime only conveys unripe when a fruit is understood.
+617	বাজে	🖤	odd	Black heart can signal affection, so it makes an ambiguous cue for bad.
+625	লাগানো	👳	odd	Turban fits wrapping it on the head, a narrow use.
+640	দুটো	🕑	odd	Two and two-thirty o’clock are narrower than a pair or quantity of two.
+640	দুটো	🕝	odd	Two and two-thirty o’clock are narrower than a pair or quantity of two.
+647	অ্যাকশন	🎬	odd	Clapperboard fits film action only.
+648	চ্যাম্পিয়নশিপ	⛹️	odd	A ball player limits championships to one sport.
+652	তালা	🔓	odd	Open lock is the opposite state for the ordinary lock symbol.
+666	ছোট্ট	🫘	odd	Beans only illustrate small size in a particular object.
+672	বিস্ফোরণ	🤯	odd	Mind blown is the figurative reaction, not the explosion itself.
+678	আর্ট	🎭	odd	Theatre masks are specific to performing arts.
+686	বক্স	☑️	odd	Checkbox fits only a specialized compound.
+688	শট	🥃	odd	Shot glass works only for the drink sense. Photo or sports shot are more general.
+708	মূর্তি	👤	odd	Profile bust can be a sculpture, but the silhouette usually means user/profile.
+711	সাহস	🫀	odd	Heart is an indirect metaphor for courage.
+731	ব্যাগ	💰	odd	Money bag specifically implies cash.
+740	তরল	🫠	odd	Melting face signals an emotional expression or melting, not any liquid.
+743	গুরু	🤓	odd	Nerd is poor shorthand for a guru or teacher.
+744	কান	🦻	odd	A hearing aid is narrower than the ear itself.
+748	সংবর্ধনা	㊗️	odd	Japanese congratulation symbol lacks a plain-language cue for this audience.
+752	আলু	🍟	odd	Sweet potato is a different vegetable and fries a prepared dish.
+752	আলু	🍠	odd	Sweet potato is a different vegetable and fries a prepared dish.
+756	সিংহ	♌	odd	Leo is a zodiac sense narrower than the animal.
+757	ইঞ্জিন	🚒	odd	Fire engine is an English compound.
+765	ইউরো	🪙	odd	Generic coin lacks the euro specificity of the banknote.
+766	কলা	🎭	odd	Fine art is a learned non-fruit sense. Mask is narrower still.
+769	সেকেন্ড	🥈	odd	Silver medal fits ordinal second, while সেকেন্ড ordinarily names time.
+776	রাশিয়ান	🪆	odd	Nesting doll is an indirect cultural cue. The flag is precise.
+778	কাঠ	🪓	odd	Axe depicts an action on wood rather than wood.
+789	শিবির	🥾	odd	Boot fits camping only through an unstated activity.
+801	যন্ত্রপাতি	🪚	odd	Saw and screwdriver are hand tools, narrower than general equipment.
+801	যন্ত্রপাতি	🪛	odd	Saw and screwdriver are hand tools, narrower than general equipment.
+808	ভিটামিন	🍊	odd	Orange only stands for a specific source of vitamin C.
+812	হতাশা	🙎	odd	Pouting face conveys annoyance more readily than disappointment.
+820	বাতাস	🪟	odd	Windows admit air but do not denote it.
+821	সন্তুষ্ট	😆	odd	Laughing face is exuberance rather than simple satisfaction.
+825	মূল্যবান	🪎	odd	Finger heart and bead are indirect value cues.
+825	মূল্যবান	🫰	odd	Finger heart and bead are indirect value cues.
+839	অভিনন্দন	㊗️	odd	The Japanese congratulation glyph is less legible than a celebratory emoji.
+841	কড়া	🥘	odd	Pan fits the cookware sound-alike, a less common sense than strict or strong.
+860	বাচ্চা	👼	odd	Angel is an endearment rather than the literal child.
+869	গর্ত	⛳	odd	Golf hole and shovel are specialized senses or tools.
+869	গর্ত	🪏	odd	Golf hole and shovel are specialized senses or tools.
+870	ভাত	🍘	odd	Curry rice is a particular dish and rice cracker is not cooked rice.
+870	ভাত	🍛	odd	Curry rice is a particular dish and rice cracker is not cooked rice.
+872	লেগ	🍗	odd	Drumstick needs a food context.
+882	বেল	🔕	odd	Muted bell negates the ordinary bell cue.
+887	পয়সা	💲	odd	Dollar sign is specifically foreign currency.
+889	টুকরো	🥩	odd	Steak, puzzle piece and ice are specific domains for a generic piece.
+889	টুকরো	🧊	odd	Steak, puzzle piece and ice are specific domains for a generic piece.
+889	টুকরো	🧩	odd	Steak, puzzle piece and ice are specific domains for a generic piece.
+890	যত্ন	💅	odd	Manicure conveys only nail care.
+894	নেট	🥅	odd	Goal net is a sports-specific sense relative to the widely used internet.
+897	পুষ্টি	🫑	odd	Olive and pepper are arbitrary individual foods for nutrition.
+897	পুষ্টি	🫒	odd	Olive and pepper are arbitrary individual foods for nutrition.
+898	পুরানো	🗝️	odd	Old key is an English emoji name, not a common cue for old.
+900	গুপ্ত	🥷	odd	Ninja is too specific for secret or hidden.
+908	ক্রস	☦️	odd	Religious crosses should not be the only alternative for the broad English loan.
+908	ক্রস	✝️	odd	Religious crosses should not be the only alternative for the broad English loan.
+910	বিরক্ত	🤬	odd	Swearing face is stronger than ordinary annoyance.
+914	চেয়ার	🦽	odd	Wheelchair narrows a generic chair to mobility equipment.
+916	আবির্ভূত	🐦‍🔥	odd	Phoenix represents one dramatic appearance or rebirth.
+953	বৃদ্ধ	👵	odd	Female elder is a different inflected gender form, বৃদ্ধা.
+957	হ্রদ	🚣	odd	Rowing is an activity on a lake, not the lake.
+962	খারিজ	🫳	odd	Dropping something from the hand is only a figurative dismissal.
+964	অপরাধী	🦹	odd	Supervillain is a stylized character, narrower than the ordinary legal term.
+972	ব্লু	🫐	odd	Blueberries illustrate only one blue object.
+980	স্টাফ	⚕️	odd	Medical symbol fits a particular staff only.
+983	সজ্জিত	🎴	odd	Decorated notebook and cards are object-specific.
+983	সজ্জিত	📔	odd	Decorated notebook and cards are object-specific.
+984	তীর	⬆️	odd	Top and up are narrower than arrow. Beach is a separate homograph.
+984	তীর	🔝	odd	Top and up are narrower than arrow. Beach is a separate homograph.
+986	নরম	🍦	odd	Soft ice cream and low speaker are domain-specific.
+986	নরম	🔈	odd	Soft ice cream and low speaker are domain-specific.
+995	লাঠি	🏑	odd	Sports sticks require hockey context.
+995	লাঠি	🏒	odd	Sports sticks require hockey context.
+995	লাঠি	🦯	odd	White mobility cane is a specific sense of stick.
+996	স্পেস	👨‍🚀	odd	Astronaut fits space travel, not a space or spacing.
+1002	দাদা	👴	odd	Elderly man fits grandfather in a regional use, but older brother is a common Bangladesh reading.
+1012	তাড়াতাড়ি	🔜	odd	Soon can follow a request, but misses the hurry sense.
+1014	চমক	⚡	odd	Lightning is only one kind of sudden flash, not a pleasant surprise generally.
+1014	চমক	🌩️	odd	Lightning is only one kind of sudden flash, not a pleasant surprise generally.
+1016	নাক	🐽	odd	Pig snout is a specific animal association for ordinary nose.
+1024	রকেট	👨‍🚀	odd	Astronaut is a person carried by some rockets rather than the vehicle.
+1027	ছুরি	🍴	odd	Plate or fork-and-knife denotes a meal rather than a knife.
+1032	শীতল	😎	odd	Sunglasses cool is a different English sense from temperature.
+1034	গাঢ়	🕶️	odd	Sunglasses imply a particular dark tint, not depth of colour generally.
+1042	দাঁত	😁	odd	Smiles narrow teeth to a particular expression.
+1042	দাঁত	😬	odd	Smiles narrow teeth to a particular expression.
+1056	পেপার	🖇️	odd	Toilet paper and paperclips require specific objects.
+1056	পেপার	🧻	odd	Toilet paper and paperclips require specific objects.
+1058	পাত্র	⚱️	odd	A funeral urn narrows the vessel sense unusually.
+1067	বাঁশ	🎍	odd	Japanese New Year decoration does not ordinarily depict bamboo to a Bangla reader.
+1080	আরোহী	🚴	odd	Cyclists are vehicle-specific rather than general climbers.
+1080	আরোহী	🚵	odd	Cyclists are vehicle-specific rather than general climbers.
+1088	স্বয়ংক্রিয়	🏧	odd	The ATM association requires the automatic teller machine phrase.
+1089	বাক্স	☑️	odd	Checkbox requires a UI context.
+1093	জোরে	📢	odd	Loudspeaker and crying narrow a generic adverb to specific sounds.
+1093	জোরে	😭	odd	Loudspeaker and crying narrow a generic adverb to specific sounds.
+1100	দুইটা	🕑	odd	A clock works only in the time reading.
+1102	প্রেমিক	👨	odd	Ordinary man does not specifically convey lover.
+1116	ব্যায়াম	💦	odd	Sweating is a symptom, not exercise generally.
+1127	বাদামি	🍄‍🟫	odd	An arbitrary brown mushroom is weaker than the brown circle or square.
+1134	তুষার	🛷	odd	Sled is a winter activity rather than snow.
+1136	ইয়াং	☯️	odd	Yang is a niche philosophical sense for a common English name/transliteration.
+1155	ফ্রেঞ্চ	🍟	odd	Fries require an English compound unrelated to the bare language/nationality adjective.
+1156	অদৃশ্য	🫠	odd	Melting face is an emotion cue rather than invisibility.
+1159	বাতি	🚨	odd	Couch-and-lamp and siren are narrower than lamp.
+1159	বাতি	🛋️	odd	Couch-and-lamp and siren are narrower than lamp.
+1161	সাপ	⛎	odd	Zodiac Ophiuchus is a niche sense.
+1167	চিন্তিত	🫦	odd	Lip biting implies a specific emotion and may be read as flirtatious.
+1170	রোল	🌯	odd	All require a specific object and miss a plain roll, food roll or registration roll as a general query.
+1170	রোল	🧻	odd	All require a specific object and miss a plain roll, food roll or registration roll as a general query.
+1170	রোল	🫔	odd	All require a specific object and miss a plain roll, food roll or registration roll as a general query.
+1174	চাকা	☸️	odd	Dharma and ferris wheels carry specialized meanings.
+1174	চাকা	🎡	odd	Dharma and ferris wheels carry specialized meanings.
+1178	কান্না	😂	odd	Laughing tears require an unstated reason.
+1190	অঙ্ক	🟰	odd	Equality expresses a single operation, narrower than mathematics or digits.
+1192	কাল্পনিক	👽	odd	Alien and troll are arbitrary examples of fictional creatures.
+1192	কাল্পনিক	🧌	odd	Alien and troll are arbitrary examples of fictional creatures.
+1195	ঔষধ	⚕️	odd	Medical symbols are indirect for a medicine search.
+1195	ঔষধ	🩺	odd	Medical symbols are indirect for a medicine search.
+1196	পোড়া	❤️‍🔥	odd	A heart on fire is a specific emotional reading.
+1197	সুইস	🫕	odd	Fondue is a narrow cultural association rather than Swiss generally.
+1205	কাচ	🔍	odd	Magnifiers use glass but represent search rather than ordinary glass.
+1205	কাচ	🔎	odd	Magnifiers use glass but represent search rather than ordinary glass.
+1217	অস্পষ্ট	🔅	odd	Low brightness fits only a visual sense of indistinct.
+1220	শ্বাস	🩺	odd	A stethoscope is a tool for checking breathing, not breathing itself.
+1222	মেরিন	🫍	odd	Jellyfish is only one marine creature.
+1226	গর্বিত	🥹	odd	Moved face and peacock are indirect pride cues.
+1226	গর্বিত	🦚	odd	Moved face and peacock are indirect pride cues.
+1242	কার্যকলাপ	🏈	odd	American football is one arbitrary activity.
+1243	পথচারী	🚷	odd	Child crossing and no pedestrians add crossing or prohibition.
+1243	পথচারী	🚸	odd	Child crossing and no pedestrians add crossing or prohibition.
+1268	তলব	👮	odd	Police officer fits only a police summons.
+1269	পতিত	🌠	odd	Shooting star requires an unstated star, a rare literal construction.
+1271	তুলা	♎	odd	Libra or scales require the zodiac or weighing sense. Cotton is the common bare noun.
+1271	তুলা	⚖️	odd	Libra or scales require the zodiac or weighing sense. Cotton is the common bare noun.
+1272	বারো	🕛	odd	Twelve as a time is narrower than twelve as a number.
+1272	বারো	🕧	odd	Twelve as a time is narrower than twelve as a number.
+1277	ডানা	💸	odd	Flying money is a specific figurative sense of wings.
+1284	মুকুট	🫅	odd	A crowned person is less direct than a crown.
+1285	স্টাইল	💇	odd	Hair styling is a narrow sense.
+1286	টাই	🤵	odd	Knot and formalwear both need a specialized situation.
+1286	টাই	🪢	odd	Knot and formalwear both need a specialized situation.
+1287	ধূমপান	⚠️	odd	Generic caution lacks smoking specificity.
+1294	মুখোশ	😷	odd	Diving and medical masks are specialized senses.
+1294	মুখোশ	🤿	odd	Diving and medical masks are specialized senses.
+1302	প্রিন্ট	🐾	odd	Paw prints are an animal-specific reading of printing.
+1324	অন্তর	🥰	odd	A smiling heart face only fits the emotional interpretation of inner self.
+1332	পুল	🎱	odd	Billiards is a distinct sense and swimsuit only indirectly suggests a swimming pool.
+1332	পুল	👙	odd	Billiards is a distinct sense and swimsuit only indirectly suggests a swimming pool.
+1337	চেইন	⛓️‍💥	odd	A breaking chain is a narrower action than chains generally.
+1342	কাঁটা	🥄	odd	Hedgehog or spoon needs a specific spines or cutlery context. A spoon is not a fork.
+1342	কাঁটা	🦔	odd	Hedgehog or spoon needs a specific spines or cutlery context. A spoon is not a fork.
+1359	চঞ্চল	😵‍💫	odd	Sports action and dizziness are indirect for lively or restless.
+1359	চঞ্চল	🤾	odd	Sports action and dizziness are indirect for lively or restless.
+1361	হরিণ	🫎	odd	Moose is less familiar and specific to another member of the deer family.
+1375	রহস্যময়	👤	odd	Silhouette is an indirect mystery cue.
+1387	জঙ্গল	🦥	odd	Sloth is a particular animal, not a jungle.
+1430	স্তন্যপায়ী	🫎	odd	Moose and donkey are arbitrary rare examples of mammals.
+1430	স্তন্যপায়ী	🫏	odd	Moose and donkey are arbitrary rare examples of mammals.
+1434	খাওয়ানো	👩‍🍼	odd	The glyph depicts feeding a baby, not feeding generally.
+1435	অ্যাক্সেস	♿	odd	Wheelchair sign is right for accessibility, narrower than access generally.
+1437	অশুভ	🦹	odd	Supervillain is a stylized character rather than an ominous sign.
+1440	কুমারী	♍	odd	Virgo is a niche horoscope sense.
+1448	সৌভাগ্য	🔮	odd	Fortune telling or a religious symbol are narrower than good fortune.
+1448	সৌভাগ্য	🧧	odd	Gift envelope depends on a specific celebration.
+1462	কেস	🧰	odd	Toolbox is one specific case rather than common legal or situation senses.
+1469	মেরু	🐻‍❄️	odd	Polar bear specifically suggests the Arctic.
+1478	মেজাজ	😤	odd	Anger is one mood only, mostly used in specific expressions.
+1483	ফার্ম	🐴	odd	A horse is an arbitrary farm example.
+1486	চশমা	😎	odd	Sunglasses and nerd faces add unwanted style or social judgement.
+1486	চশমা	🤓	odd	Sunglasses and nerd faces add unwanted style or social judgement.
+1490	ইন্ডাস্ট্রি	👨‍🏭	odd	Factory worker only reflects industrial production.
+1495	ক্রীড়াবিদ	🚴	odd	A cyclist is a specific sports role.
+1498	স্তন	🤱	odd	Breastfeeding is a specific activity and excludes ordinary anatomical contexts.
+1500	পোকা	🪱	odd	A worm is a colloquial creepy-crawly, but less direct than cricket or beetle.
+1503	ড্রাগন	🀄	odd	Mahjong red dragon is a niche game sense.
+1506	স্ট্রাইক	🎳	odd	Bowling strike requires a sport context. Often means labour stoppage in Bangla.
+1510	বাষ্প	🚂	odd	Steam locomotive needs a particular vehicle.
+1511	হেলমেট	👷	odd	Construction worker depicts the wearer rather than the helmet.
+1513	মহৎ	🫅	odd	Royal attire is a particular social role rather than nobility of action.
+1521	লাথি	👟	odd	Shoe is indirect for kicking.
+1524	ডাক্তারি	🩻	odd	An X-ray is only a specific medical procedure.
+1527	লাফ	🦘	odd	A kangaroo is an animal that jumps, not a general jump gesture.
+1536	চাদর	🛌	odd	Bed with sleeper does not directly show sheet or shawl.
+1541	তাইওয়ান	🧋	odd	Bubble tea reflects a narrow cultural association. Flag is direct.
+1553	জলপাই	🫒	odd	Olive is a defensible international reading. Local জলপাই is a different fruit.
+1557	এগারো	🕚	odd	Eleven o'clock is a specialized expression.
+1563	সান্তা	🤶	odd	Mrs Claus denotes a distinct character. Neutral Santa may be usable as an alternate.
+1567	দুর্ভাগ্য	🐈‍⬛	odd	A black cat is a culturally specific superstition rather than misfortune generally.
+1585	ফ্লোরিডা	🐊	odd	An alligator is an indirect regional stereotype, not the place.
+1586	প্রলোভন	🪤	odd	A trap is a specific threatening reading of temptation.
+1595	জ্যাকেট	🥼	odd	Lab coat requires a profession.
+1607	বাঁক	🛞	odd	A wheel or hook is an arbitrary illustration of a curve.
+1607	বাঁক	🪝	odd	A wheel or hook is an arbitrary illustration of a curve.
+1609	উড্ডয়ন	🪶	odd	A feather is only an indirect cue for flying or take-off.
+1617	ফিলিং	🥧	odd	Pie filling is a narrow food sense relative to dental or general filling.
+1620	আবরণ	📔	odd	Book cover is one specific sense.
+1623	থেরাপি	💆	odd	Massage is one treatment, not therapy in general.
+1625	পাখা	🧚	odd	Fairy wing is a narrow wing association.
+1628	প্রশংসনীয়	🦸	odd	Superhero is a narrow example of someone praiseworthy.
+1634	রিসোর্ট	⛵	odd	Sailboat is an activity rather than a resort.
+1641	শীষ	🌽	odd	Corn is a particular ear. Rice/wheat head is a better generic image.
+1643	বাঁকানো	💪	odd	Flexed muscle and knot narrow the literal bending cue.
+1643	বাঁকানো	🪢	odd	Flexed muscle and knot narrow the literal bending cue.
+1648	আরামদায়ক	🥿	odd	Flat shoe is an object-specific comfort cue.
+1650	হত্যাকারী	🥷	odd	Ninja is a cultural and fictional character, not the Bengali term for a murderer.
+1655	উড়ন্ত	👽	odd	Flying saucer and alien are specialized fictional readings of flying.
+1655	উড়ন্ত	🛸	odd	Flying saucer and alien are specialized fictional readings of flying.
+1663	ছোলা	🧆	odd	Falafel is a particular dish rather than ordinary chickpeas.
+1669	বিচলিত	🫦	odd	Lip biting can read as flirtation, not necessarily distress.
+1670	ফ্যাক্টরি	👨‍🏭	odd	Factory worker depicts a person when the building is already present.
+1671	ঝাঁপ	🥽	odd	Kangaroo and goggles require particular kinds of jumping.
+1671	ঝাঁপ	🦘	odd	Kangaroo and goggles require particular kinds of jumping.
+1683	কিল	✊	odd	Raised solidarity fist is not necessarily a blow.
+1695	কামড়	🦟	odd	Mosquito only implies one type of bite.
+1703	ইয়াহু	🎉	odd	Cheer fits the exclamation but the word often denotes the service name.
+1718	শরৎ	🥮	odd	Mooncake narrows autumn to a particular festival.
+1722	দুর্দশা	😮‍💨	odd	Exhale is too specific for hardship.
+1723	নাস্তিক	⚛️	odd	Atom is a specialized secular emblem and can be mistaken for science in the bar.
+1740	বিরক্তি	🤦	odd	Facepalm conveys acute embarrassment more than ordinary annoyance.
+1742	রেস্টুরেন্ট	🏮	odd	A red lantern suggests a specific type of establishment, not any restaurant.
+1747	চিড়িয়াখানা	🐊	odd	Crocodile is one arbitrarily chosen zoo animal.
+1749	মালি	👨‍🌾	odd	Farmer is broader than gardener. The masculine role form is unnecessary.
+1762	ক্রিস্টাল	🔮	odd	Crystal ball is a particular object and sense.
+1764	নিঃশ্বাস	🩺	odd	Stethoscope is an instrument for assessing breath.
+1769	চিরস্থায়ী	🐦‍🔥	odd	Phoenix implies rebirth, not permanence.
+1777	দুগ্ধ	👩‍🍼	odd	Feeding a baby narrows dairy to breastfeeding.
+1782	মাউস	🐀	odd	Rat is incidental for the standard computer mouse loan.
+1788	শিং	😈	odd	Devil face gives the horn a mischievous emotional reading.
+1791	ফিতা	💝	odd	Heart gift is a specific ribbon-bearing object.
+1797	সফ্টওয়্যার	👩‍💻	odd	Developer shows a profession and gender, not software.
+1800	সতেজ	🍋‍🟩	odd	A lime is arbitrary for feeling refreshed.
+1813	গোপনীয়	😶	odd	Speechlessness is indirect for secrecy.
+1832	মাতাল	🍹	odd	Cocktail is just one cause and not the state of being drunk.
+1843	ভৌতিক	🧛	odd	Vampire is one specific fictional horror figure.
+1844	ঝুড়ি	🗑️	odd	Trash basket narrows a common container to waste.
+1852	প্যাড	🗓️	odd	Calendar pad is a specialized sense.
+1862	অস্বস্তিকর	🫦	odd	Biting lip may read as flirtatious, not necessarily uncomfortable.
+1869	মর্মাহত	😲	odd	Surprise or mind blown can be positive and miss emotional hurt.
+1869	মর্মাহত	🤯	odd	Surprise or mind blown can be positive and miss emotional hurt.
+1876	তাঁবু	🎪	odd	Circus tent is a particular type of tent.
+1879	কাঠি	🍡	odd	Dumpling skewer, kebab and chopsticks are narrower than a stick.
+1879	কাঠি	🍢	odd	Dumpling skewer, kebab and chopsticks are narrower than a stick.
+1879	কাঠি	🥢	odd	Dumpling skewer, kebab and chopsticks are narrower than a stick.
+1885	জোয়ান	🥷	odd	A ninja and helmet require a soldier or fantasy assumption; জোয়ান also names a spice.
+1885	জোয়ান	🪖	odd	A ninja and helmet require a soldier or fantasy assumption; জোয়ান also names a spice.
+1889	হর্ন	🥳	odd	Party horn is a special sense.
+1899	মেষ	♈	odd	Aries is the narrower zodiac sense.
+1904	লুণ্ঠন	🏴‍☠️	odd	Pirate flag is a specific cultural association for looting.
+1911	পাইন	🎍	odd	Japanese decoration uses pine but does not directly depict a pine tree.
+1917	খুলি	☠️	odd	Crossbones adds poison or danger to the anatomical word.
+1928	ডানদিকে	🤜	odd	Fist and pushing hand carry action or aggression rather than a clean right direction.
+1928	ডানদিকে	🫸	odd	Fist and pushing hand carry action or aggression rather than a clean right direction.
+1932	গর্জন	⛈️	odd	Anger and thunder are particular sources of a roar.
+1932	গর্জন	😡	odd	Anger and thunder are particular sources of a roar.
+1933	পবিত্রতা	🪷	odd	Lotus associates purity in particular traditions rather than generally.
+1934	ভীতিকর	🧟	odd	Zombie is one example of frightening, not a general emotion cue.
+1935	বিলোপ	🦣	odd	Extinct animals illustrate one sense of abolition or extinction only.
+1935	বিলোপ	🦤	odd	Extinct animals illustrate one sense of abolition or extinction only.
+1939	শীতকাল	🪾	odd	Leafless tree is a climate-specific winter image.
+1942	মেট	🧉	odd	Maté is a rare beverage sense of this loan spelling.
+1962	অক্ষমতা	🩼	odd	A crutch represents one mobility aid, not every disability.
+1968	স্নো	🏂	odd	Both illustrate cold-weather games rather than snow.
+1968	স্নো	🛷	odd	Both illustrate cold-weather games rather than snow.
+1972	ইউনিফর্ম	🥋	odd	Martial-arts uniform is a specific style, not general uniform.
+1990	চেরি	🌸	odd	Cherry blossom depicts the tree's flower rather than the fruit.
+1991	মগ	🍻	odd	Clinking beers requires an unstated drink.
+1992	দৈত্য	🫈	odd	Bigfoot is only one particular folkloric creature.
+1995	পথপ্রদর্শক	🦮	odd	A guide dog is one form of guide.
+2006	জামাকাপড়	🥼	odd	Laboratory clothes narrow a generic clothing word.
+2015	ক্যান্ডি	🪅	odd	Piñata contains candy but is not candy.
+2030	দমকল	👩‍🚒	odd	Firefighter is an individual rather than the apparatus or service.
+2031	প্রশান্তি	💆	odd	Massage depicts only one route to tranquility.
+2038	বৈদ্যুতিন	🪫	odd	Low battery applies to some devices and implies a shortage rather than electronic.
+2039	চুম্বন	💏	odd	Couple kissing is a more specific image than an individual kiss.
+2040	কানুন	👮	odd	Police are only a narrow law-enforcement association.
+2050	খরগোশ	👯	odd	Bunny ears on dancers convey a costume, not a rabbit.
+2054	লাজুক	🪭	odd	Folding fan only signals hiding in a specific gesture.
+2070	জড়ান	🎁	odd	Wrapped gift fits one specific way of wrapping.
+2075	লড়াকু	🥷	odd	Ninja evokes one kind of fighter and a stereotype rather than determined.
+2077	বেত	🩼	odd	Crutch is a narrow object relative to cane, rattan or rod.
+2091	ঘূর্ণায়মান	🙄	odd	Rolling eyes and rotating siren are particular motions.
+2091	ঘূর্ণায়মান	🚨	odd	Rolling eyes and rotating siren are particular motions.
+2102	লোককাহিনী	🧜	odd	A mermaid is one character in folktales, not a tale.
+2108	পহেলা	🎉	odd	Celebration implies a festival or event, while the bare word is first.
+2118	কৌশলী	🥷	odd	Specific fictional/cultural combat role is a poor match for clever or tactful.
+2135	আধিকারিক	👮	odd	Police are narrower than officials generally.
+2138	কর্কট	♋	odd	Cancer zodiac is a specialized secondary sense when the crustacean fits directly.
+2140	র্যাপ	🌯	odd	Wrap food is a separate sense from the music loan rap and needs food context.
+2140	র্যাপ	🫔	odd	Wrap food is a separate sense from the music loan rap and needs food context.
+2144	পরী	👼	odd	Angel and elf are different supernatural beings.
+2144	পরী	🧝	odd	Angel and elf are different supernatural beings.
+2153	আয়া	👩‍🍼	odd	Feeding-baby glyph narrows the ordinary caregiver to one task.
+2154	ব্যালেন্স	🤹	odd	Juggler illustrates one type of physical balance.
+2157	কাঁচি	💇	odd	Haircut action narrows generic scissors.
+2158	রোলার	🎢	odd	Rollercoaster and rolling luggage require specialized compounds.
+2158	রোলার	🧳	odd	Rollercoaster and rolling luggage require specialized compounds.
+2167	ইয়েন	💹	odd	Chart includes a yen sign but denotes market movement.
+2171	পশম	🦙	odd	Llama stands for one kind of animal fiber.
+2180	সিপাহী	🥷	odd	Ninja is an unrelated type of fighter for a soldier or sepoy.
+2183	আফ্রো	🪮	odd	Hair pick is a specific tool, not a generic descriptor of this hairstyle.
+2187	অর্কেস্ট্রা	🪉	odd	A harp is only one possible orchestral instrument.
+2191	মীন	♓	odd	Pisces is zodiac-specific relative to literal literary fish.
+2193	গোড়ালি	👠	odd	High heel refers to a shoe rather than the body part.
+2198	ব্যাথা	🩼	odd	Crutch implies a mobility injury for ordinary pain.
+2200	মরিশাস	🦤	odd	Dodo is an indirect and potentially mocking cue for Mauritius. Flag is direct.
+2201	স্কার্ফ	🧕	odd	Headscarf is a specific cultural or religious use, narrower than scarf.
+2215	কুকি	🥠	odd	Fortune cookie and pretzel are narrower or a different snack.
+2215	কুকি	🥨	odd	Fortune cookie and pretzel are narrower or a different snack.
+2221	অন্ত্যেষ্টিক্রিয়া	⚱️	odd	An urn is only one funeral practice and can imply cremation where that is inappropriate.
+2223	বৃশ্চিক	♏	odd	Scorpio is a secondary zodiac sense.
+2232	পাউরুটি	🥐	odd	Croissant is a different style from common sliced bread.
+2244	বাথরুম	🪥	odd	A toothbrush is a particular item found in a bathroom.
+2280	প্রশ্বাস	🩺	odd	Stethoscope is indirect for respiration.
+2293	উদ্যমী	💨	odd	Dash suggests a moment of speed rather than energy as a trait.
+2295	সর্পিল	😵‍💫	odd	Dizzy face can be a spiraling reaction, not a spiral object.
+2298	ভালুক	🧸	odd	Teddy is an object-specific alternate.
+2306	একইরকম	👯	odd	Matching dancers suggest sameness only through an indirect visual.
+2310	টেকা	💰	odd	Money only fits carrying value or regional টাকা sense, not staying or lasting.
+2319	রেকর্ডার	🪈	odd	Musical recorder is a specific instrument, not the usual recording device.
+2333	স্লাইড	🪊	odd	Trombone slide is specialized.
+2341	বুল	♉	odd	Taurus is the astrological use, narrower than the animal.
+2345	অ্যান্টেনা	📶	odd	Signal strength is an indirect antenna indicator.
+2348	শংসাপত্র	🪪	odd	ID card usually certifies identity only.
+2358	উভকামী	🏳️‍🌈	odd	Rainbow flag is an umbrella symbol. No approved bisexual-specific flag is available in the supplied inventory.
+2370	হৃৎস্পন্দন	🫀	odd	Anatomical heart is close, but beating heart depicts the heartbeat.
+2372	ট্যাপ	🚰	odd	Faucet fits plumbing. Tap is often a touch input verb.
+2380	মানিব্যাগ	💰	odd	Money bag gives a rough cue but lacks wallet specificity.
+2386	রংধনু	🏳️‍🌈	odd	Pride flag adds a particular identity context to a generic rainbow where a rainbow emoji exists.
+2389	কাঁচ	🔍	odd	Magnifying glasses are specialized examples of glass material.
+2389	কাঁচ	🔎	odd	Magnifying glasses are specialized examples of glass material.
+2402	ব্রেড	🥪	odd	Sandwich and flatbread are narrower than general bread.
+2402	ব্রেড	🫓	odd	Sandwich and flatbread are narrower than general bread.
+2414	অগ্রবর্তী	⏩	odd	Fast-forward implies speed and playback rather than an advanced position.
+2415	চকোলেট	🫕	odd	Fondue names a specialized chocolate dish.
+2416	অমেরুদণ্ডী	🪼	odd	Jellyfish is only one member of a very broad category.
+2419	ঝালাই	🥽	odd	Protective goggles are an indirect tool for welding.
+2430	সেলুন	💆	odd	Massage narrows salon scope relative to haircut.
+2431	অখুশি	😤	odd	Huffing suggests anger rather than unhappiness.
+2439	কোস্টার	🎢	odd	Roller coaster is one use of coaster, distinct from a table coaster.
+2441	অ্যান্টার্কটিকা	🐧	odd	Penguin is a geographical association rather than the continent.
+2446	ব্লাইন্ড	🦮	odd	Guide dog suggests one specific accessibility aid. Avoid defaulting to it for every use of this loan.
+2448	স্ক্রু	🪛	odd	Screwdriver is a tool for a screw, not the screw.
+2450	প্রসাধন	💇	odd	Haircut is an example of grooming, not broad cosmetics.
+2453	সানাই	🎺	odd	Trumpet is a related wind instrument, not a shehnai.
+2460	উল্লসিত	🤭	odd	Hand over mouth signals private amusement or surprise, not jubilation.
+2461	চপ	🥩	odd	Steak may reflect meat chop, but Bangladesh's snack চপ is different.
+2462	ভেজানো	🧽	odd	Sponge is a soaking tool, not the action itself.
+2478	মত্ত	🥴	odd	Woozy face fits intoxication. Engrossed is also common.
+2481	ফ্ল্যাগ	🎌	odd	Racing or crossed flags each add an unstated event or country.
+2481	ফ্ল্যাগ	🏁	odd	Racing or crossed flags each add an unstated event or country.
+2483	জঞ্জাল	🚯	odd	No littering conveys prevention rather than trash.
+2484	পাকানো	📜	odd	Paper scrolls and knots depict particular objects, not generic rolled or twisted.
+2484	পাকানো	🗞️	odd	Paper scrolls and knots depict particular objects, not generic rolled or twisted.
+2484	পাকানো	🪢	odd	Paper scrolls and knots depict particular objects, not generic rolled or twisted.
+2489	জাগ	🏺	odd	Amphora is very specific for an ordinary jug.
+2502	চুম্বকীয়	🧭	odd	Compass is a related device. A magnet is direct.
+2506	পুডিং	🥣	odd	Generic bowl is less recognizable than custard.
+2507	পালিশ	💅	odd	Polish is limited to nails in this image.
+2511	টার্কি	🦃	odd	Turkey bird is valid, but country usage is common in a similar spelling.
+2514	তিনটে	🕒	odd	Times require a specialized reading. Half past three is wrong as a time reading of three.
+2514	তিনটে	🕞	odd	Times require a specialized reading. Half past three is wrong as a time reading of three.
+2526	দেবদূত	🪽	odd	Wings alone are a secondary angel cue.
+2529	পেন্সিল	📝	odd	Memo is indirect. Pencil glyph is direct.
+2531	লালসা	❤️‍🔥	odd	Flaming heart fits sexual desire but narrows the ordinary greed sense.
+2545	জীববিদ্যা	🧫	odd	Petri dish is one biological lab tool, not the discipline.
+2547	করমর্দন	🫱	odd	Independent hand gestures do not express a completed handshake.
+2547	করমর্দন	🫲	odd	Independent hand gestures do not express a completed handshake.
+2549	বুদবুদ	🗨️	odd	Speech bubble is a metaphorical bubble rather than actual bubbles.
+2551	টেলার	🏧	odd	ATM requires an English compound. Human teller and names are separate.
+2554	গড়াগড়ি	🤣	odd	Rolling laughter requires unstated laughter.
+2569	ভূদৃশ্য	🌆	odd	Cityscape only works for an urban landscape.
+2573	শেভ	💈	odd	Barber pole is indirect for shaving itself.
+2577	স্লাইস	🍕	odd	Pizza slice is a specific food rather than general slice.
+2578	ট্রে	📤	odd	Inbox and outbox narrow the word to a mailbox or digital tray.
+2578	ট্রে	📥	odd	Inbox and outbox narrow the word to a mailbox or digital tray.
+2589	বড়লোক	💶	odd	Euro banknote is an arbitrary currency for wealthy.
+2608	সারপ্রাইজ	🎁	odd	Gift is one specific surprise.
+2613	বিপদজনক	☣️	odd	Biohazard is one danger, while a general warning fits more uses.
+2628	হিরোইন	🦸	odd	Generic superhero understates the actress/heroine distinction and can be confused with the drug homophone.
+2637	ট্রান্সজেন্ডার	🏳️‍🌈	odd	Pride flag is broader than the specific transgender flag, which already covers the word.
+2664	লণ্ঠন	🎃	odd	Jack-o'-lantern has a Halloween context.
+2666	রক্তিম	😳	odd	Blushing face only illustrates red skin from emotion.
+2668	বকশিশ	🧧	odd	Gift envelope represents only one method of a tip.
+2672	পোষাক	🥼	odd	Lab coat is a narrow garment rather than পোশাক generally.
+2679	বীচ	🏄	odd	A surfer depicts a specific activity on a beach.
+2696	শোষক	🧽	odd	Sponge illustrates one type of absorber.
+2697	অমনোযোগী	😶‍🌫️	odd	Face in clouds is a metaphor for distracted, rather than every use.
+2701	উল্টানো	🤸	odd	Cartwheel is a particular instance of going upside down.
+2704	অবিনশ্বর	🐦‍🔥	odd	Rebirth is not immortality, though phoenix is a figurative association.
+2707	সাইট্রাস	🍋‍🟩	odd	Lime is only one citrus fruit.
+2710	পোল্ট্রি	🍗	odd	Cooked drumstick is narrower than farmed poultry.
+2713	নোটস	🎶	odd	Musical sense is specialized relative to written notes.
+2715	জিভ	😛	odd	Tongue-out faces add mockery to a plain body part.
+2715	জিভ	😜	odd	Tongue-out faces add mockery to a plain body part.
+2716	থার্মোমিটার	🤒	odd	Sick face is only a situation in which one uses the thermometer.
+2717	বার্থডে	🎈	odd	Balloon is a generic party cue relative to birthday cake.
+2721	থেরাপিস্ট	👨‍⚕️	odd	Doctor is narrower than therapists.
+2724	রাশিফল	♑	odd	Zodiac animals are specific readings, not general horoscope.
+2724	রাশিফল	🐍	odd	Zodiac animals are specific readings, not general horoscope.
+2729	লকার	🛅	odd	Baggage facility is only a type of locker.
+2732	নিরামিষাশী	🍄‍🟫	odd	Mushroom is a specific food and does not depict a vegetarian.
+2733	লোমশ	🦣	odd	Fictional creature and mammoth are arbitrary creatures with hair.
+2733	লোমশ	🫈	odd	Fictional creature and mammoth are arbitrary creatures with hair.
+2742	নিরামিষভোজী	🍄‍🟫	odd	Mushroom is an arbitrary food for a vegetarian.
+2743	কাফ	⛓️‍💥	odd	A breaking chain is an extreme handcuff sense, while cuff is often on clothing.
+2760	পাইরেট	🦜	odd	Parrot is only a pirate trope, not the pirate symbol itself.
+2761	মিউ	🐈‍⬛	odd	Black cat narrows the meow sound to one color.
+2764	জ্বলজ্বলে	💖	odd	Sparkling heart narrows the word to enthusiasm or love.
+2767	সৌন্দর্য্য	💇	odd	Haircut is a narrow example of beauty care.
+2774	গোয়াল	🐄	odd	Cow is a referent associated with the cowshed rather than the structure.
+2785	কুমড়ো	🎃	odd	A carved Halloween pumpkin adds an event to the plain vegetable.
+2786	চঞ্চু	🐦‍⬛	odd	Black bird is indirect. It does not isolate its beak.
+2787	ভেলকি	🤹	odd	Juggling is one performance trick, not misdirection broadly.
+2813	অপার্থিব	👽	odd	Alien is one fictional meaning of unearthly, missing the poetic sense.
+2826	চেস্ট	🧰	odd	Toolbox requires the storage sense of chest.
+2829	প্যালেট	👩‍🎨	odd	Painter shows a user of the palette rather than the tool.
+2849	তারযুক্ত	🪕	odd	A banjo shows strings in one specific instrument, not wired generally.
+2890	জানোয়ার	🦬	odd	Bison is an arbitrary animal for a generic creature or insult.
+2907	চেঞ্জিং	🚼	odd	Baby changing narrows a generic changing loanword.
+2915	ভল্লুক	🐻‍❄️	odd	Polar bear is a specific species.
+2923	ডাইনী	🧹	odd	Broom is an accessory to the witch, not the character.
+2935	রামধনু	🏳️‍🌈	odd	Pride flag adds a distinct identity context to an ordinary rainbow.
+2965	পিপা	🪣	odd	Bucket is a different vessel from a barrel.
+2972	চিত্রলিপি	㊗️	odd	The Japanese specific signs are unrelated to writing systems generally.
+2972	চিত্রলিপি	㊙️	odd	The Japanese specific signs are unrelated to writing systems generally.
+2972	চিত্রলিপি	🈳	odd	The Japanese specific signs are unrelated to writing systems generally.
+2978	চৌবাচ্চা	🪣	odd	A small bucket is not an ordinary water tank.
+2995	সব্জি	🍅	odd	All are individual vegetables. Prefer broadly recognizable produce over a long list.
+2995	সব্জি	🍆	odd	All are individual vegetables. Prefer broadly recognizable produce over a long list.
+2995	সব্জি	🫜	odd	All are individual vegetables. Prefer broadly recognizable produce over a long list.
+3012	গ্রীষ্মপ্রধান	🦩	odd	Flamingo is only a narrow tropical example.
+3013	বিষদাঁত	🧛	odd	Vampire fangs are figurative. Snake is a closer context.
+3014	আরভি	🚙	odd	Ordinary SUV is a rough vehicle stand-in, not an RV.
+3030	নাড়ানো	🙂‍↔️	odd	Shaking or nodding head are specialized actions.
+3030	নাড়ানো	🙂‍↕️	odd	Shaking or nodding head are specialized actions.
+3031	শিক্ষানবিস	🔰	odd	Japanese learner sign requires familiarity with a specific symbol.
+3032	হার্টবিট	🫀	odd	Anatomical heart is the source rather than the beat itself.
+3033	লুকোনো	🥷	odd	Ninja is an arbitrary character for hidden.
+3040	কাঁটাচামচ	🍽️	odd	Place setting adds a plate to the more direct utensils.
+3044	সূঁচ	💉	odd	Syringe and thread are indirect when a sewing needle is available.
+3044	সূঁচ	🧵	odd	Syringe and thread are indirect when a sewing needle is available.
+3047	পাতাঝরা	🍃	odd	Fluttering leaf is broader than leaf fall.
+3051	গ্রাজুয়েশন	👩‍🎓	odd	Gendered student depicts a graduate rather than the event. The cap is the direct cue.
+3056	আইসবার্গ	🧊	odd	Ice cube is only an approximate iceberg.
+3059	ফালাফেল	🥙	odd	Stuffed flatbread is related as a serving style, separate from falafel itself.
+3080	কঙ্কালসার	🦴	odd	One bone is a figurative stand-in for emaciation.
+3084	তরঙ্গায়িত	🏳️	odd	Two flags are examples of some things which wave.
+3084	তরঙ্গায়িত	🏴	odd	Two flags are examples of some things which wave.
+3090	সমুদ্রতীর	🏄	odd	Surfer is only one activity on a coast.
+3112	ধারাল	🪒	odd	Razor illustrates one cutting edge.
+3114	রক্তচোষা	🦇	odd	Vampire and bat require a story context. Common uses include leech or a figurative exploiter.
+3114	রক্তচোষা	🧛	odd	Vampire and bat require a story context. Common uses include leech or a figurative exploiter.
+3118	ছলাৎ	🫟	odd	Liquid splatter can indicate a splash but not specifically its sound.
+3123	ট্রলিবাস	🚃	odd	Rail cars and trams are not the rubber-tired trolleybus.
+3123	ট্রলিবাস	🚊	odd	Rail cars and trams are not the rubber-tired trolleybus.
+3123	ট্রলিবাস	🚋	odd	Rail cars and trams are not the rubber-tired trolleybus.
+3129	করাতি	🪚	odd	Tool stands in for the operator.
+3145	ক্ষীয়মাণ	🌖	odd	Waning moons are one case of dwindling.
+3145	ক্ষীয়মাণ	🌘	odd	Waning moons are one case of dwindling.
+3165	হ্যালোউইন	🧛	odd	Vampire is one costume rather than the holiday.
+3168	গৃহসজ্জা	🪴	odd	Potted plant is only one kind of home decoration.
+3173	খ্রিষ্টমাস	🤶	odd	Mrs Claus is a narrower character than Christmas.
+3186	বিনস	🫛	odd	Pea pod is a different kind of legume, less recognizable as beans.
+3191	হুপ	🏀	odd	Basketball depicts a sport rather than a hoop itself.
+3196	মাংশ	🥓	odd	Bacon is a specific meat not a good generic option in Bangladesh.
+3199	এন্টার্কটিকা	🐧	odd	Penguin is only an indirect geographical association.
+3204	স্ন্যাক্স	🍟	odd	Fries are only one snack.
+3215	সুপারপাওয়ার	🦸	odd	Heroes or villains depict people with special powers, not the power itself or a geopolitical superpower.
+3215	সুপারপাওয়ার	🦹	odd	Heroes or villains depict people with special powers, not the power itself or a geopolitical superpower.
+3228	কুঁজ	🐪	odd	Camels require the specific animal-hump sense.
+3228	কুঁজ	🐫	odd	Camels require the specific animal-hump sense.
+3230	চিরজীবী	🐦‍🔥	odd	Phoenix represents rebirth rather than indefinite life.
+3240	প্যাস্ট্রি	🍥	odd	Cake slice may fit the local bakery sense, while fish cake is unrelated.
+3240	প্যাস্ট্রি	🍰	odd	Cake slice may fit the local bakery sense, while fish cake is unrelated.
+3246	চপস্টিক	🍜	odd	Noodles and takeout are indirect contexts, not chopsticks themselves.
+3246	চপস্টিক	🥡	odd	Noodles and takeout are indirect contexts, not chopsticks themselves.
+3249	সীফুড	🦞	odd	Lobster is only one seafood. Shrimp is a more familiar alternate.
+3259	সাকশন	🪠	odd	Plunger is one specific use of suction.
+3264	ছুতোর	🪚	odd	Saw is the carpenter's tool, not the occupation.
+3269	অ্যাসিসটেন্স	🐕‍🦺	odd	Service dog narrows everyday assistance to one relationship.
+3284	পাল্স	🫀	odd	Anatomical heart is the source rather than the pulse.
+3295	কাঁটাওয়ালা	🦔	odd	Hedgehog is only one way to depict something thorny.
+3296	জবজবে	🧽	odd	Sponge exemplifies soaked material but may be read as washing instead.
+3299	শুশ্রুষা	🤱	odd	Nursing a baby is too specific for general care of the sick.
+3309	ভিকুনা	🦙	odd	Llama is a related animal but not a vicuña.
+3310	শেকার	🧂	odd	Salt shaker is only a particular shaker.
+3323	ফুলুরি	🥟	odd	Dumpling is an approximation for a fried fritter rather than the same dish.
+3341	ঝকমক	💖	odd	Sparkling heart adds an emotional meaning to a plain shine.
+3352	ঘুসি	✊	odd	Raised fist can mean solidarity instead of a punch.
+3355	উবের	🚖	odd	Uber is a rideshare name rather than taxi specifically.
+3367	ওয়াক্সিং	🌒	odd	Lunar waxing is a specialized sense competing with hair removal.
+3367	ওয়াক্সিং	🌔	odd	Lunar waxing is a specialized sense competing with hair removal.
+3377	ফ্ল্যাটবেড	🛻	odd	Pickup is one possible type of flatbed.
+3381	রেস্তরাঁ	🏮	odd	Red lantern is too culturally specific for a generic restaurant.
+3383	স্টিংগার	🪼	odd	Jellyfish is one example of a creature with a sting.
+3389	তাশ	♦️	odd	Diamonds denote one card suit rather than cards generally.
+3394	ভিনগ্রহবাসী	🛸	odd	UFO is a craft rather than its occupant.
+3397	রুপকথা	🧚	odd	Fairy is only one character in fairy tales.
+3402	অষ্টকোণী	🛑	odd	Stop sign is one octagon and adds an instruction.
+3403	চাঁচা	🍧	odd	Shaved ice is one type of shaved food, not scraping generally.
+3407	ডুবুরী	🥽	odd	Goggles only depict equipment. Diving mask is closer.
+3411	বিস্ক	🦞	odd	Lobster is a possible ingredient, not bisque generally.
+3424	রেস্টরুম	🚹	odd	Gendered restroom signs are narrower than a neutral toilet sign.
+3424	রেস্টরুম	🚺	odd	Gendered restroom signs are narrower than a neutral toilet sign.
+3433	বেস্টফ্রেন্ড	👭	odd	Two women narrow the gender-neutral best-friend term.
+3438	ডাইপার	🧷	odd	Safety pin is only an old-fashioned diaper fastening.
+3443	মহাসামুদ্রিক	🦭	odd	A seal is an arbitrary marine example.
+3451	গাইতি	⚒️	odd	Crossed hammer and pick are a rough proxy. A pickaxe is direct.
+3452	চাটু	🍳	odd	A pan is close for tawa, but egg dish adds an unstated food.
+3455	ঝাপটানি	🍃	odd	Fluttering leaves are a specific instance of flapping.
+3456	ড্রামস্টিক	🥁	odd	Drum can refer to percussion. Poultry drumstick is also a common sense.
+3461	ব্যাকপ্যাকিং	🥾	odd	Boots indicate hiking but omit the backpack, the direct cue.
+3464	মাল্টিটাস্ক	🤹	odd	Juggling is an analogy for tasks done in parallel.
+3469	গাইরো	🥙	odd	Stuffed flatbread reflects only the food reading of gyro.
+3474	মহাকাশযাত্রী	👩‍🚀	odd	CLDR tagged only one gender, but astronaut is gender-neutral in Bangla.
+3482	হাসিকান্না	😂	odd	Laughing tears cover simultaneous expression, not a sequence of laughter and crying.
+3485	উদ্বেগপূর্ণ	🫦	odd	Lip biting may be flirtatious, not necessarily anxiety.
+3496	মুর্গি	🍗	odd	Cooked poultry leg is narrower than the animal.
+3502	আতস	🔍	odd	Magnifiers depend on আতস কাচ rather than the bare fragment.
+3502	আতস	🔎	odd	Magnifiers depend on আতস কাচ rather than the bare fragment.
+3506	কাতরানো	😮‍💨	odd	Exhale is only one sound of moaning.
+3511	ঠুংঠাং	🥂	odd	Clinking glasses is a specific source of clatter.
+3514	প্রতিক্ষিপ্ত	🪃	odd	Boomerang illustrates one object that rebounds.
+3523	ইয়ারবাড	🎧	odd	Over-ear headphones are adjacent to but different from earbuds.
+3524	ঈশারা	🙅	odd	Crossed arms are one sign of refusal rather than general gesture.
+3526	ঊর্ধ্বশ্বাস	🥵	odd	Hot face conflates breathlessness with heat.
+3528	ক্রিপ্টিড	🫈	odd	Bigfoot is one example of a cryptid.
+3559	নেতানো	🥀	odd	Wilted flower illustrates one wilted thing.
+3566	রাউন্ডহাউস	🛖	odd	Hut fits a type of round house but misses other uses of roundhouse.
+3572	অ্যানাটমিকাল	🫀	odd	Anatomical heart depicts one organ, not anything anatomical.
+3584	চাপদণ্ড	🪠	odd	A plunger is one specialized pressure tool, not a general lever.
+3597	বেলহপ	🛎️	odd	Service bell summons a bellhop. It does not depict the person.
+3601	ভেপু	📣	odd	Megaphone is indirect for horn or whistle.
+3606	শান্তিরক্ষক	👮	odd	Police officer is a narrow depiction of a peacekeeper.
+3608	স্কেইট	🛹	odd	Skateboard only fits one skating context.
+3609	হয়েস্ট	🛗	odd	Passenger lift is not usually a hoist.
+3615	অর্ধাধিক	🌔	odd	These are selected moon phases, a narrow case of more than half.
+3615	অর্ধাধিক	🌖	odd	These are selected moon phases, a narrow case of more than half.
+3616	অ্যামুলেট	🪬	odd	Hamsa is one type of amulet. Broad query benefits from offering the specific shape only with its name.
+3620	ইনডাসট্রি	👨‍🏭	odd	One industrial worker does not represent industry as directly as a factory.
+3628	কন্টকময়	🦔	odd	Hedgehog is one animal covered in spines.
+3630	কপল	💏	odd	Kiss is one behavior of a couple, not a neutral depiction.
+3632	কিক্যাপ	1️⃣	odd	Arbitrary numbered keycaps illustrate the class. This rare technical spelling needs verification.
+3632	কিক্যাপ	2️⃣	odd	Arbitrary numbered keycaps illustrate the class. This rare technical spelling needs verification.
+3632	কিক্যাপ	3️⃣	odd	Arbitrary numbered keycaps illustrate the class. This rare technical spelling needs verification.
+3636	গর্ভবস্থা	🫃	odd	Pregnancy forms with body variants are narrower than neutral pregnancy.
+3636	গর্ভবস্থা	🫄	odd	Pregnancy forms with body variants are narrower than neutral pregnancy.
+3642	টাইটেনিয়া	🧚	odd	A fairy refers to a literary character, but the spelling can be a name.
+3652	পুশপিন	📍	odd	Map pin is not the same physical object.
+3653	পুষ্পবিশেষ	⚜️	odd	Fleur-de-lis only fits a particular heraldic flower symbol.
+3658	ফ্ল্যাকচুয়েট	🪀	odd	Yo-yo illustrates one up-and-down motion, not fluctuation generally.
+3659	বর্শি	🎣	odd	Fishing pole depicts the line apparatus instead of a hook alone.
+3667	মুষ্টাঘাত	✊	odd	A raised fist need not be a punch.
+3669	ম্যানটিলা	🧕	odd	Headscarf is a rough shape match, not the specific garment.
+3671	লড়াইবাজ	🤺	odd	Fencer is a narrow example of a person who fights.
+3674	শ্বাসত্যাগ	🫁	odd	Lungs indicate the organ rather than the act of exhaling.
+3675	সাবানদানি	🧼	odd	Soap bar depicts what goes into a soap dish.
+3678	হংসশাবক	🦢	odd	Swan glyph depicts an adult rather than a cygnet.
+3687	অফিউকাস	🐍	odd	Snake alone is the creature rather than the zodiac sign.
+3692	আত্মরক্ষক	🛟	odd	Life ring suits rescue, but only indirectly represents self-defense or self-preservation.
+3697	উইনিফর্ম	🥋	odd	Martial arts uniform is a specific type.
+3703	এন্টাটেনার	👩‍🎤	odd	Female singer is one example of an entertainer.
+3725	গ্লাব্স	🥊	odd	Boxing gloves are a specialized form of gloves.
+3736	টহলদারী	🚓	odd	Police car is one patrol vehicle only.
+3744	তরওয়াল	🤺	odd	Fencer depicts a person rather than the sword.
+3746	থলিসংক্রান্ত	🦘	odd	Kangaroo is one arbitrary example of a pouch-bearing animal.
+3748	দৌড়রত	💨	odd	Motion puff is an indirect instance of running.
+3752	নাগরদোলনা	🎠	odd	Carousel differs from the usual Ferris wheel.
+3774	প্লামবার	🪠	odd	Plunger depicts a tool rather than the worker.
+3787	বেস্টী	👯	odd	Dancers narrow friendship to a specific paired role.
+3798	মরালশাবক	🦢	odd	Swan glyph depicts an adult rather than a cygnet.
+3800	মাথারস্কার্ফ	🧕	odd	Hijab glyph is a specific type of headscarf.
+3801	মারউইমেন	🧜	odd	Female mermaid wording should retain the feminine form if supported by the alias.
+3803	মারমেন	🧜	odd	Male merperson wording should retain the masculine form if supported by the alias.
+3813	সুপারবল	🏈	odd	American football is useful but event-specific and not a ball named super.
+3824	৯টায়	🕘	odd	The image conveys nine o'clock. The mixed numeral key violates the requested word/phrase policy.
+20	কথা	🗨️	order	A word balloon conveys talk more directly than an arbitrary animal.
+194	আলো	💡	order	A light bulb directly shows light and should lead a siren.
+423	চিন্তা	🤔	order	The thinking face should lead a general thought or concern.
+427	রোগ	🦠	order	A microbe is the closest of the existing disease cues.
+520	ওজন	⚖️	order	Scales express weight more broadly than weightlifting.
+564	সোনা	🪙	order	The gold coin is more direct than the medal.
+686	বক্স	🧰	order	Toolbox is a closer container than a checkbox.
+750	স্কোর	💯	order	The score of 100 is the ordinary score cue, ahead of a musical score.
+923	ব্যালট	🗳️	order	Ballot box directly depicts voting. Put it ahead of a checkbox.
+1027	ছুরি	🔪	order	Kitchen knife is the closest everyday knife and should precede dagger.
+1037	মধু	🍯	order	The honey pot depicts honey itself more directly than the bee.
+1044	স্যাটেলাইট	🛰️	order	A satellite itself is clearer than a dish used to communicate with one.
+1113	কেনাকাটা	🛍️	order	Shopping bags express shopping directly ahead of a shirt.
+1156	অদৃশ্য	🫥	order	Dotted line face directly conveys invisibility.
+1278	আনন্দিত	🥰	order	Happy face conveys the feeling more directly than gymnastics.
+1331	টুপি	🧢	order	Cap is the direct everyday meaning and should lead graduation cap.
+1399	দড়ি	🪢	order	Knot is closer to rope than a reel of sewing thread.
+1595	জ্যাকেট	🧥	order	Coat or jacket is more generic than a high-visibility vest.
+1608	বিয়ার	🍻	order	Beer mugs directly fit the loanword.
+1656	তলোয়ার	⚔️	order	Sword blades directly fit. Fencer depicts a person.
+1748	চৌম্বকীয়	🧲	order	Magnet depicts magnetism more directly than a compass.
+1782	মাউস	🖱️	order	The computer mouse should lead.
+1832	মাতাল	🥴	order	Woozy face expresses the state more directly.
+1880	বর্গাকার	🔲	order	The square shape directly fits.
+1881	শিকল	⛓️	order	An intact chain denotes chain more directly than a breaking chain.
+1888	ম্যাপ	🗺️	order	World map directly fits. Map of Japan unnecessarily narrows it.
+1899	মেষ	🐏	order	Ram depicts the animal directly.
+1981	গ্লাভস	🧤	order	A glove is the common general image. Boxing gloves are narrower.
+2023	স্যালুট	🫡	order	Saluting face is the ordinary gesture. Vulcan greeting is niche.
+2045	হুইলচেয়ার	🦽	order	A wheelchair itself is more direct than the accessibility sign.
+2058	কুড়াল	🪓	order	Wood axe represents the tool directly. Pick and crossed tools are specialized alternatives.
+2085	ষাঁড়	🐂	order	Ox directly denotes a bull-like animal. American bison is less apt.
+2162	কীবোর্ড	⌨️	order	Typing keyboard is the usual computing sense. Musical keyboard is a plausible secondary.
+2213	দন্ত	🦷	order	Tooth itself is more direct than a toothbrush.
+3022	জলহস্তী	🦛	order	Hippo is the literal animal and should lead.
+3261	এলিয়ান	👽	order	Alien face is more direct than video-game monster.
+3424	রেস্টরুম	🚾	order	A generic WC sign should lead.
+84	নামের	📛	lost	A name badge can express the name of someone or something.
+87	রাতে	🌉	lost	A night skyline is a direct visual cue for at night.
+91	শহরের	🌆	lost	The cityscape conveys the referent of the possessive city form.
+158	পাঠানো	📩	lost	An outgoing message or package fits পাঠানো in everyday chat.
+178	টাকার	💰	lost	Money fits the possessive form, especially as a price or cost cue.
+178	টাকার	💸	lost	Money fits the possessive form, especially as a price or cost cue.
+186	টেস্ট	🧪	lost	A test tube is useful for a lab or medical test, a common sense.
+200	তালিকা	📋	lost	A clipboard is a natural list symbol.
+208	বিচার	♎	lost	Scales are a useful symbol of judgment or justice.
+220	শ্রমিক	👷	lost	A worker is a natural association for শ্রমিক.
+296	আলোর	💡	lost	Light bulb fits the commonplace possessive of light.
+323	পুনরায়	🔁	lost	These are familiar repeat or again cues.
+323	পুনরায়	🔃	lost	These are familiar repeat or again cues.
+345	প্রতিযোগিতা	🤼	lost	Competing wrestlers cue a sporting competition.
+352	চন্দ্র	🌜	lost	Crescent moon directly depicts চন্দ্র.
+354	দাঁড়িয়ে	🧍	lost	Standing person directly depicts দাঁড়িয়ে.
+380	সমান	🟰	lost	Equals sign directly represents সমান.
+396	অপেক্ষা	🫷	lost	A stopping hand can convey waiting. Prefer one gesture.
+396	অপেক্ষা	🫸	lost	A stopping hand can convey waiting. Prefer one gesture.
+411	অল্প	🤌	lost	A pinch is a suitable cue for a little.
+411	অল্প	🤏	lost	A pinch is a suitable cue for a little.
+480	গাছের	🌿	lost	Leaves or wood can express the tree referent.
+480	গাছের	🪵	lost	Leaves or wood can express the tree referent.
+488	স্যার	🫡	lost	A salute works for respectful address.
+503	ডান	🫱	lost	A right-facing hand fits the direction. A right arrow is clearer.
+511	জাপানের	🗾	lost	The map depicts Japan itself and fits the inflected country name.
+540	হাতের	🤚	lost	Hand gestures can fit the literal hand possessive, though avoid baggage association.
+540	হাতের	🤲	lost	Hand gestures can fit the literal hand possessive, though avoid baggage association.
+562	বৃষ্টির	☔	lost	Umbrella is a useful rain cue for the possessive form.
+566	রাতের	🌉	lost	A city at night fits the inflected form.
+584	ডলারের	💲	lost	Dollar sign is direct for the inflected dollar.
+595	উদ্বেগ	😑	lost	An uneasy face is useful for worry, although this neutral face is too weak.
+619	পায়ের	👣	lost	Footprints and foot depict the inflected body word directly.
+619	পায়ের	🦶	lost	Footprints and foot depict the inflected body word directly.
+624	প্রেমের	💌	lost	A love letter fits the inflected love word.
+630	রান্না	🍚	lost	Cooking or a cooked meal fits রান্না, prefer the cooking pan.
+630	রান্না	🍳	lost	Cooking or a cooked meal fits রান্না, prefer the cooking pan.
+632	রোগের	🦠	lost	Germ is a suitable cue for disease in this inflection.
+637	পাল	⛵	lost	Sail is a direct alternate sense. Herds are less well served by a single bison.
+637	পাল	🦬	lost	Sail is a direct alternate sense. Herds are less well served by a single bison.
+651	ধানের	🌾	lost	Rice plant depicts the inflected staple.
+684	চিৎকার	😱	lost	Screaming face directly signals a scream.
+702	বীজ	🫘	lost	Beans are a concrete edible seed, with a broader seedling cue available.
+713	গরুর	🐮	lost	A cow is direct for the possessive form.
+726	বক্তব্যের	💬	lost	Speech bubble is a useful cue for the inflected address or statement.
+727	রস	🧃	lost	Juice box fits the juice sense of রস.
+737	ধাপ	🪜	lost	A ladder gives a usable image for a literal step or stage.
+754	অফিসের	🏢	lost	Office building directly fits the possessive form.
+768	হেঁটে	🚶	lost	Walking person depicts by walking.
+770	পাখির	🪶	lost	A feather is a direct cue for the inflected bird word.
+773	দৌড়ে	🏃	lost	Running person depicts this verbal form.
+836	বসার	💺	lost	Seats directly fit sitting in phrases like বসার জায়গা.
+836	বসার	🪑	lost	Seats directly fit sitting in phrases like বসার জায়গা.
+837	রেলওয়ের	🚃	lost	A railway carriage fits the inflection.
+850	ফলের	🧃	lost	Juice is a plausible association for the inflected fruit word.
+867	সরবরাহের	🚚	lost	A delivery truck fits the inflected supply or delivery word.
+892	ছক্কা	🎲	lost	A die can cue rolling a six, a common literal sense alongside cricket.
+906	সমুদ্রের	🌊	lost	A wave is a clear sea cue for its possessive.
+907	ক্রেডিট	💳	lost	Credit card directly cues the common credit sense.
+937	দম্পতি	💑	lost	Couple with a heart is a direct intuitive association.
+959	চায়ের	🍵	lost	A teacup depicts the inflected tea referent.
+960	চারা	🌱	lost	Seedling directly depicts চারা.
+971	লাইট	🔦	lost	Torch is a clear source of light.
+1029	আঙুল	👆	lost	Finger-pointing gestures are directly recognizable as fingers.
+1029	আঙুল	👇	lost	Finger-pointing gestures are directly recognizable as fingers.
+1049	আনন্দে	🥹	lost	A joyful or moved face fits আনন্দে.
+1065	বসা	🧘	lost	A seated person gives a direct sitting cue.
+1069	সঙ্গীতের	🎶	lost	The musical symbols fit the inflected music form.
+1069	সঙ্গীতের	🎼	lost	The musical symbols fit the inflected music form.
+1108	বাতাসের	🍃	lost	Leaves moving in wind cue the inflected wind word.
+1111	বিস্মিত	😯	lost	The surprised face fits this adjective.
+1139	খাদ্যের	🍲	lost	A meal fits the inflected food word.
+1186	লজ্জা	🫣	lost	Peeking shy face is a recognizable embarrassment cue.
+1210	স্টোর	🏪	lost	Stores directly fit the common loanword.
+1210	স্টোর	🏬	lost	Stores directly fit the common loanword.
+1223	বাঘের	🐯	lost	Tiger face fits the possessive animal form.
+1248	দুধের	🥛	lost	Milk glass directly depicts the inflected dairy word.
+1263	হেসে	🤣	lost	A laughing face matches the verbal form.
+1274	আদা	🫚	lost	Ginger root directly depicts আদা.
+1282	বিছানায়	🛌	lost	Bed sleeper fits this locative form.
+1326	ফাঁদে	🪤	lost	Trap directly cues this inflected word.
+1330	ঘোড়ার	🐴	lost	Horse face depicts the referent of the possessive.
+1370	পর্বতের	🌄	lost	Mountain landscape fits the possessive.
+1406	বাজানো	🪘	lost	Drum fits the ordinary playing-an-instrument sense.
+1409	মেঘের	⛅	lost	Cloud-bearing sky fits the inflected cloud word.
+1429	গোলাপি	🦩	lost	Flamingo is a recognizable pink cue, though a monochrome heart is clearer.
+1432	কুকুরের	🐶	lost	Dog face directly depicts the referent.
+1438	সিংহের	🦁	lost	Lion face fits the inflected animal name.
+1453	ইলেকট্রিক	🔌	lost	Plug is a useful direct electrical cue.
+1468	হাসির	😊	lost	A smile fits the inflected laugh or smile.
+1494	ককটেলের	🍸	lost	Cocktail glass fits the possessive beverage word.
+1526	ভাগ্যের	🤞	lost	Crossed fingers fits the possessive luck form.
+1532	বরফের	🧊	lost	Ice cube directly fits the inflected ice word.
+1545	মাস্ক	😷	lost	Medical face mask fits a familiar sense of মাস্ক.
+1579	শাক	🥬	lost	Leafy greens accurately depict শাক.
+1596	অভিমান	🙎	lost	Pouting face is a common informal cue for অভিমান.
+1606	নীচের	👇	lost	A down arrow and down pointing hand directly depict the inflection.
+1606	নীচের	🔽	lost	A down arrow and down pointing hand directly depict the inflection.
+1630	বলয়	🪐	lost	Ringed planet is a useful cue for a planetary ring, though narrow.
+1682	কান্নাকাটি	😢	lost	Crying faces directly depict this common form.
+1682	কান্নাকাটি	😭	lost	Crying faces directly depict this common form.
+1701	কবরের	🪦	lost	Headstone represents the grave referred to.
+1702	ছানা	🐣	lost	Hatching chick fits the young-animal sense, but casein is also common.
+1716	উঁকি	🫣	lost	Peeking face directly conveys taking a peek.
+1730	বাঁচানো	🛟	lost	Life ring is a good saving or rescue cue.
+1757	নিশ্বাস	😮‍💨	lost	Exhalation clearly cues breath.
+1772	ডানে	👉	lost	Pointing right directly depicts the inflected direction.
+1802	সুতার	🧶	lost	Yarn depicts the thread referent.
+1847	ইঁদুরের	🐭	lost	Mouse face directly fits the possessive.
+1859	জ্বরে	🥵	lost	Hot face can express fever, though thermometer is less ambiguous.
+1886	বিড়ালের	🐱	lost	Cat face is a direct cue for the inflected cat word.
+1923	ফ্রী	🆓	lost	The FREE button is a direct cue for this spelling of free.
+1950	থামার	🛑	lost	Stop sign fits the inflected stopping word.
+1975	রাগে	😡	lost	Angry face portrays the inflected anger word directly.
+1976	মদের	🍷	lost	Wine or liquor glasses match the possessive beverage word.
+1976	মদের	🥃	lost	Wine or liquor glasses match the possessive beverage word.
+1978	নোটের	📒	lost	Notebook is a useful cue for written notes.
+1979	ফিনিক্স	🐦‍🔥	lost	Phoenix emoji directly depicts the mythical bird, but the spelling is shared with names.
+2000	টুকু	🤏	lost	Pinched fingers illustrate a little amount.
+2011	আবেগে	🥲	lost	A moved smiling-tear face fits the inflected emotion.
+2041	রাগের	😠	lost	Angry face fits the possessive emotion.
+2061	মোড়কে	🎁	lost	Gift wrap fits the wrapper context.
+2095	কাঁচের	🪟	lost	Window can cue glass material in the inflected form.
+2117	ভুট্টার	🌽	lost	Corn cob matches the inflected word directly.
+2127	নিরব	🔇	lost	Muted speaker works for the common spelling of silent.
+2146	সনাক্তকরণ	🪪	lost	ID card is a clear identification cue.
+2155	অ্যাঞ্জেল	👼	lost	Angel glyph is direct if this is the common loanword rather than a personal name.
+2207	টেনশন	😅	lost	A worried face can cue this widely typed stress loanword.
+2228	খোলস	🐚	lost	Shell is a direct visual cue for outer covering.
+2229	ছড়ি	🪄	lost	Wand works for the storybook cane sense, while a mobility aid is too specific on its own.
+2256	তোড়া	💐	lost	Bouquet directly depicts তোড়া.
+2272	ক্যাসেট	📼	lost	Cassette depicted directly by the tape glyph.
+2279	খিদে	😩	lost	Weary face can indicate hunger. Expectant face is better than savoring.
+2288	নীলচে	🩵	lost	Light blue heart illustrates the precise shade.
+2301	বামে	👈	lost	Left-point hand depicts the direction directly.
+2302	চিমটি	🤏	lost	Pinch gesture directly depicts a pinch.
+2309	ঘুমে	😴	lost	Sleeping face fits the inflected word.
+2326	দেওয়াল	🧱	lost	Brick wall directly depicts দেওয়াল.
+2336	ঠান্ডায়	🥶	lost	Cold face fits the inflected temperature.
+2362	একশো	💯	lost	Hundred mark fits this commonly typed number.
+2371	কাকের	🐦‍⬛	lost	Black bird is the same crow cue used on the base noun.
+2376	বাগদা	🍤	lost	Shrimp directly fits the common bagda prawn.
+2377	গলদা	🍤	lost	Shrimp is a closer cue for the gholda prawn than lobster.
+2382	সার্কাসের	🎪	lost	Circus tent fits the possessive form.
+2383	ঢালা	🫗	lost	Pouring liquid directly depicts ঢালা.
+2397	ঘোরা	🔄	lost	Rotation icon is a good cue for turning around.
+2403	উলের	🧶	lost	Yarn is a direct cue for a thing made of wool.
+2420	বাদ্য	🪕	lost	A musical instrument is a natural literal cue.
+2432	অনুজ্জ্বল	🔅	lost	Low brightness captures dim directly.
+2451	ফেনা	🧼	lost	Soap can cue foam, but bubbles are more direct.
+2468	সাবানের	🧼	lost	Soap bar gives a direct cue for the possessive.
+2494	ক্রোধের	💢	lost	Anger mark directly cues the inflected anger word.
+2521	টবে	🪴	lost	Potted plant directly fits this locative.
+2540	খরগোশের	🐰	lost	Rabbit face directly fits the inflected animal word.
+2542	রিক্সা	🛺	lost	Auto rickshaw is the available colloquial rickshaw cue.
+2557	ঘামের	💦	lost	Sweat droplets are a direct cue for the inflected noun.
+2570	ময়ূরের	🦚	lost	Peacock directly fits the possessive.
+2571	বিয়ারের	🍺	lost	Beer glass or mugs fit the inflected drink.
+2571	বিয়ারের	🍻	lost	Beer glass or mugs fit the inflected drink.
+2576	পেয়ালা	🍵	lost	Teacup fits a common cup sense.
+2599	টেডি	🧸	lost	Teddy bear is direct for this loanword.
+2622	মনস্টার	👾	lost	Game monster fits this borrowed term, broader than an ordinary animal.
+2625	কাঁপুনি	🫨	lost	Shaking face directly portrays trembling.
+2634	ড্রাগনের	🐲	lost	Dragon face fits the possessive creature.
+2638	আওয়াজে	🔈	lost	Speaker gives a clear cue for the inflected sound word.
+2647	অনুনয়	🥺	lost	Pleading face directly represents entreaty.
+2662	নাগরদোলা	🎡	lost	Ferris wheel represents the ride directly.
+2681	সার্ফ	🏄	lost	Surfer directly cues surf.
+2686	ঝিনুকের	🐚	lost	Shell directly fits the inflection.
+2705	পায়চারি	🚶	lost	Walking person fits pacing.
+2711	প্রশ্নবোধক	❓	lost	The question marks directly depict this word.
+2711	প্রশ্নবোধক	❔	lost	The question marks directly depict this word.
+2738	পুলকিত	😍	lost	An excited or delighted face can cue this word.
+2744	খানি	🤏	lost	A pinch can cue a little amount in the standalone use.
+2746	স্ট্যাচু	🗽	lost	Statue of Liberty is a recognizable statue, though the specific monument is narrower.
+2766	পরিস্কার	🧹	lost	A broom is a useful cue for this common clean-spelling variant.
+2777	জুসের	🧃	lost	Juice carton suits the possessive.
+2803	নেকড়ের	🐺	lost	Wolf directly represents the inflected animal.
+2816	কামানো	🪒	lost	Razor directly cues shaving.
+2838	নৃত্যরত	💃	lost	Either dancing person directly cues this adjective.
+2838	নৃত্যরত	🕺	lost	Either dancing person directly cues this adjective.
+2842	গোমড়া	🙎	lost	Pouting face naturally signals a sullen expression.
+2862	ঘোড়দৌড়ের	🐎	lost	Running horse fits the inflected race word.
+2872	দিকনির্দেশ	🧭	lost	A compass directly cues directions.
+2875	নাপিতের	💈	lost	Barber pole directly cues the possessive.
+2878	বৈঠা	🚣	lost	Rowing depicts use of an oar rather than the oar alone.
+2879	ভয়ার্ত	😨	lost	Fearful face directly suits this emotional adjective.
+2886	ঝিমঝিম	😵‍💫	lost	Woozy or dizzy face fits the sensation.
+2886	ঝিমঝিম	🥴	lost	Woozy or dizzy face fits the sensation.
+2887	শেয়ালের	🦊	lost	Fox face directly fits the possessive.
+2920	কামানোর	🪒	lost	Razor directly cues the inflected shaving form.
+2931	চুম্বনের	💋	lost	Kiss mark fits the possessive.
+2941	কুঁচকানো	🤨	lost	Raised eyebrow cues a wrinkled brow, a narrow but plausible use.
+2945	ছিপ	🎣	lost	Fishing rod directly depicts ছিপ.
+2946	জিভে	😋	lost	Savoring face can work for on the tongue in food contexts.
+2991	ওমা	🫢	lost	A hand-over-mouth surprise cue fits the exclamation.
+3036	ডুবুরির	🤿	lost	Diving mask is a useful cue for the possessive diver.
+3037	নির্বাপক	🧯	lost	Fire extinguisher is a direct fit.
+3045	হার্প	🪉	lost	Harp glyph is exact.
+3111	ঝিঁঝি	🦗	lost	Cricket fits the inflected insect or sound noun recognizably.
+3122	অশ্রুসজল	😭	lost	Tears fit tearful.
+3135	বেন্তো	🍱	lost	Bento box visually depicts the loanword.
+3140	ত্রিভুজাকৃতি	📐	lost	A set square gives the triangle form directly.
+3148	বিপরীতের	🔄	lost	Opposed or rotating arrows are useful for the inflection.
+3156	পদ্মাসনে	🧘	lost	Lotus pose is represented directly.
+3159	ব্যালের	🩰	lost	Ballet shoes directly match this inflection.
+3166	কার্লিং	🥌	lost	Curling stone directly depicts the sport.
+3167	ক্রন্দনরত	😢	lost	Both tears and crying faces fit this common emotion.
+3167	ক্রন্দনরত	😭	lost	Both tears and crying faces fit this common emotion.
+3182	ঘুমাব	🛌	lost	A sleeper fits the first-person sleep sign-off.
+3192	পেট্রি	🧫	lost	Petri dish represents the borrowed label in lab contexts.
+3200	গোধূলিতে	🌆	lost	Dusk cityscape represents the locative form.
+3202	ব্লসম	🌸	lost	Blossom glyph fits the English loan.
+3254	ঘামছে	😰	lost	Sweating face marks the verbal form, though drops are more general.
+3276	বাঁদরের	🐵	lost	Monkey face fits the literal possessive animal term.
+3287	লোশনের	🧴	lost	Lotion bottle directly matches the possessive.
+3290	ড্রিঙ্ক	🍹	lost	Drink glass fits the borrowed word, though a nonalcoholic choice is safer.
+3294	ওল্টানো	🙃	lost	Upside-down face conveys literal overturning with a playful tone.
+3301	ছলকে	🫗	lost	Pouring liquid is a direct cue for spilling.
+3306	বাইসেপস	💪	lost	Flexed arm depicts the biceps directly.
+3315	চীজ	🧀	lost	Cheese wedge directly depicts this alternative spelling.
+3326	হৃদয়াকৃতির	🫶	lost	Heart shape fits. A heart symbol is cleaner than heart hands for the geometry adjective.
+3347	হর্ণ	📯	lost	Horn depicts the instrument directly.
+3409	বাইছে	🚣	lost	Rowing glyph closely fits the verb.
+3413	সুপের	🥣	lost	Bowl directly cues soups in the inflected form.
+3418	কৌটাজাত	🥫	lost	Can directly conveys canned.
+3420	নুডুলসের	🍜	lost	Bowl of noodles fits the inflection.
+3421	পাতাহীন	🪾	lost	Bare tree directly cues this adjective.
+3422	মাংশের	🥩	lost	Cut of meat directly cues the inflection.
+3436	সূচের	🪡	lost	Sewing needle cues the possessive tool.
+3449	খরগোসের	🐰	lost	Rabbit face directly cues the inflected animal.
+3497	রোবোটের	🤖	lost	Robot directly depicts the inflected referent.
+3503	আলিঙ্গনরত	🤗	lost	Hug face directly cues this participle.
+3508	ক্যানজাত	🥫	lost	Can directly cues canned goods.
+3563	বেলপেপার	🫑	lost	Bell pepper is the exact food cue.
+3573	আমুলেট	🧿	lost	Evil-eye amulet is a recognizable option for the loanword.
+3586	টিরানোসরাস	🦖	lost	T. rex directly depicts the named animal.
+3600	ব্লজম	🌸	lost	Blossom image matches the intended loanword.
+3612	হ্যামস্টারের	🐹	lost	Hamster directly depicts the possessive.
+3622	উদ্ধিগ্ন	😰	lost	Worried or anxious face fits the common spelling variant, prefer worried.
+3634	কেবলওয়ে	🚠	lost	Cable car depicts the cableway directly.
+3637	গ্রাজুয়েশনের	🎓	lost	Graduation cap directly fits the inflection.
+3645	তানাবাতা	🎋	lost	Tanabata tree is an exact match for the festival.
+3778	বমনরত	🤮	lost	Vomiting face directly depicts the participle.

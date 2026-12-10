@@ -1,0 +1,3081 @@
+# The reviewed word and phrase emoji map: the release source of bn_emoji.bin (tools/emoji/build.py).
+# Reviewed and edited as a whole by Codex, the owner's delegated editor, against everyday Bangladeshi
+# Bangla (2026-12-10). key: a word, or a phrase of two or three words with single spaces; emoji: one
+# to three, best first; note: why the entry reads as it does. data/emoji/review/flags.tsv records
+# the pairs the review judged harmful, wrong, odd, misordered or lost.
+key	emoji	note
+অক্টোপাস	🐙	Retained from the candidate map.
+অক্ষর	🔤 🔠 🔡	Retained from the candidate map.
+অগ্ন্যুৎপাত	🌋	Retained from the candidate map.
+অগ্রসর	🚶	Retained from the candidate map.
+অঙ্ক	🧮 🔢	Equality expresses a single operation, narrower than mathematics or digits.
+অঙ্গ	🦵 🫀 🫁	Retained from the candidate map.
+অঙ্গভঙ্গি	🙆 🙅 🙏	Retained from the candidate map.
+অজ্ঞান	😵	Shrug conveys ignorance, not the usual unconscious sense.
+অটো	🛺	Retained from the candidate map.
+অটোমোবাইল	🚗 🚘	Retained from the candidate map.
+অণু	⚛️	Retained from the candidate map.
+অদৃশ্য	🫥	Melting face is an emotion cue rather than invisibility.
+অধিরাজ	🫅	Retained from the candidate map.
+অধ্যাপক	🧑‍🏫	Retained from the candidate map.
+অধ্যাপিকা	👩‍🏫	Retained from the candidate map.
+অনন্ত	♾️	Retained from the candidate map.
+অনলাইন	🌐	Internet access cue.
+অনিশ্চয়তা	🤷	Retained from the candidate map.
+অনিশ্চিত	🤷 🫤	Retained from the candidate map.
+অনুগ্রহ	🥺 🙏	Raised palm does not express favor or kindness.
+অনুজ্জ্বল	🔅	Low brightness captures dim directly.
+অনুনয়	🥺	Pleading face directly represents entreaty.
+অনুরোধ	🥺	Retained from the candidate map.
+অনুশোচনা	🙇	Retained from the candidate map.
+অনুসন্ধান	🔎 🔍	Retained from the candidate map.
+অনুস্মারক	🎗️	Retained from the candidate map.
+অনেক অভিনন্দন	🎉	Celebrations and congratulations.
+অনেক দিন পর	🫂	Greetings and daily routine.
+অনেক ধন্যবাদ	🙏	Everyday expressions.
+অনেক ভালোবাসা	❤️	Everyday expressions.
+অনেক ভালোবাসি	❤️	Everyday expressions.
+অনেক শুভ জন্মদিন	🎂	Celebrations and congratulations.
+অনেক শুভকামনা	🍀	Good wishes and sign-offs.
+অন্তর্বাস	🩲 🩳	Retained from the candidate map.
+অন্তর্মুখী	🫥	Retained from the candidate map.
+অন্ধকার	🌑	Retained from the candidate map.
+অপটিক্যাল	💿 📀 💽	Retained from the candidate map.
+অপদেবতা	👺	Retained from the candidate map.
+অপেক্ষা	⏳	A stopping hand can convey waiting. Prefer one gesture.
+অপ্রত্যক্ষ	🫥	Retained from the candidate map.
+অপ্রস্তুত	🥹	Retained from the candidate map.
+অফলাইন	📴	Disconnected state cue.
+অফার	🫴	Retained from the candidate map.
+অফিউচুস	⛎	Retained from the candidate map.
+অফিস	🏢 🏤 🧑‍💼	Retained from the candidate map.
+অফিসার	🧑‍💼	Use the most direct everyday cue for this key.
+অফিসের	🏢	Office building directly fits the possessive form.
+অবতরণ	🛬	Retained from the candidate map.
+অবসন্ন	😩	Use the most direct everyday cue for this key.
+অবসাদগ্রস্ত	😮‍💨	Retained from the candidate map.
+অবাক	😲	Direct surprise rather than peeking.
+অবাক হয়ে গেলাম	😲	Everyday expressions.
+অবাকভাবে	😲	Common expression of surprise.
+অবিশ্বাস	🤨 🫢	Facepalm adds contempt to doubt.
+অভিজাত	🧐	Retained from the candidate map.
+অভিনন্দন	🎉	The Japanese congratulation glyph is less legible than a celebratory emoji.
+অভিনন্দন জানাই	🎉	Celebrations and congratulations.
+অভিনন্দনের	🎉	Inflected congratulations.
+অভিনন্দিত	🎉	The congratulated person or state.
+অভিনেতা	🎭	A female singer does not represent a generic actor.
+অভিমান	🙎	Pouting cue for hurt feelings.
+অভিমানী	🥲	Retained from the candidate map.
+অভিমানে	🙎	Local emotional inflection.
+অভিশাপ	🤬	Retained from the candidate map.
+অমাবস্যা	🌚 🌑	Retained from the candidate map.
+অর্কা	🫍	Retained from the candidate map.
+অর্থশূন্য	😑	Retained from the candidate map.
+অর্থহীন	😑	Retained from the candidate map.
+অর্ধচন্দ্র	🌙 🌒 🌘	Retained from the candidate map.
+অল দ্য বেস্ট	🍀	Good wishes and sign-offs.
+অলস	🦥	Retained from the candidate map.
+অলিভ	🫒	Retained from the candidate map.
+অল্প	🤏	A pinch is a suitable cue for a little.
+অশ্রু	🥲 🥹	Retained from the candidate map.
+অশ্রুসজল	😭	Tears fit tearful.
+অসংখ্য ধন্যবাদ	🙏	Everyday expressions.
+অসন্তুষ্ট	🙍	Retained from the candidate map.
+অসহ্যকর	😤	Retained from the candidate map.
+অসাধারণ	✨	Retained from the candidate map.
+অসীম	♾️	Retained from the candidate map.
+অসুখী	😒 😩 🥺	Retained from the candidate map.
+অসুর	👺	Retained from the candidate map.
+অসুস্থ	🤒	General illness cue.
+অসুস্থতা	🤒	General illness cue.
+অস্ট্রেলিয়া	🌏 🦘	Retained from the candidate map.
+অস্বস্তিকর	😬	Biting lip may read as flirtatious, not necessarily uncomfortable.
+অ্যাকর্ডিয়ান	🪗	Retained from the candidate map.
+অ্যাকাউন্টিং	🧾	Retained from the candidate map.
+অ্যানিভার্সারি	💞 💐	Retained from the candidate map.
+অ্যান্টেনা	📡	Signal strength is an indirect antenna indicator.
+অ্যাবাকাস	🧮	Retained from the candidate map.
+অ্যাভোক্যাডো	🥑	Retained from the candidate map.
+অ্যামিবা	🦠	Retained from the candidate map.
+অ্যাম্ফোরা	🏺	Retained from the candidate map.
+অ্যাম্বুলেন্স	🚑	Retained from the candidate map.
+অ্যালার্ম	⏰	Retained from the candidate map.
+অ্যালেমবিক	⚗️	Retained from the candidate map.
+অ্যাসক্লিপিয়স	⚕️	Retained from the candidate map.
+আঁকড়ি	🪝	Retained from the candidate map.
+আঁকা	🎨	Retained from the candidate map.
+আঁজলা	🤲	Retained from the candidate map.
+আংটি	💍	Retained from the candidate map.
+আই লাভ ইউ	❤️	Everyday expressions.
+আইডি	🆔 🪪	Retained from the candidate map.
+আইডিয়া	💡	Retained from the candidate map.
+আইন	👮	Retained from the candidate map.
+আইরিশ	☘️	Retained from the candidate map.
+আইসক্রিম	🍦	Retained from the candidate map.
+আউচ	😣	Jellyfish does not convey ouch by itself.
+আউটবক্স	📤	Retained from the candidate map.
+আওয়াজ	🔈 🔉	Mute reverses the ordinary request for sound.
+আওয়াজে	🔈	Speaker gives a clear cue for the inflected sound word.
+আকর্ষণ	🧲	Retained from the candidate map.
+আকর্ষণীয়	✨	Comparing someone called attractive with a monkey can sound like a racialized insult.
+আকাশ	🌌	Retained from the candidate map.
+আকাশগঙ্গা	🌌	Retained from the candidate map.
+আগত	📨 🛬	Retained from the candidate map.
+আগমন	🛬	Retained from the candidate map.
+আগামীকাল	📅	Tomorrow cue with calendar.
+আগুন	🔥	Fire crews are indirect for literal fire.
+আগ্নেয়গিরি	🌋	Retained from the candidate map.
+আঘাত	🤕 🫨 🩸	Retained from the candidate map.
+আঙুর	🍇	Retained from the candidate map.
+আঙুল	👇 👆	Finger-pointing gestures are directly recognizable as fingers.
+আঙুলটা	☝️	Inflected finger.
+আঙ্গুর	🍇	Retained from the candidate map.
+আচার	🥒 🧂	Retained from the candidate map.
+আছেন কেমন	👋	Greetings and daily routine.
+আজকে	📅	Today in casual speech.
+আট	8️⃣	Eight o'clock needs the missing time phrase.
+আটক	👮	Retained from the candidate map.
+আটটা	🕗	Half past eight is not eight o'clock.
+আড়াইটা	🕝	Retained from the candidate map.
+আড়াইটে	🕝	Retained from the candidate map.
+আড্ডা	💬	Help-desk gesture is not an adda or conversation.
+আতঙ্ক	😱 🫢	Retained from the candidate map.
+আতঙ্কে	😱	Inflection for panic.
+আতশবাজি	🎆 🎇 🧨	Retained from the candidate map.
+আত্মার শান্তি কামনা	🕊️	Care and condolences.
+আদর	🥰	Retained from the candidate map.
+আদা	🫚	Ginger root directly depicts আদা.
+আধমরা	😩	Zombie can mock a person who says they are half-dead or exhausted.
+আধিকারিক	🧑‍💼	Police are narrower than officials generally.
+আধ্যাত্মিক	🧘	Retained from the candidate map.
+আনন্দ	😊	Retained from the candidate map.
+আনন্দময়	😊	Joyful feeling.
+আনন্দিত	😊 🥰	Show an emotion before activities.
+আনন্দে	😊	Common inflection for joy.
+আনারস	🍍	Retained from the candidate map.
+আন্ডারআর্ম	🥎	Retained from the candidate map.
+আন্তরিক	🫀	Retained from the candidate map.
+আন্তরিক অভিনন্দন	🎉	Celebrations and congratulations.
+আন্তরিক ধন্যবাদ	🙏	Everyday expressions.
+আন্তরিক সমবেদনা	🕊️	Care and condolences.
+আন্তর্জাতিক মাতৃভাষা দিবস	🌸	Festivals and occasions.
+আপ	🆙 ☝️ 👆	Retained from the candidate map.
+আপনাকে ধন্যবাদ	🙏	Everyday expressions.
+আপনাকে স্বাগতম	👋	Greetings and daily routine.
+আপনার পাশে আছি	🫂	Care and condolences.
+আপেল	🍎 🍏	Retained from the candidate map.
+আপ্লুত	🥲	Retained from the candidate map.
+আফ্রিকা	🌍	Retained from the candidate map.
+আবক্ষ	👤	Double silhouette does not cue a bust.
+আবার	🔁	Retained from the candidate map.
+আবার কথা হবে	👋	Good wishes and sign-offs.
+আবার দেখা হবে	👋	Good wishes and sign-offs.
+আবেগ	🥲 🩵 🩶	Retained from the candidate map.
+আবেগে	🥲	A moved smiling-tear face fits the inflected emotion.
+আম	🥭	Retained from the candidate map.
+আমাকে	🙋	Retained from the candidate map.
+আমাবস্যা	🌑	Retained from the candidate map.
+আমার খিদে পেয়েছে	🍽️	Everyday expressions.
+আমার জন্য দোয়া	🤲	Good wishes and sign-offs.
+আমি তোমাকে ভালোবাসি	❤️	Everyday expressions.
+আমি দুঃখিত	😔	Everyday expressions.
+আমি পাশে আছি	🫂	Care and condolences.
+আমিন	🤲	Retained from the candidate map.
+আমুলেট	🧿	Evil-eye amulet is a recognizable option for the loanword.
+আমের	🥭	Inflected mango.
+আমেরিকা	🇺🇸	A globe showing the Americas is broad compared with the usual country sense.
+আয়না	🪞	Retained from the candidate map.
+আরশোলা	🪳	Retained from the candidate map.
+আরসোলা	🪳	Retained from the candidate map.
+আরাম	💆	Retained from the candidate map.
+আরামদায়ক	💆	Flat shoe is an object-specific comfort cue.
+আরিপা	🫓	Retained from the candidate map.
+আরোগ্য	❤️‍🩹	Direct recovery cue.
+আরোগ্য কামনা করি	❤️‍🩹	Care and condolences.
+আরোহণ	🪜	Retained from the candidate map.
+আরোহী	🧗	Cyclists are vehicle-specific rather than general climbers.
+আর্ট	🎨	Theatre masks are specific to performing arts.
+আলপাকা	🦙	Retained from the candidate map.
+আলসেমি	🥱	Retained from the candidate map.
+আলহামদুলিল্লাহ	🤲	Devotional gratitude.
+আলাইকুম আসসালাম	🙏	Greetings and daily routine.
+আলিঙ্গন	🫂 🤗	Retained from the candidate map.
+আলিঙ্গনরত	🤗	Hug face directly cues this participle.
+আলিঙ্গনে	🫂	Inflected hug.
+আলু	🥔	Sweet potato is a different vegetable and fries a prepared dish.
+আলো	💡 🕯️	A siren represents warning lights only.
+আলোকরশ্মি	☀️	Carp streamer does not mean light ray.
+আলোর	💡	Light bulb fits the commonplace possessive of light.
+আল্টিমেট	🥏	Retained from the candidate map.
+আল্লাহ জান্নাত দিন	🤲	Care and condolences.
+আল্লাহ মাফ করুন	🤲	Care and condolences.
+আল্লাহ রহম করুন	🤲	Care and condolences.
+আল্লাহ হাফেজ	👋	Good wishes and sign-offs.
+আশীর্বাদ	😇	Retained from the candidate map.
+আশ্চর্য	😲	Direct astonishment.
+আশ্রয়	🛖	Retained from the candidate map.
+আসন	🪑	Retained from the candidate map.
+আসসালাম আলাইকুম	🙏	Greetings and daily routine.
+আসসালামু আলাইকুম	🙏	Greetings and daily routine.
+আসসালামুয়ালাইকুম	🙏	Retained from the candidate map.
+আসা	🛬 🫴	Retained from the candidate map.
+আস্তাগফিরুল্লাহ	🤲	Devotional expression.
+ইঁদুর	🐭 🐁 🐀	Retained from the candidate map.
+ইউএফও	🛸	Retained from the candidate map.
+ইউনিকর্ন	🦄	Retained from the candidate map.
+ইউরো	💶	Generic coin lacks the euro specificity of the banknote.
+ইউরোপ	🌍	Retained from the candidate map.
+ইউর্ট	🛖	Retained from the candidate map.
+ইঞ্জেকশন	💉	Retained from the candidate map.
+ইট	🧱	Retained from the candidate map.
+ইদ	🌙	Retained from the candidate map.
+ইদ মুবারক	🌙	Festivals and occasions.
+ইদ মোবারক	🌙	Festivals and occasions.
+ইদুলফিতর	🌙	Joined Eid al-Fitr spelling.
+ইনডাসট্রি	🏭	One industrial worker does not represent industry as directly as a factory.
+ইনপুট	🔢 🔣 🔤	Retained from the candidate map.
+ইনবক্স	📥	Retained from the candidate map.
+ইনভয়েস	🧾	Retained from the candidate map.
+ইনভেন্টর	💡	A female technologist is not necessarily an inventor.
+ইনভেন্টোর	💡	Technologist is not necessarily an inventor.
+ইনশাআল্লাহ	🤲	Devotional expression of hope.
+ইনশাল্লাহ	🤲	Common joined form.
+ইনস্ট্রাকটর	🧑‍🏫	Use the most direct everyday cue for this key.
+ইন্টারনেট	🌐 🛜	Retained from the candidate map.
+ইন্টারলকিং	🧩	Retained from the candidate map.
+ইন্ডাস্ট্রি	🏭	Factory worker only reflects industrial production.
+ইন্দ্রজাল	🪄	Retained from the candidate map.
+ইন্না লিল্লাহ	🤲	Care and condolences.
+ইন্না লিল্লাহি	🤲	Care and condolences.
+ইফতার	🌙 🍽️	An evening Ramadan meal.
+ইফতারের শুভেচ্ছা	🌙	Festivals and occasions.
+ইয়ট	⛵	Retained from the candidate map.
+ইয়েতি	🫈	Retained from the candidate map.
+ইয়েন	💴	Chart includes a yen sign but denotes market movement.
+ইয়োগা	🧘	Retained from the candidate map.
+ইলিশ	🐟	Retained from the candidate map.
+ইলিশের	🐟	Inflected fish noun.
+ইলেকট্রিক	🔌	Plug is a useful direct electrical cue.
+ইলেকট্রিশিয়ান	🧑‍🔧	Use the most direct everyday cue for this key.
+ইসলাম	🕋 🕌 ☪️	Retained from the candidate map.
+ইহুদি	✡️ 🕍	Retained from the candidate map.
+ইহুদী	🕎	Retained from the candidate map.
+ঈগল	🦅	Retained from the candidate map.
+ঈদ	🌙	Retained from the candidate map.
+ঈদ মুবারক	🌙	Festivals and occasions.
+ঈদ মোবারক	🌙	Festivals and occasions.
+ঈদুল আজহার শুভেচ্ছা	🌙	Festivals and occasions.
+ঈদুল ফিতরের শুভেচ্ছা	🌙	Festivals and occasions.
+ঈদুলআজহা	🌙	Joined Eid al-Adha spelling.
+ঈদুলআযহা	🌙	Joined Eid al-Adha spelling.
+ঈদুলফিতর	🌙	Joined Eid al-Fitr spelling.
+ঈদের অনেক শুভেচ্ছা	🌙	Festivals and occasions.
+ঈদের শুভেচ্ছা	🌙	Festivals and occasions.
+উঁকি	🫣	Peeking face directly conveys taking a peek.
+উইচ	🧙	Retained from the candidate map.
+উইজার্ড	🧙	Retained from the candidate map.
+উইন্ডো	🪟	Retained from the candidate map.
+উজ্জ্বল	🌟 🔆	Cool face is more style than brightness.
+উজ্জ্বলতা	🔆 🔅	Retained from the candidate map.
+উট	🐪 🐫	Retained from the candidate map.
+উডউইন্ড	🪈	Retained from the candidate map.
+উড়ন্ত	🪽	Flying saucer and alien are specialized fictional readings of flying.
+উড়োজাহাজ	✈️	Pilot depicts the person, not the aircraft and arbitrarily selects a gender.
+উড্ডয়ন	🛫	A feather is only an indirect cue for flying or take-off.
+উত্তাপ	🫠 🥵	Retained from the candidate map.
+উত্তোলনকারী	🏋️	Retained from the candidate map.
+উদযাপন	🎉	Retained from the candidate map.
+উদরপূর্তি	🍽️	Pregnancy emojis attach a body inference to the ordinary act of eating one's fill.
+উদাস	🫤 🥱	Retained from the candidate map.
+উদাসীনতা	🤷	Retained from the candidate map.
+উদ্দীপ্ত	🤸	Retained from the candidate map.
+উদ্দেশ্য	🎯	Pointing at the reader does not mean intention.
+উদ্বিগ্ন	😟	Retained from the candidate map.
+উদ্বেগপূর্ণ	😧	Lip biting may be flirtatious, not necessarily anxiety.
+উদ্ভাবক	💡	A female technologist is not a generic inventor.
+উদ্ভাস	🌟	Retained from the candidate map.
+উদ্ভাসিত	🌟	Retained from the candidate map.
+উদ্ভিত	🪴	Retained from the candidate map.
+উদ্যান	🏞️	Retained from the candidate map.
+উন্নতিশীল	📈	Mending heart indicates recovery, not development.
+উপগ্রহ	🛰️ 📡	Retained from the candidate map.
+উপরে	⬆️ 🆙	Diagonal up-right is more specific than up.
+উপহার	🎁 🧧	Retained from the candidate map.
+উপ্স	🤭	Retained from the candidate map.
+উমরাহ্	🕋	Retained from the candidate map.
+উর্দ্ধমুখী	🔝	Thumbs-up conveys approval, not upward orientation.
+উর্ধ্বমুখী	📈	Retained from the candidate map.
+উল	🐑	Retained from the candidate map.
+উলের	🧶	Yarn is a direct cue for a thing made of wool.
+উল্কা	🌠	Retained from the candidate map.
+উল্টো	🙃	Ordinary right and left points do not indicate reversal on their own.
+উল্লম্ব	⬆️	Pause, signal lights and cyclic arrows do not convey vertical orientation.
+উল্লসিত	🥳	Hand over mouth signals private amusement or surprise, not jubilation.
+উল্লাস	🥳	Retained from the candidate map.
+উৎসব	🎉	The dolls and mooncake require specific cultural festivals.
+উৎসবমুখর	🎉	Celebration cue.
+ঊর্ধ্বমুখী	⤴️	Retained from the candidate map.
+ঋণ	💳	Retained from the candidate map.
+ঋতুস্রাব	🩸	Retained from the candidate map.
+এই তো	🙂	Everyday expressions.
+এই যে	👋	Everyday expressions.
+এক	1️⃣	One is a number, while these require an unstated clock reading.
+এক মিনিট	✋	Everyday expressions.
+একটু অপেক্ষা করো	✋	Everyday expressions.
+একটু দাঁড়াও	✋	Everyday expressions.
+একটুখানি	🤌	Retained from the candidate map.
+একত্র	🧩	Retained from the candidate map.
+একর্ডিয়ন	🪗	Retained from the candidate map.
+একর্ডিয়ান	🪗	Retained from the candidate map.
+একশ	💯	Common hundred spelling.
+একশো	💯	Common hundred spelling.
+একুশে ফেব্রুয়ারি	🌸	Festivals and occasions.
+এক্স	❌ ✖️	X-ray is a phrase, not the letter X.
+এগারোটা	🕚	Half past eleven is not eleven o'clock.
+এটিএম	🏧	Retained from the candidate map.
+এত খুশি	😊	Everyday expressions.
+এন্টারটেনার	🧑‍🎤	Retained from the candidate map.
+এবি	🆎	Retained from the candidate map.
+এবিসি	🔤	Retained from the candidate map.
+এম	Ⓜ️	Retained from the candidate map.
+এমপ্যান্ডা	🥟	Retained from the candidate map.
+এম্ব্রয়ডারি	🪡	Retained from the candidate map.
+এলিভেটর	🛗	Retained from the candidate map.
+এলিয়ান	👽 👾	Alien face is more direct than video-game monster.
+এলিয়েন	👽 🛸	Retained from the candidate map.
+এল্ক	🫎	Retained from the candidate map.
+এল্ফ	🧝	Retained from the candidate map.
+এশিয়া	🌏	Retained from the candidate map.
+এসওএস	🆘	Retained from the candidate map.
+ওকে	👌 🙆 🆗	Retained from the candidate map.
+ওকে ঠিক আছে	👍	Everyday expressions.
+ওজন	⚖️ 🏋️	Scales express weight more broadly than weightlifting.
+ওটমিল	🥣	Retained from the candidate map.
+ওটস	🥣	Retained from the candidate map.
+ওডেন	🍢	Retained from the candidate map.
+ওবোরন	🧚	Retained from the candidate map.
+ওম	🕉️	Retained from the candidate map.
+ওমরাহ মোবারক	🕋	Festivals and occasions.
+ওমা	🫢	A hand-over-mouth surprise cue fits the exclamation.
+ওয়াইন	🍷	Retained from the candidate map.
+ওয়াইফাই	🛜	Retained from the candidate map.
+ওয়াও	😲 🤩	Retained from the candidate map.
+ওয়াটার	💧	A water sport is not water itself.
+ওয়াফেল	🧇	Retained from the candidate map.
+ওয়ার্কআউট	🏋️	Retained from the candidate map.
+ওয়াল	🧱	Retained from the candidate map.
+ওয়ালাইকুম	🙏	Retained from the candidate map.
+ওয়ালাইকুম আসসালাম	🙏	Greetings and daily routine.
+ওয়ালাইকুম সালাম	🙏	Greetings and daily routine.
+ওয়েল্ডিং	🥽	Retained from the candidate map.
+ওয়েস্টার	🦪	Takeout only implies oyster through an arbitrary meal.
+ওয়্যারলেস	🛜	Retained from the candidate map.
+ওরাংওটাং	🦧	Retained from the candidate map.
+ওরাংওটান	🦧	Retained from the candidate map.
+ওরিয়েন্টিয়ারিং	🧭	Retained from the candidate map.
+ওল্টানো	🙃	Upside-down face conveys literal overturning with a playful tone.
+ওষুধ	💊	Retained from the candidate map.
+ওহ	😵‍💫	Pouring a liquid has no semantic link to this exclamation.
+ঔষধ	💊	Blood adds an unnecessary injury association to ordinary medicine.
+ঔষধি	🌿	Retained from the candidate map.
+কংগা	🪘	Retained from the candidate map.
+কংগ্রাচুলেশন	🎉	Retained from the candidate map.
+ককটেল	🍹 🍸	Retained from the candidate map.
+ককটেলের	🍸	Cocktail glass fits the possessive beverage word.
+কখগ	🔤	Retained from the candidate map.
+কখগঘ	🔠	Retained from the candidate map.
+কঙ্কাল	🦴 🩻	Retained from the candidate map.
+কচ্ছপ	🐢	Retained from the candidate map.
+কটাক্ষ	💁	Retained from the candidate map.
+কঠিন	🪨	Yin yang does not convey difficult or hard.
+কঠোর	🪨	Retained from the candidate map.
+কড়াই	🥘	Retained from the candidate map.
+কথা	🗣️ 🗨️	A parrot works only as a particular speaker or imitation.
+কথারত	🗣️	Retained from the candidate map.
+কনফেট্টি	🎊	Retained from the candidate map.
+কনসার্টিনা	🪗	Retained from the candidate map.
+কনে	👰	Retained from the candidate map.
+কন্ট্রোলার	🎮	Retained from the candidate map.
+কন্যা	👧	Virgo and a mermaid are not general meanings of daughter.
+কন্যারাশি	♍	Child icon reflects maiden rather than the Virgo zodiac wording.
+কপিরাইট	©️	Retained from the candidate map.
+কফি	☕	Retained from the candidate map.
+কফি খাবে	☕	Everyday expressions.
+কফিন	⚰️	Retained from the candidate map.
+কবচ	🧿	Retained from the candidate map.
+কবর	🪦	Retained from the candidate map.
+কবরখানা	🪦	Retained from the candidate map.
+কবরস্থান	🪦	Retained from the candidate map.
+কবরের	🪦	Headstone represents the grave referred to.
+কবুতর	🕊️	Retained from the candidate map.
+কম	🤏	Low-volume symbol is a narrower technical association than low quantity.
+কমলা	🍊 🧡 📙	Retained from the candidate map.
+কম্পন	📳 🫨	Retained from the candidate map.
+কম্পাস	🧭	Retained from the candidate map.
+কম্পিউটার	💻 🖥️ 💽	Retained from the candidate map.
+কম্পিউটারের	💻	Possessive computing device.
+কম্প্রেশন	🗜️	Retained from the candidate map.
+কম্বল	🛌	Retained from the candidate map.
+কয়েন	🪙	Retained from the candidate map.
+করমর্দন	🤝	Independent hand gestures do not express a completed handshake.
+করাত	🪚	Retained from the candidate map.
+করুণা	🥺	Retained from the candidate map.
+কর্কট	🦀	Cancer zodiac is a specialized secondary sense when the crustacean fits directly.
+কর্কটরাশি	♋	Retained from the candidate map.
+কর্ণফ্লেক্স	🥣	Retained from the candidate map.
+কর্মকর্তা	👮 🧑‍💼	Retained from the candidate map.
+কর্মচারী	👷	Retained from the candidate map.
+কর্মী	👷 🧑‍🏭 🧑‍💼	Retained from the candidate map.
+কল	📞 🤙 📲	Retained from the candidate map.
+কলম	🖊️	Retained from the candidate map.
+কলা	🍌	Monkey is an association with bananas, not bananas themselves.
+কষ্ট	😢 ☹️ 🥲	Retained from the candidate map.
+কস্ট	😢	Retained from the candidate map.
+কাঁকড়া	🦀	Retained from the candidate map.
+কাঁচি	✂️	Haircut action narrows generic scissors.
+কাঁচের	🪟	Window can cue glass material in the inflected form.
+কাঁটাচামচ	🍴	Place setting adds a plate to the more direct utensils.
+কাঁদছি	😢	Retained from the candidate map.
+কাঁদছে	😢	Common third-person form.
+কাঁদতে	😭	Retained from the candidate map.
+কাঁদতেছি	😢	Casual Bangladesh form for crying.
+কাঁদলাম	😢	Common first-person past form.
+কাঁপা	🫨 🥶	Retained from the candidate map.
+কাঁপুনি	🫨	Shaking face directly portrays trembling.
+কাউগার্ল	🤠	Retained from the candidate map.
+কাউচ	🛋️	Retained from the candidate map.
+কাউবয়	🤠	Retained from the candidate map.
+কাক	🐦‍⬛	Retained from the candidate map.
+কাকের	🐦‍⬛	Black bird is the same crow cue used on the base noun.
+কাছিম	🐢	Retained from the candidate map.
+কাজ	💼	Retained from the candidate map.
+কাটা	💇 🪚	Racing finish does not convey cutting.
+কাঠ	🪵	Axe depicts an action on wood rather than wood.
+কাঠবাদাম	🌰	Retained from the candidate map.
+কাঠবিড়াল	🐿️	Retained from the candidate map.
+কাঠবিড়ালি	🐿️	Retained from the candidate map.
+কাদামাটি	🧱	Retained from the candidate map.
+কান	👂	Corn cob comes from English ear of corn; কান does not name corn.
+কানে	👂	Inflected ear.
+কান্না	😢 😿	Laughing tears require an unstated reason.
+কান্না থামছে না	😭	Everyday expressions.
+কান্না পাচ্ছে	😢	Everyday expressions.
+কান্নাকাটি	😭 😢	Crying faces directly depict this common form.
+কান্নায়	😢	The inflected word still connotes crying.
+কাপ	🍵	Cupcake is indirect for cup.
+কাপকেক	🧁	Retained from the candidate map.
+কাবা	🕋	Retained from the candidate map.
+কাবাব	🍢 🥙	Retained from the candidate map.
+কামানো	🪒	Razor directly cues shaving.
+কামানোর	🪒	Razor directly cues the inflected shaving form.
+কারখানা	🏭	Factory worker refers to a person, not the facility.
+কারলিং	🥌	Retained from the candidate map.
+কারাওকে	🎤	Retained from the candidate map.
+কারাটে	🥋	Retained from the candidate map.
+কারেন্সি	💲	Retained from the candidate map.
+কার্ট	🛒	Retained from the candidate map.
+কার্টহুইল	🤸	Retained from the candidate map.
+কার্ড	💳 🪪 🎴	Retained from the candidate map.
+কার্প	🎏	Retained from the candidate map.
+কার্লিং	🥌	Curling stone directly depicts the sport.
+কাল দেখা হবে	👋	Good wishes and sign-offs.
+কালকে	📅	Calendar cue for the casual day expression.
+কালবৈশাখী	⛈️	Bangladesh storm-weather cue.
+কালি	🖋️	Use the most direct everyday cue for this key.
+কালো	🖤 ⚫ ✒️	Retained from the candidate map.
+কাস্টমস	🛃	Retained from the candidate map.
+কাস্টার্ড	🍮	Retained from the candidate map.
+কি অবস্থা	👋	Greetings and daily routine.
+কি খবর	👋	Greetings and daily routine.
+কি দারুণ	✨	Celebrations and congratulations.
+কিউই	🥝	Retained from the candidate map.
+কিউপিড	💘 🪉	Retained from the candidate map.
+কিঞ্চিৎ	🤌	Retained from the candidate map.
+কিবোর্ড	⌨️	Retained from the candidate map.
+কিমোনো	👘	Retained from the candidate map.
+কিল	👊	Raised solidarity fist is not necessarily a blow.
+কিস	😘	Retained from the candidate map.
+কী অবস্থা	👋	Greetings and daily routine.
+কী খবর	👋	Greetings and daily routine.
+কী দারুণ	✨	Celebrations and congratulations.
+কীট	🐛 🪲 🪳	Retained from the candidate map.
+কীবোর্ড	⌨️ 🎹	Typing keyboard is the usual computing sense. Musical keyboard is a plausible secondary.
+কুঁড়ে	🦥	Hut confuses কুঁড়ে with কুঁড়েঘর. The bare word ordinarily means lazy.
+কুক	🧑‍🍳	Use the person form for this gender-neutral occupation.
+কুকি	🍪	Fortune cookie and pretzel are narrower or a different snack.
+কুকুর	🐶 🐕 🦮	Retained from the candidate map.
+কুকুরটা	🐶	Dog plus colloquial determiner.
+কুকুরের	🐶	Dog face directly depicts the referent.
+কুটির	🛖	Retained from the candidate map.
+কুঠার	🪓	Retained from the candidate map.
+কুড়াল	🪓 ⛏️ ⚒️	Wood axe represents the tool directly. Pick and crossed tools are specialized alternatives.
+কুত্তা	🐶	Retained from the candidate map.
+কুদৃষ্টি	🧿	Retained from the candidate map.
+কুনজর	🧿	Retained from the candidate map.
+কুমির	🐊	Retained from the candidate map.
+কুম্ভ	♒	Retained from the candidate map.
+কুম্ভরাশি	♒	Jar is the homograph for water vessel. Aquarius is the actual zodiac sign.
+কুয়াশা	🌫️ 🌁	Retained from the candidate map.
+কুয়াশাচ্ছন্ন	🌁	Retained from the candidate map.
+কুরবানির ঈদ মোবারক	🌙	Festivals and occasions.
+কুরিয়ার	📦	Retained from the candidate map.
+কুরুশশিল্প	🧶	Retained from the candidate map.
+কুল	🆒	Blueberries do not denote cool in either common sense.
+কুস্তি	🤼	Retained from the candidate map.
+কুস্তিগীর	🤼	Retained from the candidate map.
+কুহকী	🧙	Retained from the candidate map.
+কৃতজ্ঞ	🙏 🥲 🥹	Retained from the candidate map.
+কৃতজ্ঞতা	🙏	Gratitude gesture.
+কৃমি	🪱	Retained from the candidate map.
+কৃষক	🧑‍🌾	Retained from the candidate map.
+কৃষি	🌾	A basket suggests harvest indirectly rather than agriculture generally.
+কেঁচো	🪱	Retained from the candidate map.
+কেক	🎂 🍰 🥮	Retained from the candidate map.
+কেনাকাটা	🛍️	Shopping bags express shopping directly ahead of a shirt.
+কেবলওয়ে	🚠	Cable car depicts the cableway directly.
+কেমন আছ	👋	Greetings and daily routine.
+কেমন আছেন	👋	Greetings and daily routine.
+কেমন আছো	👋	Greetings and daily routine.
+কেমিস্ট	🧑‍🔬 🧪	Retained from the candidate map.
+কেশ	💇 👱	Retained from the candidate map.
+কোট	🧥 🥼 🤵	Retained from the candidate map.
+কোডার	🧑‍💻	Use the most direct everyday cue for this key.
+কোদাল	🪏	Retained from the candidate map.
+কোন সমস্যা নেই	👍	Everyday expressions.
+কোনো ব্যাপার না	👍	Everyday expressions.
+কোনো সমস্যা নেই	👍	Everyday expressions.
+কোয়ালা	🐨	Retained from the candidate map.
+কোরবানির ঈদ মোবারক	🌙	Festivals and occasions.
+কোলাকুলি	🫂	Retained from the candidate map.
+কৌটা	🥫	Retained from the candidate map.
+কৌটাজাত	🥫	Can directly conveys canned.
+কৌটো	🫙	Retained from the candidate map.
+কৌতূহল	🤔	Raccoon does not conventionally signify curiosity.
+ক্যাকটাস	🌵	Retained from the candidate map.
+ক্যাঙ্গারু	🦘	Retained from the candidate map.
+ক্যান	🥫	Retained from the candidate map.
+ক্যানজাত	🥫	Can directly cues canned goods.
+ক্যান্ডি	🍬 🍭	Piñata contains candy but is not candy.
+ক্যাপ	🧢	Retained from the candidate map.
+ক্যাপসিকাম	🫑	Retained from the candidate map.
+ক্যাবিনেট	🗄️	Retained from the candidate map.
+ক্যামেরা	📷 📸 🎥	Retained from the candidate map.
+ক্যাম্প	⛺ 🏕️	Retained from the candidate map.
+ক্যাম্পিং	⛺ 🥾	Retained from the candidate map.
+ক্যালকুলেটর	🧮	Retained from the candidate map.
+ক্যালেন্ডার	📅 🗓️ 📆	Retained from the candidate map.
+ক্যালেন্ডারে	📆	Inflected calendar.
+ক্যাসরোল	🥘	Retained from the candidate map.
+ক্যাসেট	📼	Cassette depicted directly by the tape glyph.
+ক্রন্দনরত	😢 😭	Both tears and crying faces fit this common emotion.
+ক্রমবর্ধমান	📈 💹	Growing heart refers to affection rather than generic increase.
+ক্রস	❌	Religious crosses should not be the only alternative for the broad English loan.
+ক্রাচ	🩼	Retained from the candidate map.
+ক্রিকেট	🏏	Retained from the candidate map.
+ক্রিকেটে	🏏	Inflected sport.
+ক্রিম	🍨 🍦 🍧	Retained from the candidate map.
+ক্রিসমাস	🎄 🎅 🤶	Retained from the candidate map.
+ক্রীড়াবিষয়ক	👟	Retained from the candidate map.
+ক্রেডিট	💳	Credit card directly cues the common credit sense.
+ক্রেন	🏗️	Retained from the candidate map.
+ক্রেপ	🥞	Retained from the candidate map.
+ক্রেয়ন	🖍️	Retained from the candidate map.
+ক্রোধ	😡	Retained from the candidate map.
+ক্রোধের	💢	Anger mark directly cues the inflected anger word.
+ক্রোশেই	🧶	Retained from the candidate map.
+ক্রোসিয়ান্ট	🥐	Retained from the candidate map.
+ক্রোসেন্ট	🥐	Retained from the candidate map.
+ক্র্যাকার	🍘	Retained from the candidate map.
+ক্র্যাশ	💥	Face with hearts is for crush or affection, not crash.
+ক্লান্ত	😫 😪 😩	Retained from the candidate map.
+ক্লান্তি	😫	Tired expression without doubling the reading.
+ক্লান্তিতে	😫	Inflection for exhaustion.
+ক্লাবস	♣️	Retained from the candidate map.
+ক্লাসিক্যাল	🏛️	Retained from the candidate map.
+ক্লিপবোর্ড	📋	Retained from the candidate map.
+ক্লোভার	🍀	Retained from the candidate map.
+ক্ল্যাপার	🎬	Retained from the candidate map.
+ক্ল্যাম্প	🗜️	Retained from the candidate map.
+ক্ষমা	🙏	Retained from the candidate map.
+ক্ষমা করে দাও	🙏	Everyday expressions.
+ক্ষুধা	🍽️	Retained from the candidate map.
+ক্ষুধায়	🍽️	Hunger cue without relying on facial mood.
+ক্ষুধার্ত	😩	Retained from the candidate map.
+ক্ষুর	🪒	Retained from the candidate map.
+খচ্চর	🫏	Retained from the candidate map.
+খনন	⛏️ 🪏	Retained from the candidate map.
+খবর	📰	Retained from the candidate map.
+খয়েরি	🤎 🟫 🟤	Retained from the candidate map.
+খরগোশ	🐰 🐇	Bunny ears on dancers convey a costume, not a rabbit.
+খরগোশের	🐰	Rabbit face directly fits the inflected animal word.
+খরগোস	🐇	Retained from the candidate map.
+খরগোসের	🐰	Rabbit face directly cues the inflected animal.
+খরচ	💰	Retained from the candidate map.
+খরচের	💸	Inflected expense.
+খরা	🌵 🪾	Retained from the candidate map.
+খলনায়ক	🦹	Retained from the candidate map.
+খাইছি	🍽️	Colloquial completed eating.
+খাওয়া	🍽️	Clear meal cue.
+খাট	🛌	Retained from the candidate map.
+খাতা	📒	Retained from the candidate map.
+খাদ্য	🥫 🥭 🫐	Retained from the candidate map.
+খাদ্যের	🍲	A meal fits the inflected food word.
+খান্দা	🪯	Retained from the candidate map.
+খাবার	🍽️	Retained from the candidate map.
+খাম	✉️ 📨 🧧	Retained from the candidate map.
+খালসা	🪯	Retained from the candidate map.
+খালি	🫙 🪹	Japanese vacancy label is not understood as empty by most of this audience.
+খিচুড়ি	🍲	Retained from the candidate map.
+খিদায়	🍽️	Casual Bangladesh hunger inflection.
+খিদে	😩	Everyday hunger with a plainly weary expression.
+খিদে পেয়েছে	🍽️	Everyday expressions.
+খিলখিল	🤭	Retained from the candidate map.
+খুব খুশি	😊	Everyday expressions.
+খুব দুঃখিত	😔	Everyday expressions.
+খুব ভালো	👍	Celebrations and congratulations.
+খুব ভালো করেছ	👏	Celebrations and congratulations.
+খুব মজা	😄	Everyday expressions.
+খুব সুন্দর	✨	Celebrations and congratulations.
+খুলি	💀	Crossbones adds poison or danger to the anatomical word.
+খুশি	😊	Retained from the candidate map.
+খুশি হয়েছি	😊	Everyday expressions.
+খুশিতে	😊	Common inflection for joyful feeling.
+খুশিতে কেঁদে ফেললাম	🥹	Everyday expressions.
+খুশিমনে	😊	Cheerful state of mind.
+খুশী	😊	Retained from the candidate map.
+খৃস্টান	✝️ ⛪ ☦️	Retained from the candidate map.
+খেয়া	⛴️	Retained from the candidate map.
+খেয়েছি	🍽️	Common perfect form of eating.
+খেয়েছো	🍽️	Common perfect form of eating.
+খেলনা	🪀 🧸	Retained from the candidate map.
+খোঁড়া	🪏	Retained from the candidate map.
+খোকা	👦	The feeding adult is not a boy.
+খোদা হাফেজ	👋	Good wishes and sign-offs.
+খোলস	🐚	Shell is a direct visual cue for outer covering.
+খোলা	👐 📖 🔓	Retained from the candidate map.
+খ্রিষ্টমাস	🎄	Mrs Claus is a narrower character than Christmas.
+গগলস	🥽	Retained from the candidate map.
+গণনা	🧮 🧾	Retained from the candidate map.
+গণনাযন্ত্র	🧮	Retained from the candidate map.
+গণিত	➖ ➕ ➗	Retained from the candidate map.
+গণিতজ্ঞ	🧮	Scientist does not depict mathematician.
+গণ্ডার	🦏	Retained from the candidate map.
+গতি	🏃	Both are specific trains, weaker than the generic motion cue.
+গন্ডার	🦏	Retained from the candidate map.
+গন্ডোলা	🚡 🚠	Retained from the candidate map.
+গন্ধ	👃	Retained from the candidate map.
+গবেষণা	🥼 🧪	Retained from the candidate map.
+গবেষণাগার	🧪 🧫	Retained from the candidate map.
+গভীর শোক	🕊️	Care and condolences.
+গভীর সমবেদনা	🕊️	Care and condolences.
+গয়োজা	🥟	Retained from the candidate map.
+গরম	🥵 ☕ 🔥	Retained from the candidate map.
+গরমে	🥵	Common inflection reflecting heat.
+গরু	🐄 🐮	Retained from the candidate map.
+গরুর	🐮	A cow is direct for the possessive form.
+গর্ডিতা	🫓	Retained from the candidate map.
+গর্ত	🕳️	Golf hole and shovel are specialized senses or tools.
+গর্বিত	🥲	Moved face and peacock are indirect pride cues.
+গর্ভবতী	🤰	Retained from the candidate map.
+গর্ভবস্থা	🤰	Pregnancy forms with body variants are narrower than neutral pregnancy.
+গলদা	🍤	Shrimp is a closer cue for the gholda prawn than lobster.
+গলফ	⛳ 🏌️	Retained from the candidate map.
+গলাবন্ধ	🧣	Retained from the candidate map.
+গলিত	🫠 🫕	Retained from the candidate map.
+গল্প	📖	An information desk gesture does not tell a story.
+গল্ফ	🏌️	Retained from the candidate map.
+গল্ফার	🏌️	Retained from the candidate map.
+গাঁট	🪢	Retained from the candidate map.
+গাইতি	⛏️	Crossed hammer and pick are a rough proxy. A pickaxe is direct.
+গাছ	🌳 🌱 🌴	Retained from the candidate map.
+গাছপালা	🌳	Retained from the candidate map.
+গাছের	🌿 🪵	Leaves or wood can express the tree referent.
+গাজর	🥕	Retained from the candidate map.
+গাড়ি	🚗 🚓 🚃	Retained from the candidate map.
+গাড়ী	🚗	Retained from the candidate map.
+গাধা	🫏	Retained from the candidate map.
+গান	🎵 🥁 🎛️	Retained from the candidate map.
+গানের	🎵	Retained from the candidate map.
+গায়ক	🧑‍🎤	Retained from the candidate map.
+গায়িকা	👩‍🎤	Retained from the candidate map.
+গালাগালি	🤬	Retained from the candidate map.
+গালি	🤬	Retained from the candidate map.
+গিঁট	🪢	Retained from the candidate map.
+গিটার	🎸	Retained from the candidate map.
+গিফট	🎁	Retained from the candidate map.
+গিয়ার	⚙️	Retained from the candidate map.
+গিরগিটি	🦎	Retained from the candidate map.
+গুঁড়িবৃষ্টি	🌧️	Direct drizzle cue.
+গুড ইভনিং	🌆	Greetings and daily routine.
+গুড নাইট	🌙	Greetings and daily routine.
+গুড মর্নিং	🌅	Greetings and daily routine.
+গুড লাক	🍀	Good wishes and sign-offs.
+গুডনাইট	🌙	Retained from the candidate map.
+গুণ	✖️	Cross mark is a rejection cue, not multiplication or merit.
+গুপ্তচর	🕵️ 🥸	Raccoon has no conventional spy meaning.
+গুপ্তধন	🪎	Retained from the candidate map.
+গুয়ানাকো	🦙	Retained from the candidate map.
+গৃহ	🏠 🛖	Retained from the candidate map.
+গেট ওয়েল সুন	❤️‍🩹	Care and condolences.
+গেম	🎮 ♣️ 👾	Retained from the candidate map.
+গোঁফ	🥸	Retained from the candidate map.
+গোড়ালি	🦶	High heel refers to a shoe rather than the body part.
+গোধূলি	🌇 🌆	Retained from the candidate map.
+গোধূলিতে	🌆	Dusk cityscape represents the locative form.
+গোপন	㊙️ 🔒	Retained from the candidate map.
+গোপনীয়	㊙️	Speechlessness is indirect for secrecy.
+গোপনীয়তা	🔏	Retained from the candidate map.
+গোবর	💩	Retained from the candidate map.
+গোমড়া	🙎	Pouting face naturally signals a sullen expression.
+গোয়েন্দা	🕵️ 🥸	Retained from the candidate map.
+গোরিলা	🦍	Retained from the candidate map.
+গোল	🥅	Rowing and lacrosse do not mean goal or round.
+গোলাকার	🔵	A circle expresses the requested shape.
+গোলাপ	🌹	Retained from the candidate map.
+গোলাপী	🩷	A gender identity flag is unrelated to the generic color word.
+গোশত	🥩	Retained from the candidate map.
+গোসল	🧼	Retained from the candidate map.
+গোস্ত	🥩	Alternate everyday meat spelling.
+গ্যাস	⛽	Retained from the candidate map.
+গ্রহ	🪐	Retained from the candidate map.
+গ্রহণ	📲 📨 📥	Retained from the candidate map.
+গ্রাজুয়েশন	🎓	Gendered student depicts a graduate rather than the event. The cap is the direct cue.
+গ্রাজুয়েশনের	🎓	Graduation cap directly fits the inflection.
+গ্রিন	💚	A green salad is not a general green marker.
+গ্রীষ্ম	☀️	Retained from the candidate map.
+গ্রেফতার	👮	Retained from the candidate map.
+গ্র্যাজুয়েট	🧑‍🎓	Use the neutral graduate despite one-sided CLDR coverage.
+গ্র্যাজুয়েশন	🎓	Retained from the candidate map.
+গ্র্যাজুয়েশনের শুভেচ্ছা	🎓	Celebrations and congratulations.
+গ্লাভস	🧤	A glove is the common general image. Boxing gloves are narrower.
+গ্লাস	🍷 🥃 🍸	Retained from the candidate map.
+গ্লিটার	🪩	Retained from the candidate map.
+গ্লোব	🌎 🌍 🌏	Retained from the candidate map.
+গ্লোভ	🧤	Softball is not a glove.
+ঘড়ি	⏰ ⌚ 🕰️	Retained from the candidate map.
+ঘড়িয়াল	🐊	Retained from the candidate map.
+ঘণ্টা	⏰	An hour or a bell.
+ঘর	🏠 🛖	Retained from the candidate map.
+ঘাড়	🧣	Retained from the candidate map.
+ঘাতক	🥷	Retained from the candidate map.
+ঘামছে	💦	Sweat drops cue this verbal form.
+ঘামের	💦	Sweat droplets are a direct cue for the inflected noun.
+ঘাস	🌱	Retained from the candidate map.
+ঘুঁষি	🤛 🤜	Retained from the candidate map.
+ঘুঁসি	👊	Retained from the candidate map.
+ঘুড়ি	🪁	Retained from the candidate map.
+ঘুম	😴 💤 🛌	Retained from the candidate map.
+ঘুম পাচ্ছে	😴	Greetings and daily routine.
+ঘুমকাতুরে	😴	Everyday sleepy descriptor.
+ঘুমন্ত	😴 💤	Bags under eyes show exhaustion while awake, not sleeping.
+ঘুমাই	😴	Retained from the candidate map.
+ঘুমাইছি	😴	Casual Bangladesh form for having slept.
+ঘুমাইতেছি	😴	Casual Bangladesh form for sleeping.
+ঘুমাচ্ছি	😴	Retained from the candidate map.
+ঘুমাচ্ছে	😴	Common aspect form.
+ঘুমাতে যাই	😴	Greetings and daily routine.
+ঘুমাতে যাচ্ছি	😴	Greetings and daily routine.
+ঘুমানো	😴	Retained from the candidate map.
+ঘুমাব	😴	Common future form.
+ঘুমাবো	😴	Common future form.
+ঘুমিয়েছি	😴	Common inflection of sleep.
+ঘুমে	😴	Sleeping face fits the inflected word.
+ঘুরপাক	🔄	Revolving hearts are an emotion cue rather than circling generally.
+ঘুরে আসো	👋	Everyday expressions.
+ঘুষি	🥊	Retained from the candidate map.
+ঘুসি	🤜 🤛	Raised fist can mean solidarity instead of a punch.
+ঘূর্ণিঝড়	🌪️	Retained from the candidate map.
+ঘোড়দৌড়	🐎	Retained from the candidate map.
+ঘোড়দৌড়ের	🐎	Running horse fits the inflected race word.
+ঘোড়া	🐴 🐎 🏇	Retained from the candidate map.
+ঘোড়ার	🐴	Horse face depicts the referent of the possessive.
+ঘোমটা	👰	Retained from the candidate map.
+চকলেট	🍫	Generic sweets do not depict chocolate.
+চকোলেট	🍫	Fondue names a specialized chocolate dish.
+চটি	🩴 👡 🥿	Retained from the candidate map.
+চন্দ্র	🌜	Crescent moon directly depicts চন্দ্র.
+চপস্টিক	🥢	Noodles and takeout are indirect contexts, not chopsticks themselves.
+চপ্পল	🩴	Retained from the candidate map.
+চমক	😲	Lightning is only one kind of sudden flash, not a pleasant surprise generally.
+চমকিত	😳	Retained from the candidate map.
+চমকে	😲	Inflection for surprise.
+চমৎকার	✨	Retained from the candidate map.
+চরণ	🦶	Retained from the candidate map.
+চলচ্চিত্র	🎥 🎦	Retained from the candidate map.
+চলমান	🚶	Running shirt is only a sporting example of ongoing.
+চলা	🚶 🏃	Retained from the candidate map.
+চলাফেরা	🚶	Retained from the candidate map.
+চশমা	👓 🕶️	Sunglasses and nerd faces add unwanted style or social judgement.
+চা	🍵	Retained from the candidate map.
+চা খাবে	🍵	Everyday expressions.
+চাঁদ	🌙 🌔	Use the most direct everyday cue for this key.
+চাকরী	🏢	Retained from the candidate map.
+চাকা	🛞	Dharma and ferris wheels carry specialized meanings.
+চাদ	🌙	Retained from the candidate map.
+চাবি	🔑 🗝️ 🔐	Retained from the candidate map.
+চামচ	🥄 🥣	Retained from the candidate map.
+চায়ে	🍵	Inflected tea.
+চায়ের	🍵	A teacup depicts the inflected tea referent.
+চারটা	🕓	Retained from the candidate map.
+চারটে	🕓	Half past four is not four o'clock.
+চারা	🌱	Seedling directly depicts চারা.
+চারাগাছ	🪴	Retained from the candidate map.
+চার্চ	⛪	Retained from the candidate map.
+চার্ট	📈 📉 📊	Retained from the candidate map.
+চালান	🧾	Retained from the candidate map.
+চালানো	▶️	Prohibition is the opposite of operating or driving.
+চালু	🔛	Retained from the candidate map.
+চাষী	🧑‍🌾	Use the most direct everyday cue for this key.
+চিংড়ি	🦐 🍤	Lobster is a different animal from shrimp.
+চিকিত্সক	🥼	Retained from the candidate map.
+চিকিৎসা	⚕️ ⛑️	Use the most direct everyday cue for this key.
+চিকেন	🐔 🍗	Retained from the candidate map.
+চিঠি	✉️ 💌 📩	Retained from the candidate map.
+চিতাবাঘ	🐆	Retained from the candidate map.
+চিনাবাদাম	🥜	Retained from the candidate map.
+চিন্তা	🤔 💭 🧠	The thinking face should lead a general thought or concern.
+চিন্তা কোরো না	🫂	Care and condolences.
+চিন্তিত	😟 🤔	Lip biting implies a specific emotion and may be read as flirtatious.
+চিমটি	🤏	Pinch gesture directly depicts a pinch.
+চিমটিকাটা	🤌	Retained from the candidate map.
+চিয়ার্স	🥂	Retained from the candidate map.
+চিরতরে	♾️	Retained from the candidate map.
+চিরসবুজ	🌲	Retained from the candidate map.
+চিরহরিৎ	🌲	Retained from the candidate map.
+চিরুনি	🪮	Retained from the candidate map.
+চিৎকার	😱	Screaming face directly signals a scream.
+চীজ	🧀	Cheese wedge directly depicts this alternative spelling.
+চুপ	🤫 🫢 😶	Retained from the candidate map.
+চুপ করে থাকো	🤫	Everyday expressions.
+চুপ চুপ	🤫	Everyday expressions.
+চুপ থাকো	🤫	Everyday expressions.
+চুপচাপ	🤫	Quiet cue.
+চুমু	😘	Retained from the candidate map.
+চুমুতে	😘	Common inflection of kiss.
+চুম্বক	🧲	Retained from the candidate map.
+চুম্বন	😘 💋	Couple kissing is a more specific image than an individual kiss.
+চুম্বনের	💋	Kiss mark fits the possessive.
+চুম্মা	😘	Colloquial kiss.
+চুল	💇 🪮 👱	Retained from the candidate map.
+চেইন	⛓️	A breaking chain is a narrower action than chains generally.
+চেক	✔️ ☑️ ✅	Retained from the candidate map.
+চেন	⛓️	Retained from the candidate map.
+চেপ্টারুটি	🥙	Retained from the candidate map.
+চেয়ার	🪑 💺	Wheelchair narrows a generic chair to mobility equipment.
+চেরি	🍒	Cherry blossom depicts the tree's flower rather than the fruit.
+চোখ	👁️ 👀	Wink is a specific expression rather than eye.
+চোখে	👁️	Inflected eye.
+চোখে পানি	😢	Everyday expressions.
+চোট	🤕	Retained from the candidate map.
+চৌকো	🔲	Direct square.
+চৌম্বক	🧲	Retained from the candidate map.
+চৌম্বকীয়	🧲	Magnet depicts magnetism more directly than a compass.
+চ্যাপেল	💒	Retained from the candidate map.
+চ্যাম্পিয়ন	🏆	Retained from the candidate map.
+ছককাটা	🏁	Retained from the candidate map.
+ছক্কা	🎲	A die can cue rolling a six, a common literal sense alongside cricket.
+ছটা	🕕	Half past six does not mean six o'clock.
+ছত্রাক	🍄‍🟫	Retained from the candidate map.
+ছদ্মবেশ	🥸 🪞	Retained from the candidate map.
+ছদ্মবেশী	🥸	Retained from the candidate map.
+ছন্দ	🪘	Retained from the candidate map.
+ছপাত	🫟	Retained from the candidate map.
+ছবি	🖼️	A finger heart is not a picture.
+ছয়	6️⃣ 🕕	Retained from the candidate map.
+ছয়টা	🕕	Half past six is not six o'clock.
+ছলকে	🫗	Pouring liquid is a direct cue for spilling.
+ছাঁটা	🌳 🪚	Retained from the candidate map.
+ছাগল	🐐	Retained from the candidate map.
+ছাগলের	🐐	Inflected goat.
+ছাড়ানো	🪮	Retained from the candidate map.
+ছাতা	☂️ 🌂 ⛱️	Retained from the candidate map.
+ছাত্র	👨‍🎓	Retained from the candidate map.
+ছাত্রী	👩‍🎓	Retained from the candidate map.
+ছাপ	👣 🐾 🫆	Retained from the candidate map.
+ছায়াময়	👤	Retained from the candidate map.
+ছিদ্রময়	🧽	Retained from the candidate map.
+ছিপ	🎣	Fishing rod directly depicts ছিপ.
+ছিপি	🍾	Retained from the candidate map.
+ছুটছে	🏃	Retained from the candidate map.
+ছুটি ভালো কাটুক	☀️	Good wishes and sign-offs.
+ছুরি	🔪 🗡️	Plate or fork-and-knife denotes a meal rather than a knife.
+ছেলে	👦	A boy is not a male technologist or a pilot.
+ছোট	🤏	A mocking or frantic face is inappropriate for an ordinary size adjective.
+ছোট্ট	🤏	Beans only illustrate small size in a particular object.
+জকি	🏇	Retained from the candidate map.
+জঙ্গল	🌳	Sloth is a particular animal, not a jungle.
+জঞ্জাল	🚮	No littering conveys prevention rather than trash.
+জটিল	😵‍💫	Retained from the candidate map.
+জড়াজড়ি	🫂	Direct embrace cue.
+জড়িয়ে	🫂	Use the recognizable embrace glyph.
+জড়িয়ে ধরি	🫂	Everyday expressions.
+জন্মদিন	🎂 🎈 🥳	Retained from the candidate map.
+জন্মদিন মুবারক	🎂	Celebrations and congratulations.
+জন্মদিন মোবারক	🎂	Celebrations and congratulations.
+জন্মদিনের	🎂	Retained from the candidate map.
+জন্মদিনের শুভেচ্ছা	🎂	Celebrations and congratulations.
+জন্মবার্ষিকী	🎂	Birthday anniversary cue.
+জপমালা	📿	Retained from the candidate map.
+জবা	🌺	Retained from the candidate map.
+জম্বি	🧟	Retained from the candidate map.
+জয়	✌️	Retained from the candidate map.
+জয়জয়কার	🎉	Huffing face does not indicate cheering.
+জয়স্টিক	🕹️	Retained from the candidate map.
+জয়ী	🏆	Winning cue.
+জয়ের শুভেচ্ছা	🏆	Celebrations and congratulations.
+জল	💧 🌊 🚰	Retained from the candidate map.
+জলদস্যু	🏴‍☠️	Retained from the candidate map.
+জলপাত্র	🪣	Retained from the candidate map.
+জলহস্তী	🦛	Buffalo is a different animal.
+জাঁকালো	🦩 🦚	Retained from the candidate map.
+জাগলিং	🤹	Retained from the candidate map.
+জাঙ্গিয়া	🩲	Retained from the candidate map.
+জাজাকাল্লাহ খাইর	🤲	Everyday expressions.
+জাদুকর	🧙 🧝 🪄	Retained from the candidate map.
+জাদুকরী	🧙 🧝 🧹	Retained from the candidate map.
+জাদুদণ্ড	🪄	Retained from the candidate map.
+জানাবেন কিন্তু	💬	Everyday expressions.
+জানালা	🪟	Retained from the candidate map.
+জানিনা	😕	Retained from the candidate map.
+জাপটাজাপটি	🫂	Retained from the candidate map.
+জাপান	🗾	Retained from the candidate map.
+জাপানি	🎎 🏯 🏣	Retained from the candidate map.
+জাপানের	🗾	The map depicts Japan itself and fits the inflected country name.
+জামা	🎽 👗 🧥	Retained from the candidate map.
+জামাকাপড়	👕 👖	Laboratory clothes narrow a generic clothing word.
+জাযাকাল্লাহ খাইরান	🤲	Everyday expressions.
+জার	🫙	Retained from the candidate map.
+জাল	🕸️	Retained from the candidate map.
+জাহাজ	🚢 🛳️ ⚓	Retained from the candidate map.
+জিগস	🧩	Retained from the candidate map.
+জিতলাম	🏆	Common first-person past form for winning.
+জিতেছি	🏆	A trophy represents winning.
+জিতেছে	🏆	Common third-person winning form.
+জিন	🧬	Retained from the candidate map.
+জিনস	👖	Retained from the candidate map.
+জিনি	🧞	Retained from the candidate map.
+জিভ	👅	Tongue-out faces add mockery to a plain body part.
+জিভে	😋	Savoring face can work for on the tongue in food contexts.
+জিম	🏋️	Retained from the candidate map.
+জিমন্যাস্ট	🤸	Retained from the candidate map.
+জিয়ায়োজি	🥟	Retained from the candidate map.
+জিরাফ	🦒	Retained from the candidate map.
+জীন	🧬	Retained from the candidate map.
+জীনি	🧞	Retained from the candidate map.
+জীবন	☯️ 🧬	A life ring depicts rescue rather than life generally.
+জীবাণু	🦠	Retained from the candidate map.
+জুড়ি	👯	Retained from the candidate map.
+জুডো	🥋	Retained from the candidate map.
+জুতো	👟 👞 🥾	Retained from the candidate map.
+জুমা মোবারক	🤲	Festivals and occasions.
+জুম্মা মুবারক	🤲	Festivals and occasions.
+জুম্মা মোবারক	🤲	Festivals and occasions.
+জুস	🥤 🧃	Retained from the candidate map.
+জুসের	🧃	Juice carton suits the possessive.
+জেনেটিক্স	🧬	Retained from the candidate map.
+জেব্রা	🦓	Retained from the candidate map.
+জেলিফিশ	🪼	Retained from the candidate map.
+জোকার	🃏 🤡	Retained from the candidate map.
+জোড়া	🧑‍🤝‍🧑 🫸	Retained from the candidate map.
+জোরে	🔊	Loudspeaker and crying narrow a generic adverb to specific sounds.
+জোশ	👌	Retained from the candidate map.
+জোস	🔥	Retained from the candidate map.
+জ্বর	🌡️ 🥵	Mosquito is a carrier for some illnesses, not fever.
+জ্বরাক্রান্ত	🤒	Use the most direct everyday cue for this key.
+জ্বরে	🌡️	Thermometer fits the fever inflection.
+জ্বলজ্বলে	✨ 🌟	Sparkling heart narrows the word to enthusiasm or love.
+জ্বালানী	⛽	Retained from the candidate map.
+জ্বিন	🧞	Retained from the candidate map.
+জ্যাকেট	🧥 🦺	Lab coat requires a profession.
+জ্যাজ	🪊	Retained from the candidate map.
+জ্যোতির্বলয়	😇	Retained from the candidate map.
+ঝকমক	🌟	Sparkling heart adds an emotional meaning to a plain shine.
+ঝটকা	⚡	Retained from the candidate map.
+ঝড়	🌪️	Retained from the candidate map.
+ঝড়বৃষ্টি	⛈️	Storm and rain combined.
+ঝাঁকান	🪇	Retained from the candidate map.
+ঝাড়ু	🧹	Retained from the candidate map.
+ঝাপ্টানো	🪭	Retained from the candidate map.
+ঝামেলা	😵‍💫	Retained from the candidate map.
+ঝাল	🌶️	Retained from the candidate map.
+ঝিঁঝি	🦗	Cricket fits the inflected insect or sound noun recognizably.
+ঝিকিমিকি	✨	Retained from the candidate map.
+ঝিনুক	🐚 🦪	Retained from the candidate map.
+ঝিনুকের	🐚	Shell directly fits the inflection.
+ঝিমঝিম	🥴 😵‍💫	Woozy or dizzy face fits the sensation.
+ঝিমুনি	😪	Drowsiness.
+ঝুড়ি	🧺	Trash basket narrows a common container to waste.
+ঝুমঝুমি	🪇	Retained from the candidate map.
+টক	🍋 🍋‍🟩	Retained from the candidate map.
+টপ	🔝	Top hat is an English compound, not the ordinary bare loan of top.
+টব	🪴	Retained from the candidate map.
+টবে	🪴	Potted plant directly fits this locative.
+টমেটো	🍅	Retained from the candidate map.
+টয়লেট	🚽 🪠 🧻	Retained from the candidate map.
+টাই	👔	Knot and formalwear both need a specialized situation.
+টাইটানিক	🚢	Retained from the candidate map.
+টাইফুন	🌀	Retained from the candidate map.
+টাইমার	⏲️ ⏳ ⌛	Retained from the candidate map.
+টাওয়ার	🗼	Retained from the candidate map.
+টাকা	💰	Retained from the candidate map.
+টাকাপয়সা	💰	Common compound for money.
+টাকার	💰	Money fits the possessive form, especially as a price or cost cue.
+টাটা	👋	Retained from the candidate map.
+টাটা বাই	👋	Good wishes and sign-offs.
+টায়ার	🛞	Retained from the candidate map.
+টায়ার্ড	😫	Retained from the candidate map.
+টিউলিপ	🌷	Retained from the candidate map.
+টিক	✅ ✔️ ☑️	Retained from the candidate map.
+টিকটিকি	🦎	Retained from the candidate map.
+টিকা	💉	Retained from the candidate map.
+টিকিট	🎫 🎟️	Retained from the candidate map.
+টিকেট	🎟️	Retained from the candidate map.
+টিটি	🏓	Retained from the candidate map.
+টিপট	🫖	Retained from the candidate map.
+টিভি	📺	Retained from the candidate map.
+টিয়া	🦜	Retained from the candidate map.
+টিরানোসরাস	🦖	T. rex directly depicts the named animal.
+টিস্যু	🧻	Retained from the candidate map.
+টুকরি	🧺	Retained from the candidate map.
+টুকি	🫣	Retained from the candidate map.
+টুকু	🤏	Pinched fingers illustrate a little amount.
+টুপি	🧢 🎩	Cap is the direct everyday meaning and should lead graduation cap.
+টুমালি	🫔	Retained from the candidate map.
+টুলবক্স	🧰	Retained from the candidate map.
+টুলস	🗜️	Retained from the candidate map.
+টেক কেয়ার	🤍	Good wishes and sign-offs.
+টেকআউট	🥡	Retained from the candidate map.
+টেকনোলজিস্ট	🧑‍💻	Retained from the candidate map.
+টেডি	🧸	Teddy bear is direct for this loanword.
+টেনশন	😅	A worried face can cue this widely typed stress loanword.
+টেনিস	🎾	Table tennis and badminton are different sports.
+টেপ	📼	Retained from the candidate map.
+টেম্পুরা	🍤	Retained from the candidate map.
+টেলিফোন	☎️ 📞 📱	Retained from the candidate map.
+টেলিভিশন	📺	Retained from the candidate map.
+টেলিস্কোপ	🔭	Retained from the candidate map.
+টেস্ট	🧪	A test tube is useful for a lab or medical test, a common sense.
+টোকিও	🗼	Retained from the candidate map.
+টোপ	🪤	Retained from the candidate map.
+ট্যাকো	🌮	Retained from the candidate map.
+ট্যাক্সি	🚕 🚖 🛺	Retained from the candidate map.
+ট্যাব	📑	Retained from the candidate map.
+ট্রফি	🏆	Retained from the candidate map.
+ট্রম্বন	🪊	Retained from the candidate map.
+ট্রলি	🚎 🛒 🧳	Retained from the candidate map.
+ট্রাউজার্স	👖	Retained from the candidate map.
+ট্রাক	🛻 🚒 🚚	Retained from the candidate map.
+ট্রান্সজেন্ডার	🏳️‍⚧️	Pride flag is broader than the specific transgender flag, which already covers the word.
+ট্রাফল	🍄‍🟫	Retained from the candidate map.
+ট্রাফিক	🚦 🚥 ⛔	Retained from the candidate map.
+ট্রাম	🚊 🚋 🚃	Retained from the candidate map.
+ট্রামওয়ে	🚊	Cable car is distinct from the ordinary tram.
+ট্রেডপার্সন	🧑‍🔧	Use the most direct everyday cue for this key.
+ট্রেডমার্ক	™️	Retained from the candidate map.
+ট্রেন	🚆 🚄 🚅	Retained from the candidate map.
+ট্রোল	🧌	Retained from the candidate map.
+ট্র্যাকবল	🖲️	Retained from the candidate map.
+ট্র্যাক্টর	🚜	Retained from the candidate map.
+ঠান্ডা	🥶	Feeling cold rather than an arbitrary object.
+ঠান্ডায়	🥶	Cold face fits the inflected temperature.
+ঠিক	👍	Retained from the candidate map.
+ঠিক আছে	👍	Everyday expressions.
+ঠিকাছে	👍	Retained from the candidate map.
+ঠোট	👄 💋	Use the most direct everyday cue for this key.
+ডকুমেন্ট	📄 📃 🪪	Retained from the candidate map.
+ডগ	🐶	Use the most direct everyday cue for this key.
+ডর	😨	Retained from the candidate map.
+ডল	🪆	Retained from the candidate map.
+ডলফিন	🐬	Retained from the candidate map.
+ডলার	💵 💰 💸	Retained from the candidate map.
+ডলারের	💲	Dollar sign is direct for the inflected dollar.
+ডাই	🎲	Retained from the candidate map.
+ডাইনি	🧙 🪄 🧹	Retained from the candidate map.
+ডাইনী	🧙	Broom is an accessory to the witch, not the character.
+ডাইনোসর	🦕	Retained from the candidate map.
+ডাইভিং	🤿	Retained from the candidate map.
+ডাকবাক্স	📬 📫 📭	Retained from the candidate map.
+ডাক্তার	🧑‍⚕️	Retained from the candidate map.
+ডাঙ্গো	🍡	Retained from the candidate map.
+ডান	➡️	A right-facing hand fits the direction. A right arrow is clearer.
+ডানদিক	➡️	Use the most direct everyday cue for this key.
+ডানদিকে	🫱	Fist and pushing hand carry action or aggression rather than a clean right direction.
+ডানসার	💃	Retained from the candidate map.
+ডানা	🪽	Flying money is a specific figurative sense of wings.
+ডানে	👉	Pointing right directly depicts the inflected direction.
+ডান্স	🪩	Retained from the candidate map.
+ডান্সার	👯	Retained from the candidate map.
+ডাব	🥥	Retained from the candidate map.
+ডামপ্লিং	🥟	Retained from the candidate map.
+ডায়নোসর	🦖	Retained from the candidate map.
+ডায়মন্ড	♦️ 🔷 🔹	Retained from the candidate map.
+ডায়মন্ডস	♦️	Retained from the candidate map.
+ডায়ালগ	💬 🗨️	Retained from the candidate map.
+ডার্ট	🎯	Retained from the candidate map.
+ডালা	🧺	Retained from the candidate map.
+ডিএনএ	🧬	Retained from the candidate map.
+ডিগবাজি	🤸	Retained from the candidate map.
+ডিঙি	🛶	Use the most direct everyday cue for this key.
+ডিনামাইট	🧨	Retained from the candidate map.
+ডিপ্লোকাস	🦕	Retained from the candidate map.
+ডিভিডি	📀 💿	Retained from the candidate map.
+ডিম	🥚 🍳 🪺	Retained from the candidate map.
+ডিশ	🍽️	Petri dish and satellite dish are niche compound senses beside dish or plate.
+ডিস্ক	💿 💽 💾	Retained from the candidate map.
+ডিস্কো	🪩	Retained from the candidate map.
+ডুব	🥽	Retained from the candidate map.
+ডুবুরি	🤿	Oyster is a possible find rather than a depiction of a diver.
+ডুবুরির	🤿	Diving mask is a useful cue for the possessive diver.
+ডেডলিফট	🏋️	Retained from the candidate map.
+ডেভেলপার	🧑‍💻	Use the person form for this gender-neutral occupation.
+ডেয়ারি	🧈	Retained from the candidate map.
+ডেস্কটপ	🖥️	Retained from the candidate map.
+ডোঙ্গা	🛶	Retained from the candidate map.
+ডোডো	🦤	Retained from the candidate map.
+ডোনাট	🍩	Retained from the candidate map.
+ডোরাকাটা	🦓	Retained from the candidate map.
+ড্যান্সার	🧑‍🩰	Retained from the candidate map.
+ড্যাশ	〰️	Retained from the candidate map.
+ড্রাকুলা	🧛	Retained from the candidate map.
+ড্রাগন	🐉 🐲	Mahjong red dragon is a niche game sense.
+ড্রাগনের	🐲	Dragon face fits the possessive creature.
+ড্রাম	🥁 🪘	Barrel sense is distinct from the usual percussion instrument.
+ড্রিংকস	🫖 🧋	Retained from the candidate map.
+ড্রিঙ্ক	🍹	Drink glass fits the borrowed word, though a nonalcoholic choice is safer.
+ঢাকি	🪘	Retained from the candidate map.
+ঢাল	🛡️	Retained from the candidate map.
+ঢালা	🫗	Pouring liquid directly depicts ঢালা.
+ঢিলামি	🦥	Retained from the candidate map.
+ঢেঁকুর	🫧	Retained from the candidate map.
+ঢেউ	🌊 〰️	Retained from the candidate map.
+ঢোল	🥁	Retained from the candidate map.
+তক্তা	🪵	Retained from the candidate map.
+তথ্য	ℹ️	The help-desk gesture is only an indirect information cue.
+তবলা	🥁	Retained from the candidate map.
+তরকারি	🍛	Retained from the candidate map.
+তরঙ্গ	🌊 〰️	Retained from the candidate map.
+তরঙ্গায়িত	〰️	Two flags are examples of some things which wave.
+তরমুজ	🍉	Melon is not watermelon.
+তরমুজের	🍉	Inflected fruit.
+তরল	🫗	Melting face signals an emotional expression or melting, not any liquid.
+তরী	🚣	Retained from the candidate map.
+তরুণী	👩	A girl glyph is younger than a young woman.
+তর্কাতর্কি	🫯	Retained from the candidate map.
+তলোয়ার	⚔️	Sword blades directly fit. Fencer depicts a person.
+তাঁবু	⛺	Circus tent is a particular type of tent.
+তাইকুন্ডো	🥋	Retained from the candidate map.
+তাওবাদী	☯️	Retained from the candidate map.
+তাড়াতাড়ি	⏩	Soon can follow a request, but misses the hurry sense.
+তানাবাতা	🎋	Tanabata tree is an exact match for the festival.
+তাপপ্রবাহ	🥵	Heat response to a heatwave.
+তাবু	⛺ 🎪 🏕️	Retained from the candidate map.
+তামালে	🫔	Retained from the candidate map.
+তারকাচিহ্ন	✳️	Retained from the candidate map.
+তারা	⭐ 🌟 🌃	Retained from the candidate map.
+তারাবি	🤲	Ramadan prayer.
+তারাবী	🤲	Alternate prayer spelling.
+তারিখ	📅	Retained from the candidate map.
+তাল	🪘	Retained from the candidate map.
+তালা	🔒 🔏	Open lock is the opposite state for the ordinary lock symbol.
+তালি	👏	Retained from the candidate map.
+তালিকা	📋	A clipboard is a natural list symbol.
+তাস	🃏 🎴 ♠️	Retained from the candidate map.
+তিন	3️⃣	These require an unstated clock reading.
+তিনটা	🕒	Retained from the candidate map.
+তিনটে	3️⃣	Times require a specialized reading. Half past three is wrong as a time reading of three.
+তিমি	🐋 🐳	Orca is a specific animal and may be read as a different familiar species. Regular whale is clearer.
+তীর	➡️	Top and up are narrower than arrow. Beach is a separate homograph.
+তীরন্দাজ	🏹	Retained from the candidate map.
+তীর্থস্থান	🛕	Retained from the candidate map.
+তুমি	🫵	Retained from the candidate map.
+তুলাদণ্ড	⚖️	Judge depicts a user rather than a scale.
+তুলারাশি	♎	Retained from the candidate map.
+তুষার	❄️ 🏔️	Sled is a winter activity rather than snow.
+তুষারকণা	❄️	Cold face does not depict a snowflake.
+তুষারপাত	🌨️	Direct snowfall cue.
+তুষারমানব	⛄ ☃️	Use the most direct everyday cue for this key.
+তৃতীয়	🥉	Retained from the candidate map.
+তৃষ্ণা	💧	Direct water cue for thirst.
+তৃষ্ণার্ত	💧	Direct water cue for thirsty.
+তেল	🛢️ 🪔	Retained from the candidate map.
+তেলাপোকা	🪳	Retained from the candidate map.
+তেষ্টা	💧	Colloquial thirst.
+তোড়া	💐	Bouquet directly depicts তোড়া.
+তোতা	🦜	Retained from the candidate map.
+তোতাপাখি	🦜	Retained from the candidate map.
+তোমাকে ধন্যবাদ	🙏	Everyday expressions.
+তোমাকে ভালোবাসি	❤️	Everyday expressions.
+তোমাকে মিস করছি	🫂	Everyday expressions.
+তোমাকে স্বাগতম	👋	Greetings and daily routine.
+তোমায় ভালোবাসি	❤️	Everyday expressions.
+তোমার পাশে আছি	🫂	Care and condolences.
+ত্রাণ	🤝	Sigh of relief is the wrong English sense for aid or supplies.
+ত্রিভুজ	🔺	Direct triangle.
+ত্রিভুজাকৃতি	📐	A set square gives the triangle form directly.
+ত্রিশূল	🔱	Retained from the candidate map.
+থমকে	✋	Stopping gesture.
+থাক	🖐️	Sneezing is unrelated to let it be or stay.
+থাবা	🐾	Retained from the candidate map.
+থাম	🖐️	Retained from the candidate map.
+থামার	🛑	Stop sign fits the inflected stopping word.
+থামুন	🛑 ✋	Retained from the candidate map.
+থামো একটু	✋	Everyday expressions.
+থাম্বসআপ	👍	Retained from the candidate map.
+থার্ড	🥉	Retained from the candidate map.
+থার্মোমিটার	🌡️	Sick face is only a situation in which one uses the thermometer.
+থিয়েটার	🎭	Retained from the candidate map.
+থ্যাংক ইউ	🙏	Everyday expressions.
+থ্যাংকস	🙏	Retained from the candidate map.
+থ্যাংকিউ	🙏	Retained from the candidate map.
+থ্যাঙ্ক ইউ	🙏	Everyday expressions.
+দক্ষতা	🤹	Retained from the candidate map.
+দড়ি	🪢	Knot is closer to rope than a reel of sewing thread.
+দন্ত	🦷	Tooth itself is more direct than a toothbrush.
+দমকল	🚒	Firefighter is an individual rather than the apparatus or service.
+দমকলকর্মী	🧑‍🚒	Retained from the candidate map.
+দম্পতি	💑	Couple with a heart is a direct intuitive association.
+দরজা	🚪	Retained from the candidate map.
+দরজি	🪡	Retained from the candidate map.
+দর্পণ	🪞	Retained from the candidate map.
+দলিল	🧾	Retained from the candidate map.
+দশটা	🕙	Half past ten is not ten o'clock.
+দস্তানা	🧤	Softball is not a glove.
+দাঁড়কাক	🐦‍⬛	Retained from the candidate map.
+দাঁড়ান	🧍	Retained from the candidate map.
+দাঁড়ানো	🧍	Retained from the candidate map.
+দাঁড়িপাল্লা	⚖️	Judge is a user rather than a balance scale.
+দাঁড়িয়ে	🧍	Standing person directly depicts দাঁড়িয়ে.
+দাঁত	🦷	Smiles narrow teeth to a particular expression.
+দাঁতের	🦷	Inflected tooth.
+দাগ	🫟	Retained from the candidate map.
+দাড়ি	🧔 🪒	Retained from the candidate map.
+দাড়িওয়ালা	🧔	Retained from the candidate map.
+দাদী	👵	Retained from the candidate map.
+দাবা	♟️	Retained from the candidate map.
+দাম	💰	Retained from the candidate map.
+দামি	💎	Precious item as a cue for expensive.
+দামী	💎	Common alternate spelling.
+দারুণ	👌	Retained from the candidate map.
+দারুণ করেছ	👏	Celebrations and congratulations.
+দারুণ করেছো	👏	Celebrations and congratulations.
+দারুন	👌 👍	Retained from the candidate map.
+দিওয়ালি	🪔	Lamp icon fits the festival.
+দিক	➡️ ⬇️ ⬆️	Retained from the candidate map.
+দিকনির্দেশ	🧭	A compass directly cues directions.
+দিন ভালো কাটুক	☀️	Good wishes and sign-offs.
+দিনপঞ্জিকা	📆	Retained from the candidate map.
+দীপাবলি	🪔	Lamp icon fits the festival.
+দীপাবলির শুভেচ্ছা	🪔	Festivals and occasions.
+দু	2️⃣	Skull and crossbones adds death to a common form of two.
+দুঃখ	😢 😥 ☹️	Retained from the candidate map.
+দুঃখজনক	😔	A gravestone adds death to any ordinary sad news, including where nobody died.
+দুঃখিত	😔	Retained from the candidate map.
+দুঃখে	😔	Inflection for sadness.
+দুআ	🤲	Alternate spelling of supplication.
+দুই	2️⃣	These require an unstated time or two-humped camel.
+দুইটা	2️⃣	A clock works only in the time reading.
+দুগ্ধ	🥛	Feeding a baby narrows dairy to breastfeeding.
+দুটো	2️⃣	Two and two-thirty o’clock are narrower than a pair or quantity of two.
+দুধ	🥛	Retained from the candidate map.
+দুধের	🥛	Milk glass directly depicts the inflected dairy word.
+দুপুরে	☀️	Midday time cue.
+দুরন্ত	🤾	Retained from the candidate map.
+দুর্গ	🏰 🏯	Retained from the candidate map.
+দুর্গন্ধ	💩 🦨	Retained from the candidate map.
+দুর্গাপূজা	🌺	Flowers as a festival cue.
+দুর্গাপূজার শুভেচ্ছা	🌺	Festivals and occasions.
+দুর্যোগ	⚠️	Stop sign does not directly denote a disaster.
+দুষ্ট	🖤 🙊 🙉	Retained from the candidate map.
+দুষ্টুমি	😜	Retained from the candidate map.
+দৃশ্য	🪟 🌆	Skip track does not mean scene.
+দেওয়াল	🧱	Brick wall directly depicts দেওয়াল.
+দেখছি	👀	First-person look in chat.
+দেখলাম	👀	First-person past look.
+দেখা	👀	Covering one's eyes conveys avoiding a look, the opposite of ordinary দেখা.
+দেখা হবে	👋	Good wishes and sign-offs.
+দেড়টা	🕜	Retained from the candidate map.
+দেবতা	🛕	Retained from the candidate map.
+দেবদূত	😇 👼	Wings alone are a secondary angel cue.
+দেয়াল	🧱	Retained from the candidate map.
+দৈত্য	👹	Bigfoot is only one particular folkloric creature.
+দোকান	🏪 🏬	Retained from the candidate map.
+দোয়া	🤲	Retained from the candidate map.
+দোয়া করবেন	🤲	Good wishes and sign-offs.
+দোয়া করবেন সবাই	🤲	Good wishes and sign-offs.
+দোয়া করি	🤲	Good wishes and sign-offs.
+দোয়া করো	🤲	Good wishes and sign-offs.
+দোয়া চাই	🤲	Good wishes and sign-offs.
+দোয়া রইল	🤲	Good wishes and sign-offs.
+দোয়ায়	🤲	Inflected prayer.
+দোয়ার	🤲	Inflected prayer.
+দোলানো	👋	Retained from the candidate map.
+দৌড়	🏃 🏇 💨	Retained from the candidate map.
+দৌড়বিদ	🏃	Retained from the candidate map.
+দৌড়রত	🏃	Motion puff is an indirect instance of running.
+দৌড়ে	🏃	Running person depicts this verbal form.
+দ্বিতীয়	🥈	Retained from the candidate map.
+দ্বিধাগ্রস্ত	🤷	Woozy does not generally mean hesitant.
+দ্বিধান্বিত	🤔	Waffle imports an English idiom rather than hesitation.
+দ্বীপ	🏝️	Retained from the candidate map.
+দ্যুতি	✨ 🌟 🎇	Retained from the candidate map.
+দ্রুত	⏩	Down or rewind needs an unstated direction.
+দ্রুত সুস্থ হও	❤️‍🩹	Care and condolences.
+দ্রুত সুস্থ হোন	❤️‍🩹	Care and condolences.
+ধইন্যবাদ	🙏	Retained from the candidate map.
+ধন	🪙	Pirate flag introduces violence or lawlessness to ordinary wealth or treasure.
+ধনভাণ্ডার	💰	A bead does not convey a treasury.
+ধনী	🤑 🪙	Monocle face signals scrutiny, not wealth.
+ধনু	♐ 🏹	Retained from the candidate map.
+ধনুক	🏹	Retained from the candidate map.
+ধনুরাশি	🏹	Retained from the candidate map.
+ধন্যবাদ	🙏 🫂	Retained from the candidate map.
+ধন্যবাদসহ	🙏	Polite closing.
+ধন্যবাদান্তে	🙏	Polite closing.
+ধস	⚠️	Stop sign does not mean collapse or landslide.
+ধাঁধা	🧩	Corn is unrelated to a riddle.
+ধাক্কা	🫷 🫸	Retained from the candidate map.
+ধাতু	🪙	Retained from the candidate map.
+ধান	🌾	Retained from the candidate map.
+ধানের	🌾	Rice plant depicts the inflected staple.
+ধাপ	🪜	A ladder gives a usable image for a literal step or stage.
+ধারণা	💡	Retained from the candidate map.
+ধীর	🦥 🚶	Retained from the candidate map.
+ধুম্রপান	🚬	Retained from the candidate map.
+ধূমকেতু	☄️	Retained from the candidate map.
+ধূমপান	🚬	The no-smoking symbol reverses the smoking cue.
+ধূসর	🩶	Retained from the candidate map.
+ধোঁয়া	💨	Retained from the candidate map.
+ধ্যান	🧘	Retained from the candidate map.
+নক্ষত্র	⭐ 🌟	Star of David projects religion onto the ordinary word for a star.
+নখ	💅	Retained from the candidate map.
+নজর	🧿	Retained from the candidate map.
+নটা	🕘	Half past nine is not nine o'clock.
+নতুন	🆕	New moon is a phrase, not a general sense of new.
+নতুন অতিথিকে স্বাগতম	👶	Celebrations and congratulations.
+নতুন চাকরির অভিনন্দন	🎉	Celebrations and congratulations.
+নতুন চাকরির শুভেচ্ছা	🎉	Celebrations and congratulations.
+নতুন বছরের শুভেচ্ছা	🎉	Festivals and occasions.
+নতুন বাড়ির শুভেচ্ছা	🏠	Celebrations and congratulations.
+নথি	📄 📃 🧾	Retained from the candidate map.
+নথিভুক্ত	®️	Retained from the candidate map.
+নদী	🏞️	Retained from the candidate map.
+নব	🆕	A knob is unrelated to the Bangla prefix meaning new.
+নবজাগরণ	🐦‍🔥	Retained from the candidate map.
+নবজাতক	👶	Direct newborn image.
+নবজাতককে স্বাগতম	👶	Celebrations and congratulations.
+নবদম্পতি	💍	Marriage symbol for the newlywed couple.
+নবদম্পতিকে শুভেচ্ছা	💐	Celebrations and congratulations.
+নবদম্পতির জন্য শুভকামনা	💐	Celebrations and congratulations.
+নববধূ	👰	Retained from the candidate map.
+নববর্ষ	🎉	Retained from the candidate map.
+নববর্ষের শুভেচ্ছা	🎉	Festivals and occasions.
+নবান্ন	🌾	Rice harvest festival cue.
+নবান্নের শুভেচ্ছা	🌾	Festivals and occasions.
+নবীন	🌱	Retained from the candidate map.
+নমস্কার	🙏	Retained from the candidate map.
+নমস্কার সবাইকে	🙏	Greetings and daily routine.
+নম্বর	🔢	Retained from the candidate map.
+নয়	🚫	Nine belongs to the numerical homograph. Refusal is the usual reading of নয় in prose.
+নয়টা	🕘	Half past nine is not nine o'clock.
+নর	👨	Retained from the candidate map.
+নর্তকী	💃 👯	Retained from the candidate map.
+না	❌ 🙅 🚭	Retained from the candidate map.
+নাক	👃	Disguise does not mean nose.
+নাকে	👃	Inflected nose.
+নাগ	🐍	Retained from the candidate map.
+নাগরদোলনা	🎡	Carousel differs from the usual Ferris wheel.
+নাগরদোলা	🎡	Ferris wheel represents the ride directly.
+নাচ	💃	Retained from the candidate map.
+নাচছে	🕺	Retained from the candidate map.
+নাট	🔩	Retained from the candidate map.
+নাটক	🎭	Retained from the candidate map.
+নাটাই	🧵	Retained from the candidate map.
+নাড়ানো	👋	Shaking or nodding head are specialized actions.
+নান	🫓	Retained from the candidate map.
+নানা	👴	Retained from the candidate map.
+নানী	👵	Retained from the candidate map.
+নাপিত	💇 💈	Retained from the candidate map.
+নাপিতের	💈	Barber pole directly cues the possessive.
+নাম	📛	A bullet train does not mean a name.
+নামাজ	🕌	Retained from the candidate map.
+নামের	📛	A name badge can express the name of someone or something.
+নাম্বার	🔢	Retained from the candidate map.
+নায়ক	🦸	Retained from the candidate map.
+নারকেল	🥥	Retained from the candidate map.
+নার্স	🧑‍⚕️	Use the person form for this gender-neutral occupation.
+নাশপাতি	🍐	Retained from the candidate map.
+নাহ	🙅	Exhaustion is too specific for the everyday negative interjection.
+নিঃশব্দ	🤫 🔕 🔇	Retained from the candidate map.
+নিঃশ্বাস	😮‍💨	Stethoscope is an instrument for assessing breath.
+নিজের খেয়াল রেখো	🤍	Good wishes and sign-offs.
+নিনজা	🥷	Retained from the candidate map.
+নিব	✒️	Sealed lock does not denote a nib.
+নিবন্ধিত	®️	Retained from the candidate map.
+নিয়ন্ত্রক	🎮	Retained from the candidate map.
+নিয়ন্ত্রণ	🎛️	Juggling is a particular kind of physical control.
+নিরপেক্ষ	😐	Person and child are not neutral in the ordinary attitude or impartiality sense.
+নিরব	🔇	Muted speaker works for the common spelling of silent.
+নিরবতা	🔇	A common spelling variant.
+নিরাপদ	🔐	Retained from the candidate map.
+নিরাপদে পৌঁছাও	🤍	Good wishes and sign-offs.
+নিরাপদে যেও	🤍	Good wishes and sign-offs.
+নিরাময়কারী	❤️‍🩹	Retained from the candidate map.
+নিরাশ	😥 🙍 🙎	Retained from the candidate map.
+নিরীহ	😇	Retained from the candidate map.
+নির্বাপক	🧯	Fire extinguisher is a direct fit.
+নির্বাপণ	🧯	Retained from the candidate map.
+নির্মাণ	🚧 🏠 👷	Retained from the candidate map.
+নিশান	🚩	Japanese congratulation/secrecy signs do not denote a flag or mark.
+নিশ্চিন্ত	☺️ 🥲	Retained from the candidate map.
+নিশ্বাস	😮‍💨	Exhalation clearly cues breath.
+নিষিদ্ধ	🚫	No bicycles is specific and covered eyes does not signal prohibition.
+নিষেধ	🚫	Retained from the candidate map.
+নিসর্গ	🍄‍🟫	Retained from the candidate map.
+নীচের	🔽 👇	A down arrow and down pointing hand directly depict the inflection.
+নীরবতা	🔇	Muted speaker advertises silence.
+নীল	💙 🔵 📘	Retained from the candidate map.
+নীলচে	🩵	Light blue heart illustrates the precise shade.
+নুডল	🍜	Retained from the candidate map.
+নুড়ি	🪨	Retained from the candidate map.
+নুডুলসের	🍜	Bowl of noodles fits the inflection.
+নৃত্য	👯	Peacock is a species, not a dance.
+নৃত্যরত	💃 🕺	Either dancing person directly cues this adjective.
+নৃত্যশিল্পী	👯	Retained from the candidate map.
+নেকড়ে	🐺	Retained from the candidate map.
+নেকড়ের	🐺	Wolf directly represents the inflected animal.
+নেকলেস	📿	Retained from the candidate map.
+নেট	🌐	Goal net is a sports-specific sense relative to the widely used internet.
+নেটওয়ার্ক	🛜	Retained from the candidate map.
+নেভান	🧯	Retained from the candidate map.
+নেভিগেশন	🧭	Retained from the candidate map.
+নেস্টিং	🪆	Retained from the candidate map.
+নোংরা	🤢 🗑️	Retained from the candidate map.
+নোঙর	⚓	Retained from the candidate map.
+নোঙ্গর	⚓	Trident is distinct from an anchor.
+নোট	📝 💸	Musical notes are an English compound here. Note commonly means written note or banknote.
+নোটবই	📔 📒 📓	Retained from the candidate map.
+নোটবুক	📓	Retained from the candidate map.
+নোটস	📝	Musical sense is specialized relative to written notes.
+নোটের	📒	Notebook is a useful cue for written notes.
+নোনতা	🧂	Retained from the candidate map.
+নৌকা	⛵ 🚣 🚤	Retained from the candidate map.
+ন্যাভিগেশন	🧭	Retained from the candidate map.
+পচা	🪰	Retained from the candidate map.
+পছন্দ	🥰 🩷 👍	Retained from the candidate map.
+পট	🫖	Dumpling is unrelated to pot.
+পটস্টিকার	🥟	Retained from the candidate map.
+পড়ছি	📖	Common first-person reading form.
+পড়া	📖	Retained from the candidate map.
+পড়াশুনা	📕 📙	Retained from the candidate map.
+পড়াশোনা	📖	Retained from the candidate map.
+পড়াশোনায়	📖	Study inflection.
+পড়েছি	📖	Common perfect form of studying or reading.
+পতঙ্গ	🦋 🪲	Retained from the candidate map.
+পতনশীল	🍁 🍂	Retained from the candidate map.
+পতাকা	🚩	Pride and pirate flags give unexpected specific meanings to a generic flag word.
+পথচারী	🚶	Child crossing and no pedestrians add crossing or prohibition.
+পদক	🏅 🎖️ 🥇	Retained from the candidate map.
+পদোন্নতির অভিনন্দন	🎉	Celebrations and congratulations.
+পদ্ম	🪷	Retained from the candidate map.
+পদ্মাসন	🧘	Retained from the candidate map.
+পদ্মাসনে	🧘	Lotus pose is represented directly.
+পনির	🧀	Mousetrap depicts a device rather than cheese.
+পপকর্ণ	🍿	Retained from the candidate map.
+পপার	🎉	Retained from the candidate map.
+পপিং	🍾	Retained from the candidate map.
+পবিত্র ঈদ মোবারক	🌙	Festivals and occasions.
+পয়লা বৈশাখ	🌸	Festivals and occasions.
+পয়সা	💰	Dollar sign is specifically foreign currency.
+পয়সার	🪙	Inflected money.
+পয়েন্ট	💯	Pointing with a finger fits a narrower use than a point or score.
+পরজীবী	🪱	Retained from the candidate map.
+পরমাণু	⚛️	Retained from the candidate map.
+পরশু	📅	Day-relative calendar cue.
+পরিচয়	🆔 🪪	Fingerprint is a sensitive ID method rather than general identity.
+পরিত্যক্ত	🏚️	Retained from the candidate map.
+পরিবহন	🚚 🚌	A flying saucer is not routine transportation.
+পরিবার	👪 🧑‍🧒 🧑‍🧑‍🧒	Retained from the candidate map.
+পরিবারের পাশে আছি	🤍	Care and condolences.
+পরিবারের প্রতি সমবেদনা	🕊️	Care and condolences.
+পরিশ্রান্ত	😩	Shocked cat does not suggest exhaustion.
+পরিস্কার	🧹	A broom is a useful cue for this common clean-spelling variant.
+পরী	🧚	Angel and elf are different supernatural beings.
+পরীক্ষা	📝 🧪 🥼	Retained from the candidate map.
+পরীক্ষায় শুভকামনা	🍀	Good wishes and sign-offs.
+পরীক্ষার শুভকামনা	🍀	Good wishes and sign-offs.
+পরে কথা হবে	👋	Good wishes and sign-offs.
+পরে দেখা হবে	👋	Good wishes and sign-offs.
+পর্কচপ	🥩	Retained from the candidate map.
+পর্ণমোচী	🌳	Retained from the candidate map.
+পর্বত	⛰️ 🏔️ 🌄	Retained from the candidate map.
+পর্বতারোহণ	🧗 🥾	Retained from the candidate map.
+পর্বতারোহী	🧗	Retained from the candidate map.
+পর্বতের	🌄	Mountain landscape fits the possessive.
+পলায়ন	🏃	Retained from the candidate map.
+পশ্চিম	⬅️	Southwest and northwest are different directions.
+পহেলা ফাল্গুন	🌼	Festivals and occasions.
+পহেলা বৈশাখ	🌸	Festivals and occasions.
+পা	🦵	Cooked poultry leg is an object-specific sense.
+পাঁচ	5️⃣	Five o'clock is a narrower phrase than five.
+পাঁচটা	🕔	Half past five is not five o'clock.
+পাঁরুটি	🍞	Retained from the candidate map.
+পাইরেট	🏴‍☠️	Parrot is only a pirate trope, not the pirate symbol itself.
+পাইলট	🧑‍✈️	Retained from the candidate map.
+পাউচ	👝	Retained from the candidate map.
+পাউন্ড	💷	Retained from the candidate map.
+পাউরুটি	🍞 🥖	Croissant is a different style from common sliced bread.
+পাওয়াররলিফটিং	🏋️	Retained from the candidate map.
+পাকিস্তান	🇵🇰	Retained from the candidate map.
+পাকিস্তানে	🇵🇰	Country flag on the locative name.
+পাখা	🪭 🪶	Fairy wing is a narrow wing association.
+পাখি	🐦 🕊️	Phoenix is a mythical special case of bird.
+পাখির	🪶	A feather is a direct cue for the inflected bird word.
+পাখিরা	🐦	Plural birds.
+পাখী	🐦	Retained from the candidate map.
+পাগড়ি	👳	Retained from the candidate map.
+পাগল	🤪	Retained from the candidate map.
+পাগলামো	🤪	Retained from the candidate map.
+পাচক	🧑‍🍳	Use the most direct everyday cue for this key.
+পাজল	🧩	Retained from the candidate map.
+পাজি	🖤 👿	Retained from the candidate map.
+পাঠানো	📤	An outgoing message or package fits পাঠানো in everyday chat.
+পাতা	🍃 🍁 🍂	Retained from the candidate map.
+পাতাক	🚩	Pride flag attached to generic flag misspelling may reveal or imply identity.
+পাতাঝরা	🍁	Fluttering leaf is broader than leaf fall.
+পাতাহীন	🪾	Bare tree directly cues this adjective.
+পাতিলেবু	🍋‍🟩	Retained from the candidate map.
+পাতিহাঁস	🦆	Goose is distinct from a domestic duck.
+পাত্র	🍯 🍲	A funeral urn narrows the vessel sense unusually.
+পাথর	🪨 💎	Curling stone requires a sport-specific reading.
+পাদুকা	🩴	Retained from the candidate map.
+পানি	💧	Retained from the candidate map.
+পানীয়	🧃 ☕ 🍷	Retained from the candidate map.
+পান্ডা	🐼	Retained from the candidate map.
+পাম	🌴 🥥	Retained from the candidate map.
+পামোনহা	🫔	Retained from the candidate map.
+পাম্প	⛽	Retained from the candidate map.
+পায়চারি	🚶	Walking person fits pacing.
+পায়রা	🕊️	Retained from the candidate map.
+পায়লট	🧑‍✈️	Use the most direct everyday cue for this key.
+পায়ে	🦶	Inflected foot.
+পায়ের	👣 🦶	Footprints and foot depict the inflected body word directly.
+পারকাশন	🪇	Retained from the candidate map.
+পারাপার	🚸	No pedestrians reverses the passage cue.
+পার্কিং	🅿️	Retained from the candidate map.
+পার্টি	🥳 🎉 👯	Retained from the candidate map.
+পার্ল	🦪	Bubble tea needs an unstated tapioca pearl phrase.
+পার্লার	💇	Retained from the candidate map.
+পার্স	👛 👜 👝	Retained from the candidate map.
+পাল	⛵	Sail is a direct alternate sense. Herds are less well served by a single bison.
+পালক	🪶 🦚	Retained from the candidate map.
+পাল্স	💓	Anatomical heart is the source rather than the pulse.
+পাশ করার অভিনন্দন	🎉	Celebrations and congratulations.
+পাশা	🎲	Retained from the candidate map.
+পাশে আছি	🫂	Care and condolences.
+পাসওয়ার্ড	🔑	Retained from the candidate map.
+পাসপোর্ট	🛂	Retained from the candidate map.
+পাস্তা	🍝	Retained from the candidate map.
+পাহাড়	⛰️	Retained from the candidate map.
+পাহারাদার	💂	Retained from the candidate map.
+পিঁপড়া	🐜	Retained from the candidate map.
+পিংপং	🏓	Retained from the candidate map.
+পিকআপ	🛻	Retained from the candidate map.
+পিকনিক	🧺	Retained from the candidate map.
+পিছনে	🔙 ⏪	A sun behind a cloud is a phrase association, not behind.
+পিজা	🍕	Retained from the candidate map.
+পিঠা	🥧	Retained from the candidate map.
+পিতা	👨‍🍼	Pita bread is an unrelated cross-language homograph.
+পিন	🧷 📌 📍	Retained from the candidate map.
+পিনাকিও	🤥	Retained from the candidate map.
+পিনাতা	🪅	Retained from the candidate map.
+পিনাদা	🪅	Retained from the candidate map.
+পিপড়ে	🐜	Retained from the candidate map.
+পিয়াঁতা	🪅	Retained from the candidate map.
+পিয়ানো	🎹	Retained from the candidate map.
+পিয়েরোগি	🥟	Retained from the candidate map.
+পিরিতি	❤️	Retained from the candidate map.
+পিল	💊	Retained from the candidate map.
+পিসি	💻	Retained from the candidate map.
+পিস্তল	🔫	Retained from the candidate map.
+পিৎজা	🍕	Retained from the candidate map.
+পুঁটলি	👝	Retained from the candidate map.
+পুজা	🛕	Retained from the candidate map.
+পুডল	🐩	Retained from the candidate map.
+পুডিং	🍮	Generic bowl is less recognizable than custard.
+পুতুল	🎎 🧸 🪆	Retained from the candidate map.
+পুনরাবৃত্তি	🔁	Retained from the candidate map.
+পুনরায়	🔁	These are familiar repeat or again cues.
+পুনরুজ্জীবন	🐦‍🔥	Retained from the candidate map.
+পুনর্জন্ম	🐦‍🔥	Retained from the candidate map.
+পুনর্জাগরণ	🐦‍🔥	Retained from the candidate map.
+পুনর্জীবন	🐦‍🔥	Retained from the candidate map.
+পুনর্ব্যবহার	♻️	Retained from the candidate map.
+পুরুষ	👨 🕺 👴	Retained from the candidate map.
+পুল	🏊	Billiards is a distinct sense and swimsuit only indirectly suggests a swimming pool.
+পুলকিত	😍	An excited or delighted face can cue this word.
+পুলিশ	👮 🚨 🚓	Retained from the candidate map.
+পুশপিন	📌	Map pin is not the same physical object.
+পূজা	🛕 🛐	Retained from the candidate map.
+পূজার শুভেচ্ছা	🌺	Festivals and occasions.
+পূজো	🌺	Festival or worship cue through flowers.
+পূর্ণবয়স্ক	🧑	Retained from the candidate map.
+পূর্ণিমা	🌕	Retained from the candidate map.
+পূর্ব	➡️ ↘️ ↗️	Retained from the candidate map.
+পৃথিবী	🌍	Retained from the candidate map.
+পৃষ্ঠা	📃 📄	Retained from the candidate map.
+পেঁচা	🦉	Retained from the candidate map.
+পেঁচানো	🌀	Calendar and notepad are unrelated to coiled or tangled.
+পেঁয়াজ	🧅	Retained from the candidate map.
+পেঁয়াজের	🧅	Inflected onion.
+পেংগুইন	🐧	Retained from the candidate map.
+পেঙ্গুইন	🐧	Retained from the candidate map.
+পেজার	📟	Retained from the candidate map.
+পেট্রি	🧫	Petri dish represents the borrowed label in lab contexts.
+পেন	🖊️ 🖋️ ✒️	Retained from the candidate map.
+পেনসিল	✏️	Retained from the candidate map.
+পেন্টিং	🎨 🖼️ 🖌️	Retained from the candidate map.
+পেন্সিল	✏️	Memo is indirect. Pencil glyph is direct.
+পেপার	📰 📄	Toilet paper and paperclips require specific objects.
+পেপারক্লিপ	📎	Retained from the candidate map.
+পেয়ালা	🍵	Teacup fits a common cup sense.
+পেশী	💪	Retained from the candidate map.
+পেস্ট্রি	🥧 🧇	Retained from the candidate map.
+পোকা	🦗 🪲	A worm is a colloquial creepy-crawly, but less direct than cricket or beetle.
+পোকামাকড়	🪳 🪰	Retained from the candidate map.
+পোড়া	🔥	Jellyfish does not indicate burned.
+পোড়ামাটি	🧱	Retained from the candidate map.
+পোরিজ	🥣	Retained from the candidate map.
+পোলট্রি	🍗	Retained from the candidate map.
+পোলো	🤽	Retained from the candidate map.
+পোশাক	👚	A crown and umbrella are not ordinary clothing.
+পোষাক	👕 👗	Lab coat is a narrow garment rather than পোশাক generally.
+পোস্ট	🏤 🏣	Flag fits marking a post only in a specialized digital workflow.
+পোস্টবক্স	📮 📭	Retained from the candidate map.
+পোস্টাল	📯	Retained from the candidate map.
+প্যাঁচা	🦉	Retained from the candidate map.
+প্যাকিং	🧳	Customs inspection does not mean packing.
+প্যাকেজ	📦	Retained from the candidate map.
+প্যাড	🗒️	Calendar pad is a specialized sense.
+প্যান	🥘 🍳	Retained from the candidate map.
+প্যানকেক	🥞	Retained from the candidate map.
+প্যান্ট	👖 🩳	Retained from the candidate map.
+প্যারাশুট	🪂	Retained from the candidate map.
+প্যারাসেইল	🪂	Retained from the candidate map.
+প্যালেট	🎨	Painter shows a user of the palette rather than the tool.
+প্যাস্ট্রি	🎂	Cake slice may fit the local bakery sense, while fish cake is unrelated.
+প্রকৃতিবিজ্ঞানী	🧑‍🔬	Use the neutral scientist despite one-sided CLDR coverage.
+প্রজাপতি	🦋	Retained from the candidate map.
+প্রজেক্টর	📽️	Retained from the candidate map.
+প্রণাম	🙏	Retained from the candidate map.
+প্রতিচ্ছায়া	🪞	Retained from the candidate map.
+প্রতিপালন	🪴	Retained from the candidate map.
+প্রতিফলিত	🪞	Retained from the candidate map.
+প্রতিবাদ	🪧	Retained from the candidate map.
+প্রতিবিম্ব	🪞	Retained from the candidate map.
+প্রতিরুপ	🪞	Retained from the candidate map.
+প্রত্যক্ষদর্শী	👁️‍🗨️	Retained from the candidate map.
+প্রত্যাখ্যান	🫷 🫸	Retained from the candidate map.
+প্রথম	🥇	Moon phases are unrelated to ordinal first.
+প্রদর্শন	🪧	Retained from the candidate map.
+প্রদীপ	🪔	Genie is a story association, not a lamp.
+প্রফেসর	🧑‍🏫	Use the person form for this gender-neutral occupation.
+প্রবণতা	📈 📉	Retained from the candidate map.
+প্রবাল	🪸	Retained from the candidate map.
+প্রমাণ	🧾	Retained from the candidate map.
+প্রশংসা	👏	Simple praise cue.
+প্রশ্ন	❓ ⁉️ ❔	Retained from the candidate map.
+প্রশ্নবোধক	❓ ❔	The question marks directly depict this word.
+প্রশ্বাস	🫁	Stethoscope is indirect for respiration.
+প্রসাধনী	💅 💄	Retained from the candidate map.
+প্রস্থান	🛫	Retained from the candidate map.
+প্রস্রবণ	♨️	Retained from the candidate map.
+প্রাচীর	🧱	Retained from the candidate map.
+প্রাণঢালা অভিনন্দন	🎉	Celebrations and congratulations.
+প্রাপ্তবয়স্ক	🧑 🧓	Adult with child is parenthood, not adulthood.
+প্রার্থনা	🤲 📿 🙇	Retained from the candidate map.
+প্রিটসেল	🥨	Retained from the candidate map.
+প্রিন্ট	🖨️	Paw prints are an animal-specific reading of printing.
+প্রিন্টার	🖨️	Retained from the candidate map.
+প্রিয়	❤️	A direct affection cue for dear or favorite.
+প্রিয়জন	❤️	Affection cue for loved one.
+প্রিয়তম	❤️	Affection cue.
+প্রিয়তমা	❤️	Affection cue.
+প্রেটজেল	🥨	Retained from the candidate map.
+প্রেম	❤️	Retained from the candidate map.
+প্রেমিক	❤️	Ordinary man does not specifically convey lover.
+প্রেমিকা	❤️	Retained from the candidate map.
+প্রেমের	💌	A love letter fits the inflected love word.
+প্রেরিত	📤	Retained from the candidate map.
+প্রোফেসি	🥠	Retained from the candidate map.
+প্লাগ	🔌	Retained from the candidate map.
+প্লানজার	🪠	Retained from the candidate map.
+প্লামবার	🧑‍🔧	Plunger depicts a tool rather than the worker.
+প্লাম্বার	🧑‍🔧	Use the most direct everyday cue for this key.
+প্লাশ	🧸	Retained from the candidate map.
+প্লিজ	🙏	Retained from the candidate map.
+প্লেট	🍽️	Retained from the candidate map.
+প্লেন	✈️	Pilot depicts a person, not the plane.
+প্ল্যাকার্ড	🪧	Retained from the candidate map.
+ফন্ডু	🫕	Retained from the candidate map.
+ফরেনসিক	🫆	Retained from the candidate map.
+ফরোয়ার্ড	▶️ ⏩	Retained from the candidate map.
+ফর্দ	📋	Retained from the candidate map.
+ফল	🥝 🍓 🍒	Retained from the candidate map.
+ফলাফেল	🧆 🥙	Retained from the candidate map.
+ফলের	🧃	Juice is a plausible association for the inflected fruit word.
+ফাঁকা	🫗 🫙	Retained from the candidate map.
+ফাঁড়ি	🪧	Retained from the candidate map.
+ফাঁদ	🪤	Retained from the candidate map.
+ফাঁদে	🪤	Trap directly cues this inflected word.
+ফাইল	📁 📂 🗃️	Retained from the candidate map.
+ফাউন্টেন	⛲	Fountain pen is an English compound, not fountain.
+ফাটাফাটি	🔥	Retained from the candidate map.
+ফায়ারট্রাক	🚒	Firefighter is a person, not a fire truck.
+ফায়ারফাইটার	🧑‍🚒	Use the most direct everyday cue for this key.
+ফায়ারবার্ড	🐦‍🔥	Retained from the candidate map.
+ফার্স্ট	🥇	Retained from the candidate map.
+ফাল্গুন	🌼	Seasonal flowers for the Bengali month.
+ফিঙ্গারপ্রিন্ট	🫆	Retained from the candidate map.
+ফিজিসিস্ট	🧑‍🔬	Retained from the candidate map.
+ফিতা	🎗️	Heart gift is a specific ribbon-bearing object.
+ফিনিক্স	🐦‍🔥	Phoenix emoji directly depicts the mythical bird, but the spelling is shared with names.
+ফিরে এসো	🫂	Good wishes and sign-offs.
+ফিল্ম	📽️ 🎞️ 🎦	Retained from the candidate map.
+ফিশিং	🎣	Otter is an animal that fishes, not fishing.
+ফিসফিস	🤫	Exhaling is distinct from whispering.
+ফিসফিসে	🤫	Quiet speech cue.
+ফুজি	🗻	Retained from the candidate map.
+ফুটবল	⚽ 🏈 🏉	Retained from the candidate map.
+ফুটবলে	⚽	Inflected sport.
+ফুটি	🍈	Retained from the candidate map.
+ফুল	🌸 🌼 🥀	Retained from the candidate map.
+ফুলঝুড়ি	🎇	Retained from the candidate map.
+ফুলের	🌸	Retained from the candidate map.
+ফুসফুস	🫁	Retained from the candidate map.
+ফেরি	⛴️	Retained from the candidate map.
+ফেরিস	🎡	Retained from the candidate map.
+ফেরেশতা	👼	Retained from the candidate map.
+ফোঁটা	💧 💦 ☔	Retained from the candidate map.
+ফোন	📱 🤙 📴	Retained from the candidate map.
+ফোনটা	📱	Phone plus colloquial determiner.
+ফোনে	📱	Inflected phone.
+ফোয়ারা	⛲	Retained from the candidate map.
+ফোল্ডার	📁 📂	Retained from the candidate map.
+ফ্যাক্টরি	🏭	Factory worker depicts a person when the building is already present.
+ফ্যাক্স	📠	Retained from the candidate map.
+ফ্যান্টাসি	🐦‍🔥	Retained from the candidate map.
+ফ্যালাফেল	🧆	Retained from the candidate map.
+ফ্রক	👗	Retained from the candidate map.
+ফ্রাই	🍟 🍳	Retained from the candidate map.
+ফ্রিসবি	🥏	Retained from the candidate map.
+ফ্রিস্টাইল	🏊	Retained from the candidate map.
+ফ্রী	🆓	The FREE button is a direct cue for this spelling of free.
+ফ্রেম	🎞️ 🖼️ 🪟	Retained from the candidate map.
+ফ্র্যাঙ্কফার্টার	🌭	Retained from the candidate map.
+ফ্লপি	💾	Retained from the candidate map.
+ফ্লেমিঙ্গো	🦩	Retained from the candidate map.
+ফ্ল্যাগ	🚩	Gender-identity flag is an unwarranted default for ordinary flag.
+ফ্ল্যাটব্রেড	🫓	Retained from the candidate map.
+ফ্ল্যাশ	🔦 📸	Retained from the candidate map.
+বঁড়শি	🪝	Retained from the candidate map.
+বই	📚 📖 📕	Retained from the candidate map.
+বইটা	📖	Book plus colloquial determiner.
+বইয়ের	📖	Book possessive.
+বউ	👰	Retained from the candidate map.
+বক্তব্যের	💬	Speech bubble is a useful cue for the inflected address or statement.
+বক্তৃতা	💬 🗨️	Retained from the candidate map.
+বক্স	🗃️ 🧰	Checkbox fits only a specialized compound.
+বক্সিং	🥊	Retained from the candidate map.
+বজ্রপাত	⛈️ 🌩️	Retained from the candidate map.
+বড়দিন	🎄 🎅	Use the most direct everyday cue for this key.
+বড়দিনের শুভেচ্ছা	🎄	Festivals and occasions.
+বড়লোক	💰	Euro banknote is an arbitrary currency for wealthy.
+বড়শি	🪝	Retained from the candidate map.
+বড়ি	💊	Retained from the candidate map.
+বডিবিল্ডার	🏋️	Retained from the candidate map.
+বন	🌳	A kidney bean does not mean forest.
+বনভোজন	🧺	Retained from the candidate map.
+বনাম	🆚	Retained from the candidate map.
+বন্দুক	🔫	Retained from the candidate map.
+বন্ধ	🔒 📕 🌂	Retained from the candidate map.
+বন্ধন	🫂 🪢	Retained from the candidate map.
+বন্ধুত্ব	🫂	Retained from the candidate map.
+বন্ধুত্বের	🤝	Inflected friendship.
+বন্ধুদের	🫂	Friends in the common possessive or plural form.
+বন্ধুবান্ধব	🫂	Group affection cue for friends.
+বন্ধুর	🫂	Inflected friend in the social sense.
+বমনরত	🤮	Vomiting face directly depicts the participle.
+বমি	🤢 🤮	Retained from the candidate map.
+বমিভাব	🤢	Nausea expressed directly.
+বয়ন	🧶	Retained from the candidate map.
+বয়স্ক	👴 🧓 👵	Retained from the candidate map.
+বরফ	❄️	Retained from the candidate map.
+বরফের	🧊	Ice cube directly fits the inflected ice word.
+বর্গক্ষেত্র	🟥 🟧 🟨	Retained from the candidate map.
+বর্গাকার	🔲	ID and Japanese service charge symbols do not convey square geometry.
+বর্গাকৃতি	◼️	Retained from the candidate map.
+বর্ণমালা	🔤	Retained from the candidate map.
+বর্ধনশীল	📈	Hearts and a pawn do not express growth or development.
+বর্ষা	🌧️	Retained from the candidate map.
+বল	⚽	Confetti and rice balls both require specific borrowed phrases.
+বলপেন	🖊️	Retained from the candidate map.
+বলো	💬	Giving gesture and surprise do not express tell me.
+বল্টু	🔩	Retained from the candidate map.
+বসন্ত	🌸 🪻	Retained from the candidate map.
+বসন্তে	🌼	Flowers signal the inflected spring word.
+বসা	🧘	A seated person gives a direct sitting cue.
+বসার	💺 🪑	Seats directly fit sitting in phrases like বসার জায়গা.
+বহির্গামী	📩	Retained from the candidate map.
+বাঁকানো	🪝	Flexed muscle and knot narrow the literal bending cue.
+বাঁচানো	🛟	Life ring is a good saving or rescue cue.
+বাঁদর	🐒 🙈 🙊	Retained from the candidate map.
+বাঁদরের	🐵	Monkey face fits the literal possessive animal term.
+বাঁদিকে	⬅️	Punch and search do not signal a left direction.
+বাঁদুর	🦇	Retained from the candidate map.
+বাঁধা	🪢	Gift ribbon and empty nest are phrase associations rather than tied or impeded.
+বাঁধাকপি	🥬	Retained from the candidate map.
+বাঁশি	🪈	Party face and exhale do not depict flute or whistle.
+বাংলা নববর্ষের শুভেচ্ছা	🌸	Festivals and occasions.
+বাংলাদেশ	🇧🇩	Retained from the candidate map.
+বাংলাদেশি	🇧🇩	Country flag on nationality.
+বাংলাদেশী	🇧🇩	Alternate nationality spelling.
+বাংলাদেশে	🇧🇩	Country flag on the locative name.
+বাংলাদেশের	🇧🇩	Retained from the candidate map.
+বাই বাই	👋	Good wishes and sign-offs.
+বাইছে	🚣	Rowing glyph closely fits the verb.
+বাইসন	🦬	Retained from the candidate map.
+বাইসাইকেল	🚲 🚴	No bicycles contradicts the ordinary bicycle cue.
+বাইসেপ	💪	Retained from the candidate map.
+বাইসেপস	💪	Flexed arm depicts the biceps directly.
+বাক্স	🍱 🎁	Checkbox requires a UI context.
+বাগদা	🍤	Shrimp directly fits the common bagda prawn.
+বাগদান	💍	Retained from the candidate map.
+বাগদানের শুভেচ্ছা	💍	Celebrations and congratulations.
+বাগান	🏡 🪴	An ant is arbitrary in a garden.
+বাঘ	🐯 🐅	Retained from the candidate map.
+বাঘের	🐯	Tiger face fits the possessive animal form.
+বাচ্চা	🧒 👶	Angel is an endearment rather than the literal child.
+বাজনা	🎻 🪕	Retained from the candidate map.
+বাজানো	🪘	Drum fits the ordinary playing-an-instrument sense.
+বাজার	🛒	Retained from the candidate map.
+বাজি	🧨 🎆 🎇	Retained from the candidate map.
+বাজে	🗑️	Black heart can signal affection, so it makes an ambiguous cue for bad.
+বাটি	🍜 🥣	Retained from the candidate map.
+বাড়ি	🏠 🏡 🏘️	Retained from the candidate map.
+বাড়ী	🏠	Retained from the candidate map.
+বাতায়ন	🪟	Retained from the candidate map.
+বাতাস	🌬️	Windows admit air but do not denote it.
+বাতাসের	🍃	Leaves moving in wind cue the inflected wind word.
+বাতি	💡 🪔	Couch-and-lamp and siren are narrower than lamp.
+বাতিল	❌ ✖️	Retained from the candidate map.
+বাথটব	🛁 🛀	Retained from the candidate map.
+বাথরুম	🚾	A toothbrush is a particular item found in a bathroom.
+বাদলা	🌧️	Common overcast and rainy weather term.
+বাদাম	🌰 🥜	Retained from the candidate map.
+বাদামি	🟤 🤎	An arbitrary brown mushroom is weaker than the brown circle or square.
+বাদুড়	🦇	Retained from the candidate map.
+বাদুর	🦇	Retained from the candidate map.
+বাদ্য	🪕	A musical instrument is a natural literal cue.
+বাধা	🚧	Retained from the candidate map.
+বানর	🐒	Retained from the candidate map.
+বাবল	🫧	The compound bubble tea and witness speech icon miss the ordinary bubble sense.
+বাবা দিবসের শুভেচ্ছা	🤍	Festivals and occasions.
+বাবা হয়েছো	🤍	Celebrations and congratulations.
+বাবুশকা	🪆	Retained from the candidate map.
+বাম	⬅️ ◀️ 🫲	Retained from the candidate map.
+বামদিকে	🫲	Retained from the candidate map.
+বামে	👈	Left-point hand depicts the direction directly.
+বায়োলজিস্ট	🧑‍🔬	Retained from the candidate map.
+বায়োহ্যাজার্ড	☣️	Retained from the candidate map.
+বারবেল	🏋️	Retained from the candidate map.
+বারোটা	🕛	Half past twelve is not twelve o'clock.
+বার্গার	🍔	Leafy greens do not depict a burger.
+বার্ডআই	🏸	Retained from the candidate map.
+বার্থডে	🎂	Balloon is a generic party cue relative to birthday cake.
+বার্ষিকী	💐	Retained from the candidate map.
+বালক	👦	Adult feeding a baby does not mean boy.
+বালতি	🪣	Retained from the candidate map.
+বালি	⏳ ⌛ 🏜️	Retained from the candidate map.
+বালিঘড়ি	⌛ ⏳	Retained from the candidate map.
+বাল্ব	💡	Retained from the candidate map.
+বাষ্প	♨️	Steam locomotive needs a particular vehicle.
+বাষ্পস্নান	🧖	Retained from the candidate map.
+বাস	🚌 🚍 🚎	Retained from the candidate map.
+বাসা	🏠 🛖	A nest is an animal's home. Weak for the ordinary residence sense.
+বাস্কেটবল	🏀 ⛹️	Retained from the candidate map.
+বাহ	👏 👌	Retained from the candidate map.
+বাহবা	👏	Applause for praise.
+বি	🅱️ 🆎 🔡	Retained from the candidate map.
+বিউটিপার্লার	💇	Retained from the candidate map.
+বিকিনি	👙	Retained from the candidate map.
+বিগফুট	🫈	Retained from the candidate map.
+বিচলিত	😟	Lip biting can read as flirtation, not necessarily distress.
+বিচার	♎	Scales are a useful symbol of judgment or justice.
+বিচারক	🧑‍⚖️	Use the most direct everyday cue for this key.
+বিচারপতি	🧑‍⚖️	Retained from the candidate map.
+বিছানা	🛏️	Retained from the candidate map.
+বিছানায়	🛌	Bed sleeper fits this locative form.
+বিজয় দিবসের শুভেচ্ছা	🇧🇩	Festivals and occasions.
+বিজয়ী	🏆	The huffing face is easily read as anger, not winning.
+বিজয়ের অভিনন্দন	🏆	Celebrations and congratulations.
+বিজ্ঞ	🦉	Retained from the candidate map.
+বিজ্ঞপ্তি	🪧	Retained from the candidate map.
+বিজ্ঞান	🔬 🦠 🧪	Retained from the candidate map.
+বিজ্ঞানী	🧑‍🔬 🥼	Use the most direct everyday cue for this key.
+বিড়াল	🐱 🐈 😸	Retained from the candidate map.
+বিড়ালের	🐱	Cat face is a direct cue for the inflected cat word.
+বিতর্ক	💬	Use the most direct everyday cue for this key.
+বিদায়	👋 🫂	Retained from the candidate map.
+বিদায় বন্ধু	👋	Good wishes and sign-offs.
+বিদায়ের	👋	Inflected farewell.
+বিদ্যার্থী	🧑‍🎓	Retained from the candidate map.
+বিদ্যুৎ	⚡ 🔌 🌩️	Retained from the candidate map.
+বিনস	🫘	Pea pod is a different kind of legume, less recognizable as beans.
+বিনামূল্যে	🆓	Japanese sign expresses availability, not free of charge.
+বিনিময়	💱	Retained from the candidate map.
+বিপদ	⚠️	Use the most direct everyday cue for this key.
+বিপদজনক	⚠️	Biohazard is one danger, while a general warning fits more uses.
+বিপরীত	◀️ 🔄	Retained from the candidate map.
+বিপরীতের	🔄	Opposed or rotating arrows are useful for the inflection.
+বিবর্তন	🧬	Retained from the candidate map.
+বিবাহ	💍	Church wedding and bride are narrower, potentially imposing one ceremony or participant.
+বিবাহবার্ষিকী	💐	Flowers for a wedding anniversary.
+বিবাহবার্ষিকীর শুভেচ্ছা	💐	Celebrations and congratulations.
+বিবাহিত	💍	Retained from the candidate map.
+বিবাহের	💍	Use the most direct everyday cue for this key.
+বিবাহের শুভেচ্ছা	💍	Celebrations and congratulations.
+বিব্রত	🫢	Retained from the candidate map.
+বিভক্ত	🈹	Folder divisions are a narrow sense of divided.
+বিভাজন	➗	Retained from the candidate map.
+বিভার	🦫	Retained from the candidate map.
+বিভ্রান্ত	😕 😵‍💫 🫤	Retained from the candidate map.
+বিভ্রান্তিকর	🌀	Retained from the candidate map.
+বিমান	✈️ 🛫 🛩️	Retained from the candidate map.
+বিমুগ্ধ	🤩	Peeking face cues fear or embarrassment rather than enthrallment.
+বিয়ার	🍻	Bear and teddy bear are cross-language homophones for beer in ordinary Bangla.
+বিয়ারের	🍺	Beer glass or mugs fit the inflected drink.
+বিয়ে	💍 💎	Retained from the candidate map.
+বিয়েবাড়ি	💍	Wedding gathering rather than an ordinary address.
+বিয়ের	💍	Retained from the candidate map.
+বিয়ের শুভেচ্ছা	💍	Celebrations and congratulations.
+বিয়োগ	➖	Retained from the candidate map.
+বিরক্ত	😒 😤	Swearing face is stronger than ordinary annoyance.
+বিরক্তি	😒	Facepalm conveys acute embarrassment more than ordinary annoyance.
+বিরক্তিকর	😒	Annoyance rather than explicit swearing.
+বিরক্তিতে	😒	Inflected annoyance.
+বিরতি	⏸️ ⏯️	Retained from the candidate map.
+বিরাট	🦣	Retained from the candidate map.
+বিরিয়ানি	🍛	Retained from the candidate map.
+বিরিয়ানী	🍛	Retained from the candidate map.
+বিরোধ	🤼	Retained from the candidate map.
+বিলবেরি	🫐	Retained from the candidate map.
+বিলম্বিত জন্মদিনের শুভেচ্ছা	🎂	Celebrations and congratulations.
+বিলাই	🐱	Retained from the candidate map.
+বিলাইটা	🐱	Colloquial Bangladesh cat plus determiner.
+বিলাইয়ের	🐱	Inflected colloquial cat.
+বিলিয়ার্ড	🎱	Retained from the candidate map.
+বিল্ডিং	🏢 🏗️ 🏛️	Retained from the candidate map.
+বিশাল	🦣	Retained from the candidate map.
+বিশ্বজনীন	🌐	Infinity differs from universal.
+বিষণ্ণ	😔 🙍 🥹	Retained from the candidate map.
+বিষণ্ন	😔	Common spelling for a subdued mood.
+বিষ্টি	🌧️	Retained from the candidate map.
+বিস্ফোরক	🧨	Retained from the candidate map.
+বিস্ফোরণ	💥	Mind blown is the figurative reaction, not the explosion itself.
+বিস্ময়	😲 🫢 🫪	Retained from the candidate map.
+বিস্ময়বোধক	❗ ‼️ ⁉️	Retained from the candidate map.
+বিস্মিত	😯	The surprised face fits this adjective.
+বীচ	🏖️	A surfer depicts a specific activity on a beach.
+বীজ	🫘	Beans are a concrete edible seed, with a broader seedling cue available.
+বীণা	🪉	Retained from the candidate map.
+বীভার	🦫	Retained from the candidate map.
+বুকমমার্ক	🔖	Use the most direct everyday cue for this key.
+বুকমার্ক	🔖 📑	Retained from the candidate map.
+বুট	👢 🥾	Person in tuxedo is unrelated to boots.
+বুটজুতো	🥾	Retained from the candidate map.
+বুড়ো	👴	Neither finger heart nor thumbs up denotes an old person.
+বুদবুদ	🫧	Speech bubble is a metaphorical bubble rather than actual bubbles.
+বুদ্ধ পূর্ণিমার শুভেচ্ছা	🪷	Festivals and occasions.
+বুদ্ধি	🧠	Retained from the candidate map.
+বুদ্ধিমত্তা	🧠	Retained from the candidate map.
+বুদ্ধিমান	🧠	Nerd icon stereotypes ordinary intelligence.
+বুদ্বুদ	🫧	Speech and thought bubbles are specific graphical concepts. Actual bubbles have a direct emoji.
+বুনা	🧶	Retained from the candidate map.
+বুম	💥	Retained from the candidate map.
+বুমেরাং	🪃	Retained from the candidate map.
+বুমের্যাঙ	🪃	Retained from the candidate map.
+বুরিটো	🌯	Retained from the candidate map.
+বুল	🐂	Bullseye is a compound, not bull.
+বুল্সআই	🎯	Retained from the candidate map.
+বৃত্ত	🔴 🔵 ⚫	Retained from the candidate map.
+বৃদ্ধ	👴	Female elder is a different inflected gender form, বৃদ্ধা.
+বৃদ্ধি	📈 💹	Retained from the candidate map.
+বৃশ্চিক	🦂	Scorpio is a secondary zodiac sense.
+বৃশ্চিকরাশি	🦂	Retained from the candidate map.
+বৃষ	♉	Retained from the candidate map.
+বৃষরাশি	🐂	Retained from the candidate map.
+বৃষ্টি	🌧️	Retained from the candidate map.
+বৃষ্টিতে	🌧️	Rain inflection.
+বৃষ্টিপাত	🌧️	Direct rain cue.
+বৃষ্টিভেজা	🌧️	Rain-soaked adjective.
+বৃষ্টির	☔	Umbrella is a useful rain cue for the possessive form.
+বেকন	🥓	Palm-up gesture is unrelated to bacon.
+বেকারি	🥯 🧁	Retained from the candidate map.
+বেগুন	🍆	Retained from the candidate map.
+বেগুনি	💜 🪻	Retained from the candidate map.
+বেগুনী	🟣 🟪 💜	Retained from the candidate map.
+বেগেল	🥯	Retained from the candidate map.
+বেড়াল	🐱 🐈‍⬛	Retained from the candidate map.
+বেড়ালের	🐱	Inflected cat.
+বেতন	💵	Retained from the candidate map.
+বেদনা	🥲	Retained from the candidate map.
+বেদনার্ত	😧	Retained from the candidate map.
+বেন্টো	🍱	Retained from the candidate map.
+বেন্তো	🍱	Bento box visually depicts the loanword.
+বেবি	👶	Chick and auto rickshaw are arbitrary for a baby.
+বেয়ারা	🛎️	Retained from the candidate map.
+বেরি	🍓 🫐	Retained from the candidate map.
+বেল	🔔 🛎️	Muted bell negates the ordinary bell cue.
+বেলচা	🪏	Retained from the candidate map.
+বেলপেপার	🫑	Bell pepper is the exact food cue.
+বেলুন	🎈	Thought and speech bubbles are different senses of balloon in English.
+বেসবল	⚾	Retained from the candidate map.
+বেস্ট অব লাক	🍀	Good wishes and sign-offs.
+বেস্টফ্রেন্ড	🫂	Two women narrow the gender-neutral best-friend term.
+বেস্টী	🫂	Dancers narrow friendship to a specific paired role.
+বেহালা	🎻	Retained from the candidate map.
+বৈজ্ঞানিক	🧑‍🔬	Retained from the candidate map.
+বৈঠা	🚣	Rowing depicts use of an oar rather than the oar alone.
+বৈশাখ	🌸	Retained from the candidate map.
+বৈশাখে	🌸	Seasonal flower cue for the inflection.
+বৈশাখের শুভেচ্ছা	🌸	Festivals and occasions.
+বোট	🚣	Retained from the candidate map.
+বোতল	🍼 🧴 🍾	Retained from the candidate map.
+বোতাম	🅰️ 🅾️ ▶️	Retained from the candidate map.
+বোন	👭	Retained from the candidate map.
+বোনা	🧶	Retained from the candidate map.
+বোমা	💣 🧨	Retained from the candidate map.
+বোরিং	🥱	Plant is unrelated to boring.
+বোলিং	🎳	Retained from the candidate map.
+বোল্ট	🔩	Retained from the candidate map.
+বৌদ্ধ	☸️	Retained from the candidate map.
+বৌদ্ধধর্ম	🪷	Retained from the candidate map.
+ব্যথা	😢	Retained from the candidate map.
+ব্যথায়	😣	Inflected pain.
+ব্যবসা	📈 🕴️ 👨‍💼	Retained from the candidate map.
+ব্যাং	🏦	Frog and exclamation marks are unrelated to a bank or the usual loan spelling.
+ব্যাংক	🏦	Retained from the candidate map.
+ব্যাকটেরিয়া	🦠 🧫	Retained from the candidate map.
+ব্যাকপ্যাক	🎒	Retained from the candidate map.
+ব্যাকপ্যাকিং	🎒	Boots indicate hiking but omit the backpack, the direct cue.
+ব্যাগ	👝 🛍️	Money bag specifically implies cash.
+ব্যাগাট	🥖	Retained from the candidate map.
+ব্যাগেজ	🛅 🛄	Retained from the candidate map.
+ব্যাগ্যাট	🥖	Retained from the candidate map.
+ব্যাঙ	🐸	Retained from the candidate map.
+ব্যাঙ্ক	🏦 💸 💵	Retained from the candidate map.
+ব্যাঙ্কনোট	💵 💴 💶	Retained from the candidate map.
+ব্যাজ	📛 🏵️	Retained from the candidate map.
+ব্যাজার	🦡	Retained from the candidate map.
+ব্যাঞ্জো	🪕	Retained from the candidate map.
+ব্যাট	🏏	Retained from the candidate map.
+ব্যাটম্যান	🦸	Retained from the candidate map.
+ব্যাটারি	🔋 🪫	Retained from the candidate map.
+ব্যাডমিন্টন	🏸	Retained from the candidate map.
+ব্যাণ্ডেজ	🩹	Retained from the candidate map.
+ব্যাথা	🥲	Crutch implies a mobility injury for ordinary pain.
+ব্যানার	🏳️	A Tanabata tree does not denote an ordinary banner.
+ব্যান্ডেজ	🩹 🤕	Retained from the candidate map.
+ব্যাপার না	👍	Everyday expressions.
+ব্যায়াম	🏋️ 💪	Sweating is a symptom, not exercise generally.
+ব্যালট	🗳️ ☑️	Ballot box directly depicts voting. Put it ahead of a checkbox.
+ব্যালে	🧑‍🩰 🩰	Retained from the candidate map.
+ব্যালেন্স	⚖️	Juggler illustrates one type of physical balance.
+ব্যালের	🩰	Ballet shoes directly match this inflection.
+ব্রডব্যান্ড	🛜	Retained from the candidate map.
+ব্রন্টোসরাস	🦕	Retained from the candidate map.
+ব্রাকিয়োসরাস	🦕	Retained from the candidate map.
+ব্রাশ	🪥 🖌️	Retained from the candidate map.
+ব্রাস	🪊	Retained from the candidate map.
+ব্রিফকেস	💼	Retained from the candidate map.
+ব্রেইন	🧠	Retained from the candidate map.
+ব্রেকফাস্ট	🥣 🧇	Retained from the candidate map.
+ব্রেড	🍞	Sandwich and flatbread are narrower than general bread.
+ব্রোঞ্জ	🥉	Retained from the candidate map.
+ব্লজম	🌸	Blossom image matches the intended loanword.
+ব্লসম	🌸	Blossom glyph fits the English loan.
+ব্লু	💙	Blueberries illustrate only one blue object.
+ব্লুবেরি	🫐	Retained from the candidate map.
+ব্লুবোনেট	🪻	Retained from the candidate map.
+ব্লোফিশ	🐡	Retained from the candidate map.
+ভবঘুরে	🚶	Retained from the candidate map.
+ভবন	🏢	The worker represents construction, not the building.
+ভবিষ্যদ্বাণী	🥠	Retained from the candidate map.
+ভয়	😨	Retained from the candidate map.
+ভয় পেও না	🫂	Care and condolences.
+ভয়ংকর	😱 🧟	Retained from the candidate map.
+ভয়ঙ্কর	😱	Teasing tongue-out face does not convey frightening.
+ভয়ানক	😨	Fear response.
+ভয়ার্ত	😨	Fearful face directly suits this emotional adjective.
+ভয়ে	😨	Inflection for fear.
+ভর্তি হওয়ার অভিনন্দন	🎉	Celebrations and congratulations.
+ভলিউম	🔉	Retained from the candidate map.
+ভলিবল	🏐	Retained from the candidate map.
+ভল্লুক	🐻	Polar bear is a specific species.
+ভাইরাস	🦠	Mosquito transmits some viruses. It is not a virus.
+ভাগ	➗	A nauseated face for division or a share can signal disgust at an ordinary topic.
+ভাগ্য	🤞	Retained from the candidate map.
+ভাগ্যের	🤞	Crossed fingers fits the possessive luck form.
+ভাঙা	⛓️‍💥 💔	Retained from the candidate map.
+ভাঙ্গা	💔 ⛓️‍💥	Retained from the candidate map.
+ভাজা	🍤 🍳 🍟	Retained from the candidate map.
+ভাজাভুজি	🍟	Retained from the candidate map.
+ভাত	🍚	Curry rice is a particular dish and rice cracker is not cooked rice.
+ভাত খেয়েছো	🍚	Everyday expressions.
+ভাপানো	♨️ 🍜	Retained from the candidate map.
+ভাবনা	💭	Retained from the candidate map.
+ভাবলেশহীন	😑 😐 😶	Retained from the candidate map.
+ভাবশূন্য	😑	Retained from the candidate map.
+ভায়োলিন	🎻	Retained from the candidate map.
+ভার	🏋️	Retained from the candidate map.
+ভারত	🇮🇳	Retained from the candidate map.
+ভারতে	🇮🇳	Country flag on the locative name.
+ভারসাম্য	⚖️ ♎	Retained from the candidate map.
+ভারি	🪨	Retained from the candidate map.
+ভারোত্তোলক	🏋️	Retained from the candidate map.
+ভারোত্তোলনকারী	🏋️	Retained from the candidate map.
+ভাল থাকুন	🫂	Good wishes and sign-offs.
+ভাল থেকো	🫂	Good wishes and sign-offs.
+ভালকান	🖖	Retained from the candidate map.
+ভালবাসছি	❤️	Common alternate spelling.
+ভালবাসতে	❤️	Alternate infinitive spelling.
+ভালবাসা	❤️	Retained from the candidate map.
+ভালবাসায়	❤️	Direct affection for the alternate spelling.
+ভালবাসার	❤️	Direct affection for the alternate spelling.
+ভালবাসি	❤️	Retained from the candidate map.
+ভালবাসে	❤️	Common alternate spelling.
+ভালবাসো	❤️	Common alternate spelling.
+ভাললাগা	😊	Joined alternate spelling.
+ভালুক	🐻	Koala is a different animal from bear.
+ভালো	👍	A superhero is a character, not a general good.
+ভালো করে যেও	🤍	Good wishes and sign-offs.
+ভালো ঘুম হোক	😴	Greetings and daily routine.
+ভালো থাকুন	🫂	Good wishes and sign-offs.
+ভালো থাকো	🫂	Good wishes and sign-offs.
+ভালো থেকো	🫂	Good wishes and sign-offs.
+ভালো লাগছে	😊	Everyday expressions.
+ভালো লাগলো	😊	Everyday expressions.
+ভালো হয়েছে	👍	Celebrations and congratulations.
+ভালোবাসছি	❤️	Common present affection.
+ভালোবাসতাম	❤️	Past first-person affection.
+ভালোবাসতে	❤️	Infinitive of love.
+ভালোবাসতো	❤️	Past habitual affection.
+ভালোবাসবো	❤️	Common first-person future form.
+ভালোবাসলাম	❤️	Common first-person past form.
+ভালোবাসা	❤️	Retained from the candidate map.
+ভালোবাসা দিবসের শুভেচ্ছা	❤️	Festivals and occasions.
+ভালোবাসা রইল	❤️	Everyday expressions.
+ভালোবাসায়	❤️	Direct affection for this inflection.
+ভালোবাসার	❤️	Direct affection for this inflection.
+ভালোবাসি	❤️	Retained from the candidate map.
+ভালোবাসে	❤️	Common third-person form.
+ভালোবাসেন	❤️	Common polite inflection.
+ভালোবাসো	❤️	Direct affection.
+ভালোবেসে	❤️	Common affection participle.
+ভালোবেসেছি	❤️	Common first-person form.
+ভালোলাগা	😊	Joined affection or enjoyment expression.
+ভাষা শহীদদের শ্রদ্ধা	🌸	Festivals and occasions.
+ভাসমান	🛟 🫧 🕴️	Retained from the candidate map.
+ভিএচইএস	📼	Retained from the candidate map.
+ভিটামিন	💊	Orange only stands for a specific source of vitamin C.
+ভিডিও	📹 📼	Game controller is a video-game phrase association.
+ভিনগ্রহবাসী	👽	UFO is a craft rather than its occupant.
+ভিলেন	🦹	Retained from the candidate map.
+ভীত	😨 😱 🫢	Retained from the candidate map.
+ভীতিকর	😨	Zombie is one example of frightening, not a general emotion cue.
+ভীতিজনক	😱 😨	Retained from the candidate map.
+ভুট্টা	🌽	Retained from the candidate map.
+ভুট্টার	🌽	Corn cob matches the inflected word directly.
+ভুল	❌	Retained from the candidate map.
+ভূট্টা	🌽	Retained from the candidate map.
+ভূত	👻	Retained from the candidate map.
+ভূমিকম্প	🫨	Stop sign is neither earthquake nor shaking.
+ভেঁপু	🎺	Retained from the candidate map.
+ভেংচানো	😬	Retained from the candidate map.
+ভেঙে পড়ো না	🫂	Care and condolences.
+ভেজা	💧	Generic water cue for wet.
+ভেড়া	🐑 🐏	Retained from the candidate map.
+ভেড়ী	🐑	Retained from the candidate map.
+ভোঁদড়	🦦	Retained from the candidate map.
+ভোল্টেজ	⚡	Retained from the candidate map.
+ভ্যাকসিন	💉	Retained from the candidate map.
+ভ্যাম্পায়ার	🧛	Retained from the candidate map.
+ভ্যালেন্টাইন	💝	Retained from the candidate map.
+ভ্রমণে	🧳	Travel cue in the inflection.
+ভ্রু	🤨	Disguise and pouting do not depict eyebrows.
+মই	🪜	Retained from the candidate map.
+মকর	♑ 🐐	Retained from the candidate map.
+মগ	🍺	Clinking beers requires an unstated drink.
+মগজ	🧠	Retained from the candidate map.
+মজা	😄	Retained from the candidate map.
+মজা করছি	😄	Everyday expressions.
+মজা করলাম	😄	Everyday expressions.
+মটর	🫛	Motor scooter is an unrelated English motor reading.
+মটরশুটি	🫛	Retained from the candidate map.
+মটরসাইকেল	🏍️	Retained from the candidate map.
+মণি	💎	Retained from the candidate map.
+মতবিরোধ	🫯	Retained from the candidate map.
+মদ	🍹	Retained from the candidate map.
+মদের	🍷 🥃	Wine or liquor glasses match the possessive beverage word.
+মধু	🍯 🐝	The honey pot depicts honey itself more directly than the bee.
+মন	💕	Retained from the candidate map.
+মন খারাপ	😔	Care and condolences.
+মন ভালো	😊	Everyday expressions.
+মনখারাপ	😔	Joined everyday expression for sadness.
+মনমরা	😔	Retained from the candidate map.
+মনস্টার	👾	Game monster fits this borrowed term, broader than an ordinary animal.
+মনে নিও না	🤍	Everyday expressions.
+মনে পড়ছে	🫂	Everyday expressions.
+মনের	💭	Inflected mind cue without imposing a mood.
+মনোরেল	🚝	Retained from the candidate map.
+মন্ত্র	🪄	Retained from the candidate map.
+মন্দির	🛕 ⛩️	A synagogue is ordinarily সিনাগগ or ইহুদি উপাসনালয়, not the default sense here.
+মমো	🥟	Retained from the candidate map.
+ময়লা	🚮 🗑️	Retained from the candidate map.
+ময়শ্চারাইজার	🧴	Retained from the candidate map.
+ময়ূর	🦚	Retained from the candidate map.
+ময়ূরী	🦚	Retained from the candidate map.
+ময়ূরের	🦚	Peacock directly fits the possessive.
+মরিচ	🌶️ 🫑	Retained from the candidate map.
+মরুভুমি	🏜️	Retained from the candidate map.
+মরুভূমি	🌵 🏜️	An island or beach is not a desert.
+মর্মাহত	😔 💔	Surprise or mind blown can be positive and miss emotional hurt.
+মশলা	🧄 🫚 🧂	Retained from the candidate map.
+মশা	🦟	Retained from the candidate map.
+মশাল	🔦	Retained from the candidate map.
+মসজিদ	🕌	Retained from the candidate map.
+মস্তিষ্ক	🧠	Retained from the candidate map.
+মহাকাশচারী	🧑‍🚀	Retained from the candidate map.
+মহাকাশযাত্রী	🧑‍🚀	Use the neutral astronaut despite one-sided CLDR coverage.
+মহান বিজয় দিবস	🇧🇩	Festivals and occasions.
+মহান স্বাধীনতা দিবস	🇧🇩	Festivals and occasions.
+মহিলা	👩	Pregnancy unnecessarily narrows a generic word for woman.
+মহিষ	🐃	Taurus and American bison are different referents from buffalo.
+মা দিবসের শুভেচ্ছা	💐	Festivals and occasions.
+মা শা আল্লাহ	🤲	Celebrations and congratulations.
+মা হয়েছো	🤍	Celebrations and congratulations.
+মাংশ	🥩	Bacon is a specific meat not a good generic option in Bangladesh.
+মাংশের	🥩	Cut of meat directly cues the inflection.
+মাংস	🍖 🥩	Retained from the candidate map.
+মাইক	🎤 🎙️	Retained from the candidate map.
+মাইক্রোফোন	🎤 🎙️	Retained from the candidate map.
+মাইক্রোস্কোপ	🔬	Retained from the candidate map.
+মাউস	🖱️	Rat is incidental for the standard computer mouse loan.
+মাকড়সা	🕷️ 🕸️	Retained from the candidate map.
+মাখন	🧈	Retained from the candidate map.
+মাছ	🐟 🐠 🎣	Retained from the candidate map.
+মাছটা	🐟	Fish plus colloquial determiner.
+মাছধরা	🎣	Otter is a fishing animal, not fishing itself.
+মাছি	🪰	Retained from the candidate map.
+মাঝারি	🔉	A star suggests excellence rather than medium.
+মাটি	🌱	Rolling on the floor laughing confuses a phrase or translation with soil.
+মাঠ	🏑	A slide suggests playground, a specific kind of field.
+মাতাল	🥴	Cocktail is just one cause and not the state of being drunk.
+মাথাব্যথা	🤕	Massage is not a headache.
+মানচিত্র	🗺️ 🗾	Retained from the candidate map.
+মাফ করে দাও	🙏	Everyday expressions.
+মায়া	🤍	Affectionate chat sense.
+মায়াবিনী	🧙	Retained from the candidate map.
+মারপার্সেন	🧜	Retained from the candidate map.
+মারমেড	🧜	Retained from the candidate map.
+মারাকাস	🪇	Retained from the candidate map.
+মারামারি	🫯	Retained from the candidate map.
+মার্কার	📑	Retained from the candidate map.
+মার্টিনি	🍸	Retained from the candidate map.
+মালপত্র	🛅	Retained from the candidate map.
+মালি	🧑‍🌾	Farmer is broader than gardener. The masculine role form is unnecessary.
+মালী	🧑‍🌾	Retained from the candidate map.
+মাশরুম	🍄 🍄‍🟫	Retained from the candidate map.
+মাশা আল্লাহ	🤲	Celebrations and congratulations.
+মাশাআল্লাহ	🤲	Joined expression of admiration.
+মাশাল্লাহ	🤲	Common joined spelling.
+মাস্ক	😷	Medical face mask fits a familiar sense of মাস্ক.
+মাহজঙ্গ	🀄	Retained from the candidate map.
+মিউজিক	🪗	Retained from the candidate map.
+মিউজিয়াম	🎨 🖼️	Retained from the candidate map.
+মিটবল	🧆	Retained from the candidate map.
+মিথুন	♊ 👬	Retained from the candidate map.
+মিথুনরাশি	♊	Retained from the candidate map.
+মিথ্যা	🤥	Retained from the candidate map.
+মিথ্যুক	🤥	Retained from the candidate map.
+মিনিবাস	🚐	Retained from the candidate map.
+মিলিটারি	🎖️ 🪖	Retained from the candidate map.
+মিল্কিওয়ে	🌌	Retained from the candidate map.
+মিষ্টান্ন	🧁	Retained from the candidate map.
+মিষ্টি	🍬	Retained from the candidate map.
+মিষ্টি স্বপ্ন দেখো	🌙	Greetings and daily routine.
+মিস করছি	🫂	Everyday expressions.
+মিস্ত্রি	🧰	Retained from the candidate map.
+মীন	🐟	Pisces is zodiac-specific relative to literal literary fish.
+মুকুট	👑	A crowned person is less direct than a crown.
+মুক্ত	😌	Oyster is unrelated to free or released.
+মুক্তাপূর্ণ	🦷	Retained from the candidate map.
+মুখ	👄	A mouth glyph cues the body part without adding an emotion.
+মুখে	👄	Inflected mouth or face, narrower than a reaction.
+মুখোশ	🎭	Diving and medical masks are specialized senses.
+মুগ্ধ	🤩	Admiration.
+মুচকি	🙂	Retained from the candidate map.
+মুদ্রা	💱 💵 💴	Retained from the candidate map.
+মুদ্রার	🪙	Inflected currency word.
+মুভি	🎬 🎥 📽️	Retained from the candidate map.
+মুরগি	🐔	Direct animal before cooked meat.
+মুরগী	🐔	Direct animal for this spelling.
+মুষ্টাঘাত	👊	A raised fist need not be a punch.
+মুষ্টিবদ্ধ	👊 ✊	Retained from the candidate map.
+মুস	🫎	Retained from the candidate map.
+মুসলিম	🕋 🕌 ☪️	Retained from the candidate map.
+মূর্তি	🗽 🗿	Profile bust can be a sculpture, but the silhouette usually means user/profile.
+মূল্যবান	💎	Finger heart and bead are indirect value cues.
+মৃত্যু	💀	Retained from the candidate map.
+মেকআপ	💄 🪞	Retained from the candidate map.
+মেকানিক	🧑‍🔧 🧰	Retained from the candidate map.
+মেগাফোন	📣	Retained from the candidate map.
+মেঘ	☁️ 🌧️ 🌨️	Retained from the candidate map.
+মেঘলা	☁️	Retained from the candidate map.
+মেঘাচ্ছন্ন	☁️	Cloud securely depicts overcast.
+মেঘে	☁️	Inflected cloud.
+মেঘের	⛅	Cloud-bearing sky fits the inflected cloud word.
+মেজ	🧙	Retained from the candidate map.
+মেট্রো	🚇	Retained from the candidate map.
+মেডিটেশন	🧘	Bowing is not meditation itself.
+মেডেল	🏅	Retained from the candidate map.
+মেনোরা	🕎	Retained from the candidate map.
+মেমো	📝	Retained from the candidate map.
+মেয়ে	👧	Female technologist and singer are arbitrary jobs for girl.
+মেরামত	🛠️	Flag does not indicate repair.
+মেরি ক্রিসমাস	🎄	Festivals and occasions.
+মেল	📧 💌 📩	Retained from the candidate map.
+মেষ	🐏	Aries is the narrower zodiac sense.
+মোআই	🗿	Retained from the candidate map.
+মোজা	🧦	Retained from the candidate map.
+মোটরবোট	🛥️	Retained from the candidate map.
+মোটরসাইকেল	🏍️	Retained from the candidate map.
+মোড	📳	Retained from the candidate map.
+মোড়ক	📦	Retained from the candidate map.
+মোড়কে	🎁	Gift wrap fits the wrapper context.
+মোড়ানো	📃	Pretzel is not a general wrapping cue.
+মোনোরেল	🚝	Retained from the candidate map.
+মোবাইল	📱 📴 📲	Retained from the candidate map.
+মোবাইলে	📱	Inflected mobile.
+মোবারক	🎉	Retained from the candidate map.
+মোমবাতি	🕯️	Retained from the candidate map.
+মোমরং	🖍️	Retained from the candidate map.
+মোমো	🥟	Retained from the candidate map.
+মোয়াই	🗿	Retained from the candidate map.
+মোরগ	🐓	Turkey is a different animal.
+মোষ	🐃	American bison is a different animal from buffalo.
+মোহর	🪙 🪎	Retained from the candidate map.
+মৌমাছি	🐝	Retained from the candidate map.
+ম্যাজিক	🪄	Retained from the candidate map.
+ম্যাট্রোশকা	🪆	Retained from the candidate map.
+ম্যানিকিউর	💅	Retained from the candidate map.
+ম্যানেজার	🧑‍💼	Use the most direct everyday cue for this key.
+ম্যাপ	🗺️	World map directly fits. Map of Japan unnecessarily narrows it.
+ম্যাপেল	🍁	Retained from the candidate map.
+ম্যারাকাস	🪇	Retained from the candidate map.
+ম্যারাথন	🏃	Retained from the candidate map.
+ম্যালেরিয়া	🦟	Retained from the candidate map.
+ম্যাসাজ	💆	Retained from the candidate map.
+যত্ন	🫂	Manicure conveys only nail care.
+যত্ন নিও	🤍	Good wishes and sign-offs.
+যন্ত্রমানব	🤖	Retained from the candidate map.
+যমজ	👯 👬	Retained from the candidate map.
+যাতায়াত	🚌 🚆	Flying saucer is unsuitable for ordinary transport.
+যাত্রা	🛺	Retained from the candidate map.
+যাত্রী	🚢 🛳️ ⛴️	Retained from the candidate map.
+যানবাহন	🚙 ✈️	The siren signals an emergency, not a general vehicle.
+যুদ্ধ	⚔️ 🥷 🪖	Retained from the candidate map.
+যুবক	👨	Boy and child depict markedly younger people than young man.
+যুবতী	👩	Girl glyph is younger than the word young woman.
+যুয়েবিং	🥮	Retained from the candidate map.
+যোগ	➕	Retained from the candidate map.
+যোগা	🧘	Retained from the candidate map.
+যোদ্ধা	🪖	Fleur-de-lis does not denote a warrior.
+রংধনু	🌈	Pride flag adds a particular identity context to a generic rainbow where a rainbow emoji exists.
+রইল শুভকামনা	🍀	Good wishes and sign-offs.
+রকেট	🚀	Astronaut is a person carried by some rockets rather than the vehicle.
+রক্ত	🩸	These are particular blood types rather than blood.
+রক্তদান	🩸	Retained from the candidate map.
+রক্তিম	🔴	Blushing face only illustrates red skin from emotion.
+রক্তের	🩸	Inflected blood.
+রক্ষী	💂	Retained from the candidate map.
+রঙিন	🎨	Goggles are unrelated to colorful.
+রজঃস্রাব	🩸	Retained from the candidate map.
+রত্ন	💎 🪎	Retained from the candidate map.
+রমজান	🌙	Retained from the candidate map.
+রমজান করিম	🌙	Festivals and occasions.
+রমজান মুবারক	🌙	Festivals and occasions.
+রমজান মোবারক	🌙	Festivals and occasions.
+রমজানের শুভেচ্ছা	🌙	Festivals and occasions.
+রমাদান কারিম	🌙	Festivals and occasions.
+রশ্মি	☀️	DVD is unrelated to a ray.
+রস	🧃	Juice box fits the juice sense of রস.
+রসায়ন	⚗️ 🧪	Retained from the candidate map.
+রসায়নবিদ	🧑‍🔬 🧪	Use the person form for this gender-neutral occupation.
+রসিদ	🧾	Retained from the candidate map.
+রসুন	🧄	Retained from the candidate map.
+রাঁধুনি	🧑‍🍳	Use a neutral cook for a word that can describe anyone.
+রাঁধুনী	🧑‍🍳	Retained from the candidate map.
+রাক্ষস	👹 🧌	Retained from the candidate map.
+রাগ	😠 😡 💢	Retained from the candidate map.
+রাগ করে আছো	😠	Everyday expressions.
+রাগ কোরো না	🫂	Everyday expressions.
+রাগবি	🏉	Retained from the candidate map.
+রাগান্বিত	😠	Direct angry face.
+রাগি	😠	Retained from the candidate map.
+রাগে	😠	Inflection for anger.
+রাগের	😠	Angry face fits the possessive emotion.
+রাজকীয়	🫅	Retained from the candidate map.
+রাজকুমারী	👸	Retained from the candidate map.
+রাজপদ	🫅	Retained from the candidate map.
+রাজপুত্র	🤴	Retained from the candidate map.
+রাজসিক	👑 🤴	Retained from the candidate map.
+রাজহাঁস	🦢	Retained from the candidate map.
+রাজা	🤴 👑	A gender-neutral crown wearer is less precise than king here.
+রাজি	🤝	Retained from the candidate map.
+রাণী	👑	Retained from the candidate map.
+রাত	🌃 🌉 💤	Retained from the candidate map.
+রাতে	🌙	Night time cue.
+রাতের	🌉	A city at night fits the inflected form.
+রাতের শুভেচ্ছা	🌙	Greetings and daily routine.
+রানী	👸 🫅	Retained from the candidate map.
+রান্না	🍳	Cooking or a cooked meal fits রান্না, prefer the cooking pan.
+রান্নায়	🍳	Inflected cooking.
+রামছাগল	🐐	A ram is male sheep; রামছাগল is a male goat.
+রামধনু	🌈	Pride flag adds a distinct identity context to an ordinary rainbow.
+রামেন	🍜	Retained from the candidate map.
+রাস্তা	🛣️	Retained from the candidate map.
+রিকশা	🛺	Retained from the candidate map.
+রিক্সা	🛺	Auto rickshaw is the available colloquial rickshaw cue.
+রিফ্রেশ	🔄	Retained from the candidate map.
+রিবন	🎀 🎗️ 💝	Retained from the candidate map.
+রিভলবার	🔫	Retained from the candidate map.
+রিসাইকেল	♻️	Retained from the candidate map.
+রিসিভার	📞	Retained from the candidate map.
+রীল	🧵	Retained from the candidate map.
+রুটি	🍞 🥪 🫓	Retained from the candidate map.
+রুপা	🪙	Retained from the candidate map.
+রুপো	🥈 🩶	Retained from the candidate map.
+রুলার	📏 📐	Retained from the candidate map.
+রেকর্ড	⏺️	Retained from the candidate map.
+রেকর্ডার	🎙️	Musical recorder is a specific instrument, not the usual recording device.
+রেকুন	🦝	Retained from the candidate map.
+রেগে	😠	Retained from the candidate map.
+রেগেছি	😠	First-person anger.
+রেজর	🪒	Retained from the candidate map.
+রেজিস্টার	®️	Retained from the candidate map.
+রেঞ্চ	🔧 🛠️	Retained from the candidate map.
+রেডিও	📻	Radio button is an English UI term rather than radio.
+রেডিওঅ্যাকটিভ	☢️	Retained from the candidate map.
+রেল	🚞 🚝 🚟	Retained from the candidate map.
+রেলওয়ে	🚞 🛤️ 🚟	Retained from the candidate map.
+রেলওয়ের	🚃	A railway carriage fits the inflection.
+রেলগাড়ি	🚆	Retained from the candidate map.
+রেললাইন	🛤️	Retained from the candidate map.
+রেস	🏃 🏎️	Retained from the candidate map.
+রেসলিং	🤼	Retained from the candidate map.
+রেসিং	🏎️ 🏁 🏍️	Retained from the candidate map.
+রেস্টরুম	🚾	Gendered restroom signs are narrower than a neutral toilet sign.
+রেস্টুরেন্ট	🍴 🍝	A red lantern suggests a specific type of establishment, not any restaurant.
+রোগ	🦠	Mosquito and fly refer to specific carriers rather than disease generally.
+রোগগ্রস্ত	🤒	Retained from the candidate map.
+রোগজীবাণু	🦠	Retained from the candidate map.
+রোগের	🦠	Germ is a suitable cue for disease in this inflection.
+রোজা	🌙	Retained from the candidate map.
+রোদ	☀️ 🥽	Retained from the candidate map.
+রোদালো	☀️	Salute is unrelated to sunshine.
+রোদে	☀️	Inflected sunshine.
+রোদেলা	☀️	Sunny descriptor.
+রোপওয়ে	🚡 🚠	Retained from the candidate map.
+রোপণ	🪴	Retained from the candidate map.
+রোবট	🤖	Retained from the candidate map.
+রোবোট	🤖	Retained from the candidate map.
+রোবোটের	🤖	Robot directly depicts the inflected referent.
+রোলার	🛼	Rollercoaster and rolling luggage require specialized compounds.
+রোলোডেক্স	📇	Retained from the candidate map.
+লক্ষ্য	🎯	Retained from the candidate map.
+লঙ্কা	🌶️	Retained from the candidate map.
+লজ্জা	🫣	Shy or embarrassed expression.
+লজ্জায়	🫣	Inflection for embarrassment.
+লজ্জিত	🫠	Retained from the candidate map.
+লড়াই	🫯 🥷	Retained from the candidate map.
+লণ্ঠন	🏮	Jack-o'-lantern has a Halloween context.
+লতা	🌱	Retained from the candidate map.
+লন্ড্রি	🧺	Retained from the candidate map.
+লবণ	🧂	Retained from the candidate map.
+লবনদানি	🧂	Retained from the candidate map.
+লরি	🚛	Retained from the candidate map.
+ললিপপ	🍭	Retained from the candidate map.
+লাইক	👍	Retained from the candidate map.
+লাইট	🔦	Torch is a clear source of light.
+লাইলাতুল কদর	🤲	Festivals and occasions.
+লাইসেন্স	🪪	Retained from the candidate map.
+লাগানো	🪴	Turban fits wrapping it on the head, a narrow use.
+লাগেজ	🧳 🛅	Retained from the candidate map.
+লাজুক	🫣	Folding fan only signals hiding in a specific gesture.
+লাটাই	🧵	Retained from the candidate map.
+লাতিন	🔤 🔠 🔡	Retained from the candidate map.
+লাথি	🦵 🦶	Shoe is indirect for kicking.
+লাভ	📈	Use the most direct everyday cue for this key.
+লাভাশ	🫓	Retained from the candidate map.
+লামা	🦙	Retained from the candidate map.
+লাল	❤️ 🔴 🍎	Retained from the candidate map.
+লালা	🤤	Retained from the candidate map.
+লিংক	🔗 🖇️	Retained from the candidate map.
+লিখছি	✍️	Common first-person writing form.
+লিখেছে	✍️	Common third-person writing form.
+লিঙ্ক	🔗	Retained from the candidate map.
+লিপস্টিক	💄	Retained from the candidate map.
+লিফ্ট	🛗	Retained from the candidate map.
+লিবার্টি	🗽	Retained from the candidate map.
+লুকানো	🫥	Retained from the candidate map.
+লুকোনো	🫥	Ninja is an arbitrary character for hidden.
+লুডো	🎲	Retained from the candidate map.
+লুপ	➰ ➿	Retained from the candidate map.
+লুপিন	🪻	Retained from the candidate map.
+লেখা	✍️	Retained from the candidate map.
+লেখাপড়া	📙	Retained from the candidate map.
+লেটুস	🥬	Retained from the candidate map.
+লেডিবাগ	🐞	Retained from the candidate map.
+লেডিবার্ড	🐞	Retained from the candidate map.
+লেপ	🛌	Retained from the candidate map.
+লেবু	🍋 🍋‍🟩	Orange is a different fruit.
+লেবেল	🏷️	Slider control is unrelated to a label.
+লোকোমোটিভ	🚂	Retained from the candidate map.
+লোভী	🤤	Retained from the candidate map.
+লোশন	🧴	Retained from the candidate map.
+লোশনের	🧴	Lotion bottle directly matches the possessive.
+ল্যাক্রোসি	🥍	Retained from the candidate map.
+ল্যাট্রিন	🚽	A plunger is a tool rather than a latrine.
+ল্যাপটপ	💻	Retained from the candidate map.
+ল্যাব	🥼 🧪 🧫	Retained from the candidate map.
+ল্যাভেন্ডার	🪻	Retained from the candidate map.
+ল্যাম্প	🛋️	Retained from the candidate map.
+ল্যাম্বচপ	🥩	Retained from the candidate map.
+শক্তি	💪	Retained from the candidate map.
+শক্তিশালী	💪 🦸	Retained from the candidate map.
+শজারু	🦔	Retained from the candidate map.
+শত	💯	Retained from the candidate map.
+শতভাগ	💯	Hundred percent cue.
+শনি	🪐	Retained from the candidate map.
+শপিং	🛍️ 🛒	Retained from the candidate map.
+শবে বরাত মোবারক	🤲	Festivals and occasions.
+শব্দ	💥	Use the most direct everyday cue for this key.
+শয়তান	👿 👹 🦹	Retained from the candidate map.
+শরীর ভালো তো	🤍	Care and condolences.
+শর্টস	🩳	Retained from the candidate map.
+শরৎ	🍂	Mooncake narrows autumn to a particular festival.
+শসা	🥒	Retained from the candidate map.
+শহর	🌆 🏙️	Retained from the candidate map.
+শহরের	🌆	The cityscape conveys the referent of the possessive city form.
+শাওয়ার	🚿	Retained from the candidate map.
+শাক	🥬	Leafy greens accurately depict শাক.
+শাকসবজি	🫛	Retained from the candidate map.
+শাকসব্জি	🫜	Retained from the candidate map.
+শাটলকক	🏸	Retained from the candidate map.
+শাড়ি	🥻	Retained from the candidate map.
+শান্তি	☮️ 🕊️	Retained from the candidate map.
+শান্তিতে	🕊️	Inflection for peace.
+শান্তিতে বিশ্রাম নিন	🕊️	Care and condolences.
+শাবাশ	👏	Applause for praise.
+শাবাশ তোমাকে	👏	Celebrations and congratulations.
+শামরক	☘️	Retained from the candidate map.
+শামুক	🐌	Retained from the candidate map.
+শার্ট	👕 👔 👚	Retained from the candidate map.
+শালগম	🫜	Retained from the candidate map.
+শিং	🤘 🫎	Devil face gives the horn a mischievous emotional reading.
+শিকল	⛓️	An intact chain denotes chain more directly than a breaking chain.
+শিকার	🪤	Retained from the candidate map.
+শিক্ষক	🧑‍🏫	Use the neutral teaching role for ordinary শিক্ষক.
+শিক্ষিকা	👩‍🏫	Retained from the candidate map.
+শিখ	🪯	Retained from the candidate map.
+শিখছি	📖	Active studying cue.
+শিখলাম	📖	Past learning cue, distinct from the Sikh spelling.
+শিখা	🔥	Firecracker adds an explosion to an ordinary flame.
+শিগগির সুস্থ হও	❤️‍🩹	Care and condolences.
+শিঙা	📯	Retained from the candidate map.
+শিনকানসেন	🚄 🚅	Retained from the candidate map.
+শিন্টো	⛩️	Retained from the candidate map.
+শিপিং	📦	Retained from the candidate map.
+শিবির	⛺	Boot fits camping only through an unstated activity.
+শিয়াল	🦊	Retained from the candidate map.
+শিলা	🪨	Retained from the candidate map.
+শিলাখণ্ড	🪨	Retained from the candidate map.
+শিল্পি	🧑‍🎨	Retained from the candidate map.
+শিল্পী	🎨 🧑‍🎨	Use a neutral artist where the person role is helpful.
+শিশু	👶 🧑‍🧒	Angel is a religious or endearment interpretation of child.
+শীঘ্রই	🔜	Retained from the candidate map.
+শীত	🥶	Retained from the candidate map.
+শীতকাল	🥶	Cold face is a familiar winter cue.
+শীতল	🪭	Sunglasses cool is a different English sense from temperature.
+শীর্ষ	🔝	Retained from the candidate map.
+শীষ	🌾	Corn is a particular ear. Rice/wheat head is a better generic image.
+শুঁটি	🫛	Retained from the candidate map.
+শুকরিয়া	🙏	Retained from the candidate map.
+শুকরিয়া আল্লাহ	🤲	Everyday expressions.
+শুটিং	🎬	A shooting star is an English phrase, not a common sense of Bengali shooting.
+শুনছি	👂	First-person hearing.
+শুনতে	👂	Inflected hearing.
+শুনলাম	👂	First-person past hearing.
+শুভ	🌟	Retained from the candidate map.
+শুভ ইস্টার	🌷	Festivals and occasions.
+শুভ কামনা	🍀	Good wishes and sign-offs.
+শুভ কামনা রইল	🍀	Good wishes and sign-offs.
+শুভ কালীপূজা	🪔	Festivals and occasions.
+শুভ খ্রিস্টমাস	🎄	Festivals and occasions.
+শুভ ছুটি	☀️	Good wishes and sign-offs.
+শুভ জন্মদিন	🎂	Celebrations and congratulations.
+শুভ জন্মাষ্টমী	🌼	Festivals and occasions.
+শুভ দিওয়ালি	🪔	Festivals and occasions.
+শুভ দীপাবলি	🪔	Festivals and occasions.
+শুভ দুপুর	☀️	Greetings and daily routine.
+শুভ দুর্গাপূজা	🌺	Festivals and occasions.
+শুভ দোলযাত্রা	🎨	Festivals and occasions.
+শুভ নতুন বছর	🎉	Festivals and occasions.
+শুভ নববর্ষ	🎉	Festivals and occasions.
+শুভ নবান্ন	🌾	Festivals and occasions.
+শুভ পয়লা বৈশাখ	🌸	Festivals and occasions.
+শুভ পরিণয়	💍	Celebrations and congratulations.
+শুভ পহেলা ফাল্গুন	🌼	Festivals and occasions.
+শুভ পহেলা বৈশাখ	🌸	Festivals and occasions.
+শুভ বড়দিন	🎄	Festivals and occasions.
+শুভ বসন্ত	🌸	Festivals and occasions.
+শুভ বিকাল	🌇	Greetings and daily routine.
+শুভ বিকেল	🌇	Greetings and daily routine.
+শুভ বিজয় দিবস	🇧🇩	Festivals and occasions.
+শুভ বিজয়া	🌺	Festivals and occasions.
+শুভ বিজয়া দশমী	🌺	Festivals and occasions.
+শুভ বিবাহ	💍	Celebrations and congratulations.
+শুভ বিবাহ বার্ষিকী	💐	Celebrations and congratulations.
+শুভ বিবাহবার্ষিকী	💐	Celebrations and congratulations.
+শুভ বুদ্ধ পূর্ণিমা	🪷	Festivals and occasions.
+শুভ ভালোবাসা দিবস	❤️	Festivals and occasions.
+শুভ ভ্রমণ	🧳	Everyday expressions.
+শুভ মা দিবস	💐	Festivals and occasions.
+শুভ যাত্রা	👋	Good wishes and sign-offs.
+শুভ রাত	🌙	Greetings and daily routine.
+শুভ রাত্রি	🌙	Greetings and daily routine.
+শুভ লক্ষ্মীপূজা	🪔	Festivals and occasions.
+শুভ সকাল	🌅	Greetings and daily routine.
+শুভ সন্ধ্যা	🌆	Greetings and daily routine.
+শুভ সরস্বতী পূজা	🌼	Festivals and occasions.
+শুভ স্বাধীনতা দিবস	🇧🇩	Festivals and occasions.
+শুভকামনা	🍀	Good wishes in a single word.
+শুভকামনা আপনার জন্য	🍀	Good wishes and sign-offs.
+শুভকামনা জানাই	🍀	Good wishes and sign-offs.
+শুভকামনা তোমার জন্য	🍀	Good wishes and sign-offs.
+শুভকামনা রইল	🍀	Good wishes and sign-offs.
+শুভদুপুর	☀️	Joined midday greeting.
+শুভবিকাল	🌇	Common alternate afternoon greeting.
+শুভবিকেল	🌇	Joined afternoon greeting.
+শুভবিদায়	👋	A farewell.
+শুভযাত্রা	👋	Send-off to a departing person.
+শুভরাত	🌙	Joined good-night greeting.
+শুভরাত্রি	🌙 💤 🥱	Retained from the candidate map.
+শুভসকাল	🌅	Retained from the candidate map.
+শুভসন্ধ্যা	🌆	Joined evening greeting.
+শুভেচ্ছা	🎉	Retained from the candidate map.
+শুভেচ্ছায়	🎉	Common inflection for well wishes.
+শুয়ে	🛏️ 🛌	Retained from the candidate map.
+শুয়োর	🐷 🐗	Retained from the candidate map.
+শুশ্রুষা	🩺	Nursing a baby is too specific for general care of the sick.
+শূককীট	🪰	Retained from the candidate map.
+শূকর	🐷 🐖 🐗	Retained from the candidate map.
+শূকরী	🐖	Retained from the candidate map.
+শূন্য	0️⃣	Empty nest is a narrower phrase than zero.
+শৃঙ্খল	⛓️	Retained from the candidate map.
+শেক	🥤	Sake jug does not signal a shake drink or shaking.
+শেফ	🧑‍🍳	Retained from the candidate map.
+শেভ	🪒	Barber pole is indirect for shaving itself.
+শেয়াল	🦊	Retained from the candidate map.
+শেয়ালের	🦊	Fox face directly fits the possessive.
+শেষ	🔚	Final phase of the moon requires an unstated lunar phrase.
+শৈলশ্রেণি	🏔️	Coral is unrelated to a mountain range.
+শোওয়া	🛌 🛏️	Retained from the candidate map.
+শোক	🕊️	A restrained mourning cue.
+শোক প্রকাশ করছি	🕊️	Care and condolences.
+শোনা	👂	A hear-no-evil monkey on the ordinary verb hear reads as mockery or refusal.
+শৌচাগার	🚽 🚺 🚻	Retained from the candidate map.
+শ্বাস	🫁	A stethoscope is a tool for checking breathing, not breathing itself.
+শ্বাসযন্ত্র	🫁	Retained from the candidate map.
+শ্যামরক	☘️	Retained from the candidate map.
+শ্যাম্পু	🧴	Retained from the candidate map.
+শ্রদ্ধা	🙏	Gesture of respect.
+শ্রদ্ধা জানাই	🌸	Care and condolences.
+শ্রদ্ধাঞ্জলি	🌸	Flowers as a tribute.
+শ্রদ্ধাঞ্জলি জানাই	🌸	Care and condolences.
+শ্রবণযন্ত্র	🦻	Retained from the candidate map.
+শ্রমিক	👷	A worker is a natural association for শ্রমিক.
+ষাঁড়	🐂	Ox directly denotes a bull-like animal. American bison is less apt.
+ষাড়	🐂	Retained from the candidate map.
+সংখ্যা	🔢	Retained from the candidate map.
+সংগীত	🎵 🥁	Retained from the candidate map.
+সংঘর্ষ	💥	Retained from the candidate map.
+সংবর্ধনা	🎉	Japanese congratulation symbol lacks a plain-language cue for this audience.
+সংবাদ	📰 🗞️	Retained from the candidate map.
+সংবাদপত্র	📰 🗞️	Retained from the candidate map.
+সংশয়	🤷 🫤	Retained from the candidate map.
+সংশয়যুক্ত	🫤	Retained from the candidate map.
+সকাল	🌅 🌄	Retained from the candidate map.
+সকালে	🌅	Morning time cue.
+সকালের শুভেচ্ছা	🌅	Greetings and daily routine.
+সঙ্গীত	🎵	Retained from the candidate map.
+সঙ্গীতের	🎶 🎼	The musical symbols fit the inflected music form.
+সজারু	🦔	Retained from the candidate map.
+সতর্ক	⚠️	Warning for caution.
+সতর্কতা	⚠️	Retained from the candidate map.
+সদ্যজাত	👶	Retained from the candidate map.
+সনাক্তকরণ	🪪	ID card is a clear identification cue.
+সন্তুষ্ট	😊	Laughing face is exuberance rather than simple satisfaction.
+সন্দেহভাজন	🤨	Retained from the candidate map.
+সন্ধ্যা	🌆	Retained from the candidate map.
+সন্ধ্যায়	🌆	Evening time cue.
+সন্ধ্যার শুভেচ্ছা	🌆	Greetings and daily routine.
+সফটওয়্যার	💻	A technologist is related to software work, but depicts a person.
+সফটবল	🥎	Retained from the candidate map.
+সফল হও	🍀	Good wishes and sign-offs.
+সফলতা কামনা করি	🍀	Good wishes and sign-offs.
+সফ্টওয়্যার	💻	Developer shows a profession and gender, not software.
+সফ্টবল	🥎	Retained from the candidate map.
+সব ঠিক আছে	👍	Everyday expressions.
+সবাইকে ধন্যবাদ	🙏	Everyday expressions.
+সবার দোয়া চাই	🤲	Good wishes and sign-offs.
+সবুজ	💚 🍏 📗	Retained from the candidate map.
+সমকামী	🏳️‍🌈	Retained from the candidate map.
+সমতা	🟰	Retained from the candidate map.
+সমবেদনা	🕊️	A restrained condolence cue.
+সমবেদনা জানাই	🕊️	Care and condolences.
+সময়	⏰ ⌛ 🕰️	Retained from the candidate map.
+সমস্যা নাই	👍	Everyday expressions.
+সমাধিপ্রস্তর	🪦	Retained from the candidate map.
+সমান	🟰	Equals sign directly represents সমান.
+সমুদ্র	🌊 🐙 🏖️	Retained from the candidate map.
+সমুদ্রতীর	🏖️	Surfer is only one activity on a coast.
+সমুদ্রের	🌊	A wave is a clear sea cue for its possessive.
+সম্পূর্ণ	✅	An astonished face does not convey complete.
+সম্ভবত	🤷	Retained from the candidate map.
+সম্মোহিত	😵‍💫	Retained from the candidate map.
+সরবরাহ	🚚	Retained from the candidate map.
+সরবরাহের	🚚	A delivery truck fits the inflected supply or delivery word.
+সরস্বতীপূজা	🌼	Flowers as a festival cue.
+সরি ভাই	🙏	Everyday expressions.
+সরীসৃপ	🦎	Retained from the candidate map.
+সরোপড	🦕	Retained from the candidate map.
+সর্দি	🤧	Sniffles or cold cue.
+সর্পিল	🐚	Dizzy face can be a spiraling reaction, not a spiral object.
+সস	🫙	Retained from the candidate map.
+সসেজ	🌭	Retained from the candidate map.
+সহানুভূতি	🫂	Surprise is not a supportive sympathy cue.
+সহায়তা	💁	Retained from the candidate map.
+সাঁতার	🏊	Retained from the candidate map.
+সাঁতারু	🏊	Retained from the candidate map.
+সাইকেল	🚲 🚵 🚴	Retained from the candidate map.
+সাইক্লিং	🚴	Retained from the candidate map.
+সাইক্লিস্ট	🚵	Retained from the candidate map.
+সাইক্লোন	🌀	Retained from the candidate map.
+সাক্ষাৎ	🤝	A meeting cue.
+সাক্ষী	👁️‍🗨️	Retained from the candidate map.
+সাগর	🌊 ⛵	Retained from the candidate map.
+সাজসজ্জা	🪞	Retained from the candidate map.
+সাত	7️⃣	Seven o'clock is narrower than seven.
+সাতটা	🕖	Half past seven is not seven o'clock.
+সাদা	⚪ 🤍	A decorative flower stamp is not a useful symbol for white.
+সানগ্লাস	🕶️ 😎	Retained from the candidate map.
+সানস্ক্রিন	🧴	Retained from the candidate map.
+সান্তা	🎅 🧑‍🎄	Mrs Claus denotes a distinct character. Neutral Santa may be usable as an alternate.
+সান্ত্বনা	🫂	Retained from the candidate map.
+সাপ	🐍	Zodiac Ophiuchus is a niche sense.
+সাফাই	🧹 🧽	Retained from the candidate map.
+সাবওয়ে	🚇	Retained from the candidate map.
+সাবধান	⚠️	Retained from the candidate map.
+সাবধানে	⚠️	A direct caution cue.
+সাবধানে যান	🤍	Good wishes and sign-offs.
+সাবধানে যেও	🤍	Good wishes and sign-offs.
+সাবান	🧼 🫧	Retained from the candidate map.
+সাবানের	🧼	Soap bar gives a direct cue for the possessive.
+সাবালক	🧑	Families with children do not denote adulthood.
+সাবাশ	👏	Common alternate spelling.
+সামরিক	🎖️ 🪖	Retained from the candidate map.
+সামান্য	🤌 🤏	A smile does not mean a small quantity.
+সায়েন্স	🔬 🧪	Use the most direct everyday cue for this key.
+সারপ্রাইজ	😲	Gift is one specific surprise.
+সার্কাস	🎪	Retained from the candidate map.
+সার্কাসের	🎪	Circus tent fits the possessive form.
+সার্ফ	🏄	Surfer directly cues surf.
+সার্ফার	🏄 🌊	Retained from the candidate map.
+সার্ফিং	🏄	Retained from the candidate map.
+সালাদ	🥬	Retained from the candidate map.
+সালাম	🙏	Retained from the candidate map.
+সালাম সবাইকে	👋	Greetings and daily routine.
+সাসক্যাচ	🫈	Retained from the candidate map.
+সাহরি	🌙	Alternate common spelling.
+সাহস	💪	Heart is an indirect metaphor for courage.
+সাহায্য	💁 🆘	A crutch implies physical assistance only.
+সি ইউ	👋	Good wishes and sign-offs.
+সিঁড়ি	🪜	Retained from the candidate map.
+সিংহ	🦁	Leo is a zodiac sense narrower than the animal.
+সিংহরাশি	🦁	Retained from the candidate map.
+সিংহের	🦁	Lion face fits the inflected animal name.
+সিএল	🆑	Retained from the candidate map.
+সিগন্যাল	🚦 📶 🚥	Retained from the candidate map.
+সিগারেট	🚬	Retained from the candidate map.
+সিটিস্কেপ	🏙️	Retained from the candidate map.
+সিডি	💿 📀	Retained from the candidate map.
+সিনেমা	🎬 🎦 🎥	Retained from the candidate map.
+সিপাহী	🪖	Ninja is an unrelated type of fighter for a soldier or sepoy.
+সিরিঞ্জ	💉	Retained from the candidate map.
+সুই	🪡	Retained from the candidate map.
+সুখি	😊	Use the most direct everyday cue for this key.
+সুখী	😊	Retained from the candidate map.
+সুট	🤵	Retained from the candidate map.
+সুতা	🧵 🪡 🧶	Retained from the candidate map.
+সুতার	🧶	Yarn depicts the thread referent.
+সুতো	🧶	Retained from the candidate map.
+সুন্দর	🦋 🩷 🦚	Retained from the candidate map.
+সুপারভিলেন	🦹	Retained from the candidate map.
+সুপারম্যান	🦸	Retained from the candidate map.
+সুপারহিরো	🦸	Retained from the candidate map.
+সুপের	🥣	Bowl directly cues soups in the inflected form.
+সুপ্রভাত	🌅	Retained from the candidate map.
+সুপ্রভাত সবাইকে	🌅	Greetings and daily routine.
+সুবহানাল্লাহ	🤲	Devotional exclamation.
+সুমেরু	🐻‍❄️	Retained from the candidate map.
+সুর্য	☀️	Retained from the candidate map.
+সুশি	🍣	Retained from the candidate map.
+সুস্থ	🤍	Gentle cue for wellness.
+সুস্থ থাকুন	🤍	Good wishes and sign-offs.
+সুস্থ থাকো	🤍	Good wishes and sign-offs.
+সুস্থ থেকো	🤍	Good wishes and sign-offs.
+সুস্থ হয়ে ওঠো	❤️‍🩹	Care and condolences.
+সুস্থতা	❤️‍🩹	A recovery cue in ordinary well wishes.
+সুস্থতা কামনা করি	❤️‍🩹	Care and condolences.
+সুস্বাদু	😋	Salt is an ingredient and does not express delicious.
+সূঁচ	🪡	Syringe and thread are indirect when a sewing needle is available.
+সূচ	🪡	Retained from the candidate map.
+সূচের	🪡	Sewing needle cues the possessive tool.
+সূত্র	ℹ️ 🗝️ 🧩	Retained from the candidate map.
+সূর্য	☀️ 🌞 ⛅	Retained from the candidate map.
+সূর্যমুখি	🌻	Retained from the candidate map.
+সূর্যমুখী	🌻	Retained from the candidate map.
+সূর্যাস্ত	🌇 🌆	Retained from the candidate map.
+সূর্যোদয়	🌅 🌄	Retained from the candidate map.
+সেই	🔥	Retained from the candidate map.
+সেকেন্ড	⏱️	Silver medal fits ordinal second, while সেকেন্ড ordinarily names time.
+সেতু	🌉	Retained from the candidate map.
+সেনাবাহিনী	🪖	Retained from the candidate map.
+সেরা	🏆	Retained from the candidate map.
+সেলফি	🤳	Retained from the candidate map.
+সেলাই	🧵 🪡	Retained from the candidate map.
+সেলুন	💇	Massage narrows salon scope relative to haircut.
+সেহরি	🌙	Pre-dawn Ramadan meal cue.
+সেহরির সময়	🌙	Festivals and occasions.
+সৈকত	🏖️ 🏄	Retained from the candidate map.
+সৈনিক	💂 🥷 🪖	Retained from the candidate map.
+সৈন্যগণ	🫡	Retained from the candidate map.
+সোডা	🥤	Retained from the candidate map.
+সোনা	🪙	A hook does not denote gold.
+সোফা	🛋️	Retained from the candidate map.
+সৌদি	🇸🇦	Retained from the candidate map.
+সৌন্দর্য	🪷	Retained from the candidate map.
+সৌভাগ্য	🍀 🤞	Six-pointed star risks an unrelated religious or occult association in a bare good-luck word.
+স্কচ	🥃	Retained from the candidate map.
+স্কাংক	🦨	Retained from the candidate map.
+স্কাইডাইভ	🪂	Retained from the candidate map.
+স্কার্ফ	🧣	Headscarf is a specific cultural or religious use, narrower than scarf.
+স্কি	🎿 ⛷️	Snowboarding is a different sport.
+স্কিচালক	⛷️	Retained from the candidate map.
+স্কিজবক্স	🪗	Retained from the candidate map.
+স্কুইড	🦑	Retained from the candidate map.
+স্কুটার	🛵 🛴	Retained from the candidate map.
+স্কুপ	🪏	Retained from the candidate map.
+স্কুবা	🤿	Retained from the candidate map.
+স্কুল	🏫 🎒 🚌	Retained from the candidate map.
+স্কেট	🛼 ⛸️	Retained from the candidate map.
+স্কেটবোর্ড	🛹	Retained from the candidate map.
+স্কেটার	🛹	Retained from the candidate map.
+স্কেটিং	⛸️ 🛼	Skiing and skating are different activities.
+স্কোর	💯	The score of 100 is the ordinary score cue, ahead of a musical score.
+স্ক্রুড্রাইভার	🪛	Retained from the candidate map.
+স্টকিং	🧦	Retained from the candidate map.
+স্টপওয়াচ	⏱️	Retained from the candidate map.
+স্টুডিও	🎙️	Retained from the candidate map.
+স্টুডেন্ট	🧑‍🎓	Use the neutral student despite one-sided CLDR coverage.
+স্টেক	🥩	Retained from the candidate map.
+স্টেডিয়াম	🏟️	Retained from the candidate map.
+স্টেথোস্কোপ	🩺	Retained from the candidate map.
+স্টেশন	🚉 ⛽	Retained from the candidate map.
+স্টোর	🏪 🏬	Stores directly fit the common loanword.
+স্ট্যু	🍲	Retained from the candidate map.
+স্ট্রবেরি	🍓	Retained from the candidate map.
+স্ট্রিং	🧵	Retained from the candidate map.
+স্তন্যদান	🤱	Retained from the candidate map.
+স্তন্যপান	🤱	Retained from the candidate map.
+স্ত্রি	👩	Use the most direct everyday cue for this key.
+স্থগিতাদেশ	⏸️	Suspension railway reflects the wrong sense of suspension.
+স্নরকেলিং	🤿	Retained from the candidate map.
+স্নাতকের অভিনন্দন	🎓	Celebrations and congratulations.
+স্নান	🛀 🛁 🧖	Retained from the candidate map.
+স্নীকার	👟	Retained from the candidate map.
+স্নো	❄️	Both illustrate cold-weather games rather than snow.
+স্নোবোর্ড	🏂	Retained from the candidate map.
+স্ন্যাপড্রাগন	🪻	Retained from the candidate map.
+স্পঞ্জ	🧽	Retained from the candidate map.
+স্পন্দন	💓	Retained from the candidate map.
+স্পন্দনশীল	💓	Retained from the candidate map.
+স্পন্দিত	💓	Retained from the candidate map.
+স্পিকার	🔊 📢	Muted speaker is a different setting from speaker.
+স্পীডবোট	🚤	Retained from the candidate map.
+স্পেড	♠️	Retained from the candidate map.
+স্পেসশিপ	🛸	Retained from the candidate map.
+স্প্যাগেটি	🍝	Retained from the candidate map.
+স্বচ্ছ	🪟	Retained from the candidate map.
+স্বর্ণকেশী	👱	Generic woman glyph does not indicate blond hair.
+স্বর্ণপদক	🏅	Retained from the candidate map.
+স্বাগতম	🙏	Retained from the candidate map.
+স্বাধীনতা	⛓️‍💥	Retained from the candidate map.
+স্বাধীনতা দিবসের শুভেচ্ছা	🇧🇩	Festivals and occasions.
+স্বাস্থ্য	🩺	Healthcare worker represents the occupation rather than health.
+স্বাস্থ্যকর্মী	🧑‍⚕️	Retained from the candidate map.
+স্বাস্থ্যবিধি	🪥	Retained from the candidate map.
+স্মারকলিপি	📝	Retained from the candidate map.
+স্মার্ট	🧠	Retained from the candidate map.
+স্যরি	🙏	Retained from the candidate map.
+স্যাক্সোফোন	🎷	Retained from the candidate map.
+স্যাটেলাইট	🛰️ 📡	A satellite itself is clearer than a dish used to communicate with one.
+স্যান্ডউইচ	🥪	Retained from the candidate map.
+স্যান্ডেল	👡 🩴	Retained from the candidate map.
+স্যার	🫡	A salute works for respectful address.
+স্যালাদ	🥗	Retained from the candidate map.
+স্যালুট	🫡	Saluting face is the ordinary gesture. Vulcan greeting is niche.
+স্যালুন	💆	Retained from the candidate map.
+স্যুট	🤵	Card suits are a specialized English sense. Standalone স্যুট is usually clothing.
+স্যুটকেস	🧳	Retained from the candidate map.
+স্লট	🎰	Retained from the candidate map.
+স্লথ	🦥	Retained from the candidate map.
+স্লাইড	🛝	Trombone slide is specialized.
+স্লাইডার	🎚️	Retained from the candidate map.
+স্লাইডিং	🛝	Retained from the candidate map.
+স্লেজ	🛷	Retained from the candidate map.
+স্লেট	🩶	Retained from the candidate map.
+হইচই	📣	Commotion and loudness.
+হকি	🏑 🏒	Retained from the candidate map.
+হজ মোবারক	🕋	Festivals and occasions.
+হজ্ব	🕋	Retained from the candidate map.
+হটকেক	🥞	Retained from the candidate map.
+হট্টগোল	🫯	Retained from the candidate map.
+হতবাক	😲	Facepalm projects ridicule onto ordinary astonishment.
+হতবুদ্ধি	💫 🥴 😵	Retained from the candidate map.
+হতভম্ব	😳 😯	Wooziness is different from shock or speechlessness.
+হতাশ	😞 😥 🙍	Retained from the candidate map.
+হতাশায়	😞	Inflection for disappointment.
+হয়তো	🤷	Retained from the candidate map.
+হরিণ	🦌	Moose is less familiar and specific to another member of the deer family.
+হর্ণ	📯	Horn depicts the instrument directly.
+হর্ন	📯	Party horn is a special sense.
+হর্ষধ্বনি	📣	Retained from the candidate map.
+হলুদ	💛 🟨	The Japanese beginner sign has a separate meaning.
+হস্তশিল্প	🧶	Retained from the candidate map.
+হাঁচি	🤧	Retained from the candidate map.
+হাঁটা	🚶 🦶	Retained from the candidate map.
+হাঁটু	🦵 🧎	Retained from the candidate map.
+হাঁফানো	😮‍💨	Retained from the candidate map.
+হাঁস	🦆	A swan is a different bird from a duck.
+হাই	👋	A train is unrelated without an English high-speed compound.
+হাই সবাই	👋	Greetings and daily routine.
+হাইওয়ে	🛣️	Retained from the candidate map.
+হাইকিং	🥾	Retained from the candidate map.
+হাইসিন্থ	🪻	Retained from the candidate map.
+হাওয়া	🍃 🌬️ 🎐	Retained from the candidate map.
+হাঙ্গর	🦈	Retained from the candidate map.
+হাড়	🦴 🍖 🍗	Retained from the candidate map.
+হাত	👋 👐	Facepalm makes the common body word sound contemptuous or embarrassed.
+হাত মেলাই	🤝	Everyday expressions.
+হাতটা	🤚	Inflected hand with a colloquial determiner.
+হাততালি	👏	Retained from the candidate map.
+হাততালিতে	👏	Inflected applause.
+হাতব্যাগ	👝	Retained from the candidate map.
+হাতমোজা	🧤	Retained from the candidate map.
+হাতি	🐘 🦣	Retained from the candidate map.
+হাতী	🐘	Retained from the candidate map.
+হাতুড়ি	🔨 ⚒️ 🛠️	Retained from the candidate map.
+হাতে	🤚	Inflected hand without projecting an object or disability.
+হাতের	🤚	Hand gestures can fit the literal hand possessive, though avoid baggage association.
+হাম্বা	🐮	Retained from the candidate map.
+হারলাম	😔	Sober feeling after loss.
+হার্ট	❤️ 💕 ♥️	Retained from the candidate map.
+হার্টবিট	💓	Anatomical heart is the source rather than the beat itself.
+হার্টস	♥️	Retained from the candidate map.
+হার্প	🪉	Harp glyph is exact.
+হালকা	🪶	Light or slight does not imply transgender identity. The flag creates an unwanted sensitive association.
+হাসছি	😄	Retained from the candidate map.
+হাসতে হাসতে	😂	Everyday expressions.
+হাসতে হাসতে শেষ	😂	Everyday expressions.
+হাসতেছি	😂	Casual Bangladesh form for laughing.
+হাসপাতাল	🏥	Retained from the candidate map.
+হাসলাম	😄	Common first-person past form.
+হাসা	😄	Retained from the candidate map.
+হাসি	😄 ☺️ 🙂	Retained from the candidate map.
+হাসিখুশি	😊	Direct cheerful expression.
+হাসির	😊	A smile fits the inflected laugh or smile.
+হাস্যরত	😄	Star-struck enthusiasm alone does not convey laughing.
+হাহা	😂	Retained from the candidate map.
+হাহাহা	😂	Repeated laugh in chat.
+হিজাব	🧕	Retained from the candidate map.
+হিট	🎯	Hot face depends on the English heat homograph.
+হিন্দু	🛕 🕉️	Retained from the candidate map.
+হিন্দুধর্ম	🪷	Retained from the candidate map.
+হিপোপটেমাস	🦛	Retained from the candidate map.
+হিমশীতল	🥶	Direct cold state cue.
+হিরো	🦸	Retained from the candidate map.
+হিসাব	🧮 🧾	Retained from the candidate map.
+হিসাবরক্ষণ	🧾	Retained from the candidate map.
+হিহি	😆	Retained from the candidate map.
+হিহিহি	😆	Repeated giggle in chat.
+হুইলচেয়ার	🦽 🦼	A wheelchair itself is more direct than the accessibility sign.
+হুইস্কি	🥃	Retained from the candidate map.
+হুক	🪝	Retained from the candidate map.
+হুড়রে	🎉	Retained from the candidate map.
+হুশ	🤫	Retained from the candidate map.
+হৃদযন্ত্র	🫀	Retained from the candidate map.
+হৃদয়	❤️ 🫀 💓	Retained from the candidate map.
+হৃদয়ের	❤️	Inflected emotional heart.
+হৃদস্পন্দন	💓	Retained from the candidate map.
+হৃদিবিজ্ঞান	🫀	Retained from the candidate map.
+হৃৎস্পন্দন	💓	Anatomical heart is close, but beating heart depicts the heartbeat.
+হেঁটে	🚶	Walking person depicts by walking.
+হেডফোন	🎧	Retained from the candidate map.
+হেরেছি	😔	Sober feeling after losing.
+হেলমেট	🪖 ⛑️	Construction worker depicts the wearer rather than the helmet.
+হেলিকপ্টার	🚁	Retained from the candidate map.
+হেল্থকেয়ার	🧑‍⚕️	Retained from the candidate map.
+হেসে	🤣	A laughing face matches the verbal form.
+হেসেছি	😄	Common past form.
+হোটেল	🏨 🛌	Love hotel implies sex for an ordinary hotel query.
+হোলি	🫟	Retained from the candidate map.
+হোলির শুভেচ্ছা	🎨	Festivals and occasions.
+হ্যা	✅	Retained from the candidate map.
+হ্যাঁ	✅ 🫡 🙂‍↕️	Retained from the candidate map.
+হ্যাচিং	🐣	Retained from the candidate map.
+হ্যান্ডবল	🤾	Retained from the candidate map.
+হ্যাপি	😊	Retained from the candidate map.
+হ্যাপি অ্যানিভার্সারি	💐	Celebrations and congratulations.
+হ্যাপি ইস্টার	🌷	Festivals and occasions.
+হ্যাপি নিউ ইয়ার	🎉	Festivals and occasions.
+হ্যাপি বার্থডে	🎂	Celebrations and congratulations.
+হ্যামবার্গার	🍔	Retained from the candidate map.
+হ্যামস্টার	🐹	Retained from the candidate map.
+হ্যামস্টারের	🐹	Hamster directly depicts the possessive.
+হ্যালো	👋 🫂	Retained from the candidate map.
+হ্যালো সবাইকে	👋	Greetings and daily routine.
+হ্যালোইন	🎃 🧟	Retained from the candidate map.
+হ্যালোউইন	🎃	Vampire is one costume rather than the holiday.

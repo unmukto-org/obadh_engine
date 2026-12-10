@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Build the inline Bangla word to emoji index (bn_emoji.bin, layout OBEMOJIBN1).
+"""Build the inline Bangla word and phrase to emoji index (bn_emoji.bin, layout OBEMOJIBN1).
 
-A Bangla word maps to up to three emoji, best first. The candidates come from a curated
-colloquial map (data/emoji/curated.tsv) and from CLDR's base Bengali annotations; Unicode's
-emoji frequency order breaks the remaining ties. Every input is pinned in data/emoji/inputs.json:
-a download that fails or does not match its SHA-256 stops the build. The output is
-byte-deterministic.
+A Bangla word, or a phrase of two or three words, maps to up to three emoji, best first. The
+file is built from the reviewed map, data/emoji/map.tsv, checked key by key against the pinned
+emoji list. The candidate pipeline proposes entries for the next review: a curated colloquial
+map (data/emoji/curated.tsv) and CLDR's base Bengali annotations, with Unicode's emoji frequency
+order breaking the remaining ties. Every input is pinned in data/emoji/inputs.json: a download
+that fails or does not match its SHA-256 stops the build. The output is byte-deterministic.
 
-    python3 tools/emoji/build.py                       # writes target/emoji/bn_emoji.bin
-    python3 tools/emoji/build.py --check FILE          # rebuilds and compares with FILE
-    python3 tools/emoji/build.py --evidence FILE.tsv   # also writes the per-word evidence
+    python3 tools/emoji/build.py                          # writes target/emoji/bn_emoji.bin
+    python3 tools/emoji/build.py --check FILE             # rebuilds and compares with FILE
+    python3 tools/emoji/build.py --candidates FILE.tsv    # the candidate map against the reviewed one
+    python3 tools/emoji/build.py --candidates FILE.tsv --evidence EVIDENCE.tsv
 
 Python standard library only. Downloads are cached under target/emoji/cache.
 """
@@ -33,12 +35,14 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "data/emoji/inputs.json"
 CACHE = ROOT / "target/emoji/cache"
 DEFAULT_OUT = ROOT / "target/emoji/bn_emoji.bin"
+REVIEWED = ROOT / "data/emoji/map.tsv"
 USER_AGENT = "obadh-emoji-builder"
 
 MAGIC = b"OBEMOJIBN1"
 LAYOUT_VERSION = 1
 SEPARATOR = "\x1f"
 MAX_EMOJI_PER_WORD = 3
+MAX_KEY_WORDS = 3
 
 # A word earns CLDR emoji only when some name of at most SHORT_NAME_WORDS words contains it,
 # or at most FEW_EMOJI emoji carry it at all.
@@ -391,6 +395,68 @@ def build_map(inputs: Inputs) -> tuple[dict[str, list[str]], dict[str, list[Cand
 # The file
 
 
+def key_problem(key: str) -> str | None:
+    """Why a reviewed key cannot be stored, or None: NFC with no joiners, one to three words of
+    letters and combining marks, single spaces between them."""
+    if key != normalize_word(key) or unicodedata.normalize("NFC", key) != key:
+        return "not normalized (NFC, no ZWJ or ZWNJ, no outer space)"
+    words = key.split(" ")
+    if len(words) > MAX_KEY_WORDS:
+        return f"more than {MAX_KEY_WORDS} words"
+    for word in words:
+        if not word:
+            return "a double space"
+        if not all(c.isalpha() or unicodedata.category(c).startswith("M") for c in word):
+            return f"{word!r} has a character that is not a letter or a mark"
+    return None
+
+
+def load_reviewed(inputs: Inputs) -> dict[str, list[str]]:
+    """The reviewed map, every key and emoji checked; any problem stops the build."""
+    known = {entry.emoji for entry in inputs.emoji}
+    mapping: dict[str, list[str]] = {}
+    problems = []
+    for key, value, _note in tsv_rows(REVIEWED, ["key", "emoji", "note"]):
+        emoji = value.split(" ")
+        problem = key_problem(key)
+        if problem is None and key in mapping:
+            problem = "listed twice"
+        if problem is None and not 1 <= len(emoji) <= MAX_EMOJI_PER_WORD:
+            problem = f"{len(emoji)} emoji, expected 1 to {MAX_EMOJI_PER_WORD}"
+        if problem is None and len(set(emoji)) != len(emoji):
+            problem = "an emoji listed twice"
+        if problem is None:
+            unknown = [e for e in emoji if e not in known]
+            if unknown:
+                problem = f"not fully-qualified Emoji {inputs.emoji_version}: {' '.join(unknown)}"
+        if problem:
+            problems.append(f"  {key}\t{problem}")
+            continue
+        mapping[key] = emoji
+    if problems:
+        fail(f"{REVIEWED.relative_to(ROOT)}: {len(problems)} entries cannot be stored\n" + "\n".join(problems))
+    return mapping
+
+
+def write_candidates(path: Path, candidates: dict[str, list[str]], reviewed: dict[str, list[str]]) -> None:
+    """Every key whose candidate list differs from the reviewed one: the input of the next review."""
+    rows = ["key\treviewed\tcandidate\tchange"]
+    for key in sorted(set(candidates) | set(reviewed), key=lambda word: word.encode("utf-8")):
+        mine, theirs = reviewed.get(key), candidates.get(key)
+        if mine == theirs:
+            continue
+        if not mine:
+            change = "candidate only"
+        elif not theirs:
+            change = "reviewed only"
+        else:
+            change = "reordered" if sorted(mine) == sorted(theirs) else "different"
+        rows.append(f"{key}\t{' '.join(mine or ['-'])}\t{' '.join(theirs or ['-'])}\t{change}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    print(f"{path}: {len(rows) - 1} keys where the candidates differ from the reviewed map")
+
+
 def encode(mapping: dict[str, list[str]], emoji_version: str) -> bytes:
     major, _, minor = emoji_version.partition(".")
     version_code = int(major) * 100 + int(minor or 0)
@@ -571,7 +637,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="where to write the file")
     parser.add_argument("--check", type=Path, metavar="FILE", help="rebuild and compare with FILE; write nothing")
-    parser.add_argument("--evidence", type=Path, metavar="FILE", help="write the per-word evidence as TSV")
+    parser.add_argument(
+        "--candidates", type=Path, metavar="FILE", help="write the candidate map's differences from the reviewed map"
+    )
+    parser.add_argument("--evidence", type=Path, metavar="FILE", help="with --candidates: the per-word evidence as TSV")
     parser.add_argument("--offline", action="store_true", help="use cached downloads only")
     parser.add_argument("--relock", action="store_true", help="download the URL inputs again and rewrite their hashes")
     parser.add_argument(
@@ -590,14 +659,20 @@ def main() -> None:
         return
 
     inputs = load_inputs(args.offline)
-    mapping, ranked, _ = build_map(inputs)
+    mapping = load_reviewed(inputs)
+    if args.evidence and not args.candidates:
+        parser.error("--evidence describes the candidates: pass --candidates too")
+    if args.candidates:
+        candidates, ranked, _ = build_map(inputs)
+        write_candidates(args.candidates, candidates, mapping)
+        if args.evidence:
+            write_evidence(args.evidence, inputs, candidates, ranked)
+        return
     data = encode(mapping, inputs.emoji_version)
-    if args.evidence:
-        write_evidence(args.evidence, inputs, mapping, ranked)
     if args.check:
         other = args.check.read_bytes()
         if other == data:
-            print(f"{args.check}: identical ({len(mapping)} words, SHA-256 {sha256(data)})")
+            print(f"{args.check}: identical ({len(mapping)} keys, SHA-256 {sha256(data)})")
             return
         lines = describe_differences(mapping, decode(other))
         print(f"{args.check}: differs from the build (file {sha256(other)}, build {sha256(data)})")
@@ -605,7 +680,8 @@ def main() -> None:
         raise SystemExit(1)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(data)
-    print(f"{args.out}: {len(mapping)} words, {len(data)} bytes, SHA-256 {sha256(data)}")
+    phrases = sum(1 for key in mapping if " " in key)
+    print(f"{args.out}: {len(mapping)} keys ({phrases} phrases), {len(data)} bytes, SHA-256 {sha256(data)}")
 
 
 if __name__ == "__main__":
