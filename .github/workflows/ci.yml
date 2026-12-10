@@ -54,10 +54,39 @@ jobs:
       - name: C ABI tests
         run: cargo test --locked --features cabi
 
-      - name: WASM target check
+      - name: Web build clippy
         run: >
-          cargo check --locked --target wasm32-unknown-unknown
-          --no-default-features --features wasm --lib
+          cargo clippy --locked --target wasm32-unknown-unknown
+          --features wasm --lib --test wasm -- -D warnings
+
+      # The runner must match the wasm-bindgen version in Cargo.lock exactly.
+      - name: Install wasm-bindgen's test runner
+        run: |
+          version=$(cargo pkgid wasm-bindgen | sed 's/.*@//')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Web build tests (Node)
+        run: cargo test --locked --target wasm32-unknown-unknown --features wasm --test wasm
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Web build size budget
+        run: |
+          wasm-pack build --target web --release --no-pack --out-name obadh \
+            --out-dir target/web-pkg -- --locked --features wasm
+          node -e '
+            const fs = require("fs"), zlib = require("zlib");
+            const raw = fs.readFileSync("target/web-pkg/obadh_bg.wasm");
+            const br = zlib.brotliCompressSync(raw, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
+            }).length;
+            console.log(`wasm: ${raw.length} bytes raw, ${br} brotli`);
+            if (raw.length > 900000 || br > 300000) {
+              console.error("over the budget in docs/design/web-1.0.md section 3");
+              process.exit(1);
+            }'
 
       - name: Benchmarks compile
         run: cargo bench --locked --bench hot_path --no-run

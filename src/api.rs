@@ -80,7 +80,8 @@ pub fn preedit(keys: &str) -> Result<&str, Status> {
     Ok(keys)
 }
 
-fn default_engine() -> &'static ObadhEngine {
+/// The deterministic transliteration engine, built once.
+pub fn default_engine() -> &'static ObadhEngine {
     static ENGINE: OnceLock<ObadhEngine> = OnceLock::new();
     ENGINE.get_or_init(ObadhEngine::new)
 }
@@ -233,29 +234,28 @@ pub fn next_words(
     ))
 }
 
-/// Read `score`'s packed word list: `[u32 count]` then `count` times `[u32 len][utf8]`, consumed
-/// exactly, within the bounds above.
+/// Read the C ABI's packed word list for [`score`]: `[u32 count]` then `count` times
+/// `[u32 len][utf8]`, consumed exactly. Only the layout is checked here; [`score`] checks the
+/// bounds, so every transport shares them.
 pub fn parse_words(bytes: &[u8]) -> Result<Vec<&str>, Status> {
     let u32_at = |at: usize| -> Option<usize> {
-        let b = bytes.get(at..at + 4)?;
+        let b = bytes.get(at..at.checked_add(4)?)?;
         Some(u32::from_le_bytes(b.try_into().ok()?) as usize)
     };
     let count = u32_at(0).ok_or(Status::MalformedInput)?;
-    if count > MAX_SCORE_WORDS {
-        return Err(Status::InputTooLong);
+    // Every word takes at least its 4-byte length, so a count the bytes cannot hold is malformed
+    // before anything is allocated for it.
+    if count > (bytes.len() - 4) / 4 {
+        return Err(Status::MalformedInput);
     }
-    let (mut at, mut total, mut words) = (4, 0, Vec::with_capacity(count));
+    let (mut at, mut words) = (4, Vec::with_capacity(count));
     for _ in 0..count {
         let len = u32_at(at).ok_or(Status::MalformedInput)?;
         at += 4;
-        if len > MAX_SCORE_WORD_BYTES {
-            return Err(Status::InputTooLong);
-        }
-        total += len;
-        if total > MAX_SCORE_TEXT_BYTES {
-            return Err(Status::InputTooLong);
-        }
-        let raw = bytes.get(at..at + len).ok_or(Status::MalformedInput)?;
+        let raw = at
+            .checked_add(len)
+            .and_then(|end| bytes.get(at..end))
+            .ok_or(Status::MalformedInput)?;
         words.push(std::str::from_utf8(raw).map_err(|_| Status::InvalidUtf8)?);
         at += len;
     }
@@ -265,12 +265,24 @@ pub fn parse_words(bytes: &[u8]) -> Result<Vec<&str>, Status> {
     Ok(words)
 }
 
+/// The bounds of [`score`]'s word list.
+pub fn check_score_words(words: &[&str]) -> Result<(), Status> {
+    if words.len() > MAX_SCORE_WORDS
+        || words.iter().any(|w| w.len() > MAX_SCORE_WORD_BYTES)
+        || words.iter().map(|w| w.len()).sum::<usize>() > MAX_SCORE_TEXT_BYTES
+    {
+        return Err(Status::InputTooLong);
+    }
+    Ok(())
+}
+
 /// obadh-lm's log-probability of each word as the next word after `committed`, with flags.
 pub fn score(
     session: &mut Session,
     committed: &str,
     words: &[&str],
 ) -> Result<Vec<(f32, u8)>, Status> {
+    check_score_words(words)?;
     if !session.has_model() {
         return Err(Status::NoModel);
     }
@@ -498,14 +510,27 @@ mod tests {
         assert_eq!(parse_words(&short), Err(Status::MalformedInput));
         assert_eq!(parse_words(&[1, 0]), Err(Status::MalformedInput));
         assert_eq!(parse_words(&words(&[&[0xff]])), Err(Status::InvalidUtf8));
-        let many: Vec<&[u8]> = vec![b"a"; MAX_SCORE_WORDS + 1];
-        assert_eq!(parse_words(&words(&many)), Err(Status::InputTooLong));
-        let long = vec![b'a'; MAX_SCORE_WORD_BYTES + 1];
-        assert_eq!(parse_words(&words(&[&long])), Err(Status::InputTooLong));
+        // A count the bytes cannot hold, and lengths that overflow, are malformed.
+        assert_eq!(
+            parse_words(&u32::MAX.to_le_bytes()),
+            Err(Status::MalformedInput)
+        );
+        let mut huge = 1u32.to_le_bytes().to_vec();
+        huge.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(parse_words(&huge), Err(Status::MalformedInput));
+    }
+
+    #[test]
+    fn score_word_bounds() {
+        let many = vec!["a"; MAX_SCORE_WORDS + 1];
+        assert_eq!(check_score_words(&many), Err(Status::InputTooLong));
+        let long = "a".repeat(MAX_SCORE_WORD_BYTES + 1);
+        assert_eq!(check_score_words(&[&long]), Err(Status::InputTooLong));
         // 64 words of 256 bytes is exactly 16 KiB: the largest accepted list.
-        let full = vec![b'a'; MAX_SCORE_WORD_BYTES];
-        let max: Vec<&[u8]> = vec![&full; MAX_SCORE_WORDS];
-        let packed = words(&max);
+        let full = "a".repeat(MAX_SCORE_WORD_BYTES);
+        let max = vec![full.as_str(); MAX_SCORE_WORDS];
+        assert_eq!(check_score_words(&max), Ok(()));
+        let packed = words(&max.iter().map(|w| w.as_bytes()).collect::<Vec<_>>());
         assert_eq!(packed.len(), 16_644);
         assert_eq!(parse_words(&packed).map(|w| w.len()), Ok(64));
     }

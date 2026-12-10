@@ -42,32 +42,40 @@ A transport over `api`, as `cabi.rs` is. It adds no behaviour of its own.
 
 - `Model.open(files)`: `files` is an object keyed by the bundle's fixed names (`bn.fst` required;
   `en_bn_loanwords.fst`, `translit.bin`, `obadh-lm.obnlm`, `ranker.obrank` optional), each a
-  `Uint8Array`. It calls `Bundle::load`, the loader the native directory open uses. Also
-  `parts()`, `fingerprint()` (16 hex digits), `detailed(keys, limit)`, `alternatives(word,
-  limit)`, `frequency(word)`.
+  `Uint8Array`, copied in. It calls `Bundle::load`, the loader the native directory open uses. An
+  unknown name or a value that is not a `Uint8Array` is `InvalidArgument`. Also `parts()` (each
+  part's status name), `fingerprint()`, `detailed(keys, limit)`, `alternatives(word, limit)`,
+  `frequency(word)`.
 - `Personal`: `import(bytes, clearMarker, now)`, `export()`, `generation`, `clear(generation)`,
-  `learn(model, committed, word, event, now)` returning the receipt, `unlearn(receipt)`,
-  `restoreProtection(word, score, updated, now)`, `isProtected(word, now)`.
-- `Session(model, personal?)`: `sync(committed)`, `suggest(committed, keys, limit, now)`,
-  `score(committed, words)`, `rank(committed, keys, mode, gateLimit)`.
-- Free functions: `transliterate`, `transliterateLenient`, `transliterateKeys`, `engineVersion`.
+  `learn(model, committed, word, event, now)` returning the receipt, `learnWithoutModel(committed,
+  word, event, now)` before a model is open, `unlearn(receipt)`, `restoreProtection(word, score,
+  updated, now)`, `isProtected(word, now)`.
+- `new Session(model)` and `Session.withPersonal(model, personal)`: `sync(committed)`,
+  `suggest(committed, keys, limit, now)`, `score(committed, words)`, `rank(committed, keys, mode,
+  gateLimit)`. (wasm-bindgen takes no optional borrowed handle, so a call with and without the
+  optional object is two calls.)
+- Free functions: `transliterate`, `transliterateLenient`, `transliterateKeys`, `engineVersion`,
+  `statusNames()` (indexed by code) and `limits()` (the input bounds).
 - Results are plain JavaScript objects with the fields of the C ABI's records, in camelCase, under
   one frozen TypeScript schema: every optional field is `null` when absent (where the C records
   use sentinels), flags are named booleans, and original generator indices and gate lists are
   kept.
 - Every 64-bit value is a `bigint`: receipts (the store's generation sits in their top 16 bits, so
   they pass 2^53 from generation 32), generations and clear markers, frequencies, fingerprints.
-  Times are whole seconds as numbers and must be safe non-negative integers; anything else is
-  `InvalidArgument`, never read as the epoch.
+  Times are whole seconds as numbers and must be safe non-negative integers; limits, modes and
+  event codes must be integers from 0 to 2^32 - 1; a 64-bit argument must be a `bigint` from 0 to
+  2^64 - 1. Anything else is `InvalidArgument`: no argument is wrapped or read as the epoch.
 - Strings must be well-formed UTF-16 (`isWellFormed()`); an unpaired surrogate is `InvalidUtf8`
   instead of being replaced silently during conversion. Input bounds are the C ABI's, enforced in
   `api` so both transports share them; `score`'s word limits move from the C parser into
   `api::score`.
-- One table maps every status of every call to its result. Errors throw an `ObadhError` with
-  `status` (the shared code) and `name`. Outcomes that are not errors return values, each named in
-  the table: `sync` returns whether obadh-lm read the text (`false` without obadh-lm); `learn`
-  returns `0n` when nothing was learned; `rank` without a ranker returns the generator's order with
-  `probabilities: false` and the reason flags; `suggest` with an open word is `UnsupportedMode`.
+- One table maps every status of every call to its result. A failure throws an `Error` whose
+  `name` is the status name and whose `status` is the shared code; the library rethrows it as an
+  `ObadhError`. Outcomes that are not failures return values: `sync` returns whether obadh-lm read
+  the text (`false` without obadh-lm); `learn` returns `0n` when nothing was learned; `unlearn`
+  returns `false` for a receipt that no longer applies (undone already, or the store was cleared
+  or replaced since); `rank` without a ranker returns the generator's order with `probabilities:
+  false` and the reason flags. `suggest` with an open word is `UnsupportedMode`.
 - A session holds its model by shared ownership and the personal store by shared ownership
   (`Rc<RefCell>`), so freeing a JavaScript object never leaves a dangling handle.
 
@@ -263,17 +271,24 @@ policy.
 web/
   package.json            npm workspaces, private
   packages/obadh/         the library: src/, test/, package.json
-  playground/             the app (section 9)
   fixtures/consumers/     smoke projects: Vite, webpack, esbuild, Next.js, plain HTML
-scripts/build-wasm.sh     cargo, wasm-bindgen, wasm-opt; pinned versions
 ```
 
-- `scripts/build-wasm.sh`: `cargo build --target wasm32-unknown-unknown --profile wasm-release
-  --features wasm`, then the `wasm-bindgen` CLI at exactly the version in `Cargo.lock` (`--target
-  web`, which needs no bundler support for wasm imports), then `wasm-opt`. Output goes into
-  `web/packages/obadh/wasm/`, which git ignores. (wasm-bindgen and wasm-pack are maintained by the
-  wasm-bindgen organisation since the rustwasm group closed in 2025; calling the CLI directly keeps
-  one pinned tool.)
+- The wasm is built with wasm-pack, the standard tool (maintained by the wasm-bindgen
+  organisation since the rustwasm group closed in 2025): `wasm-pack build --target web --release
+  --no-pack --out-name obadh --out-dir web/packages/obadh/wasm -- --features wasm`. `--target
+  web` needs no bundler support for wasm imports. The wasm-opt flags, which name the WebAssembly
+  features rustc's wasm32 target emits, are in `Cargo.toml` (`package.metadata.wasm-pack`). The
+  output is git-ignored.
+- The web build's Rust tests run under Node with wasm-bindgen's runner (`.cargo/config.toml`):
+  `cargo test --target wasm32-unknown-unknown --features wasm --test wasm`, with
+  `wasm-bindgen-cli` installed at exactly the wasm-bindgen version in `Cargo.lock`.
+- The build is optimized for speed. Measured on 2026-12-10 (Node, Apple Silicon, the real model
+  files): opt-level 3 gives 801 KB raw, 266 KB brotli, ranking 4.9 ms per key and next words
+  10.1 ms at the median; opt-level `z` saves 43 KB brotli but takes 7.0 ms and 19.0 ms. Native
+  takes 3.1 ms and 3.8 ms; three quarters of next words is obadh-lm's int8 dot products, which
+  the compiler does not vectorize well for wasm, so they get explicit 128-bit SIMD code that keeps
+  native's summation order (bit-for-bit equal results, proved by the parity check).
 - The package: ES modules with `.d.ts`, an `exports` map for the three entries, `sideEffects:
   false` (so custom elements register explicitly), a `files` list (no tests). Importing any entry
   touches no browser API, so it is safe under Node and server rendering; `start()` and `attach()`
@@ -282,8 +297,9 @@ scripts/build-wasm.sh     cargo, wasm-bindgen, wasm-opt; pinned versions
   Angular's default builder), Bun, and Vite before 8 without `optimizeDeps.exclude` do not; for
   them an app passes `wasmUrl` (or the bytes) and `workerUrl` to `start()`, and the README shows
   how for each.
-- Budgets checked in CI: wasm at most 600 KB raw and 250 KB compressed; the `obadh` entry at most
-  15 KB compressed; `obadh/input` at most 15 KB compressed.
+- Budgets checked in CI, set from the measurement above with room for growth: wasm at most 900 KB
+  raw and 300 KB brotli; the `obadh` entry at most 15 KB compressed; `obadh/input` at most 15 KB
+  compressed.
 - Versions: the package version is the crate version (1.0.0), released from the same tag. A
   model change without a code change is a new minor version with a new default manifest. The
   manifest's set fingerprint is visible at run time (`obadh.fingerprint`).

@@ -1,0 +1,5 @@
+# The web build's tests run under Node through wasm-bindgen's runner:
+#   cargo install wasm-bindgen-cli --version <the wasm-bindgen version in Cargo.lock> --locked
+#   cargo test --target wasm32-unknown-unknown --features wasm --test wasm
+[target.wasm32-unknown-unknown]
+runner = "wasm-bindgen-test-runner"

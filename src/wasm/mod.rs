@@ -1,274 +1,146 @@
-use serde::{Deserialize, Serialize};
-use serde_wasm_bindgen::{from_value, to_value};
+//! The web build: the engine's operations for JavaScript, behind the `wasm` feature (web design
+//! section 1).
+//!
+//! A transport over [`crate::api`], as the C ABI is, adding no behaviour of its own. Results are
+//! plain JavaScript objects under one TypeScript schema ([`records`]); every 64-bit value is a
+//! `bigint`; every optional field is `null` when absent. A failed call throws an `Error` whose
+//! `name` is the status name and whose `status` is the code shared with the C ABI. Outcomes that
+//! are not failures are values, listed with each call.
+
+use js_sys::{Error, JsString, Reflect};
 use wasm_bindgen::prelude::*;
-use web_sys::Performance;
 
-use crate::ObadhEngine;
+use crate::api;
+use crate::bundle::Status;
 
-// Initialize panic hook for better error messages
+mod model;
+mod personal;
+mod records;
+mod session;
+
+pub use model::Model;
+pub use personal::Personal;
+pub use session::Session;
+
 #[wasm_bindgen(start)]
-pub fn start() {
+fn start() {
     console_error_panic_hook::set_once();
 }
 
-// Helper function to get the performance object
-fn get_performance() -> Option<Performance> {
-    web_sys::window()?.performance()
+/// The thrown error for a status: an `Error` with the status's name and code.
+pub(crate) fn error(status: Status) -> JsValue {
+    let e = Error::new(&format!("obadh: {}", status.describe()));
+    e.set_name(status.name());
+    let _ = Reflect::set(&e, &"status".into(), &(status as u32).into());
+    e.into()
 }
 
-// Helper function to measure time
-fn now() -> f64 {
-    // The browser clock exists only in the browser; native unit tests of this
-    // module get a constant.
-    if cfg!(target_arch = "wasm32") {
-        get_performance().map_or(0.0, |performance| performance.now())
+pub(crate) type Result<T> = std::result::Result<T, JsValue>;
+
+pub(crate) fn fail<T>(status: Status) -> Result<T> {
+    Err(error(status))
+}
+
+pub(crate) trait OrThrow<T> {
+    fn or_throw(self) -> Result<T>;
+}
+
+impl<T> OrThrow<T> for std::result::Result<T, Status> {
+    fn or_throw(self) -> Result<T> {
+        self.map_err(error)
+    }
+}
+
+/// A string argument, which must be well-formed UTF-16. The conversion to UTF-8 replaces an
+/// unpaired surrogate with U+FFFD, so a result without U+FFFD needs no further check; otherwise
+/// the original is scanned, since the text may hold U+FFFD itself.
+pub(crate) fn text(value: &JsValue) -> Result<String> {
+    let Some(s) = value.as_string() else {
+        return fail(Status::InvalidArgument);
+    };
+    if s.contains('\u{FFFD}') && !value.unchecked_ref::<JsString>().is_valid_utf16() {
+        return fail(Status::InvalidUtf8);
+    }
+    Ok(s)
+}
+
+/// A whole number of seconds: a safe, non-negative integer. Anything else is never read as a
+/// time.
+pub(crate) fn seconds(value: f64) -> Result<u64> {
+    const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+    if value.is_finite() && value >= 0.0 && value.fract() == 0.0 && value <= MAX_SAFE_INTEGER {
+        Ok(value as u64)
     } else {
-        0.0
+        fail(Status::InvalidArgument)
     }
 }
 
-/// Output options for the transliteration
-#[wasm_bindgen]
-#[derive(Serialize, Deserialize)]
-pub struct TransliterationOptions {
-    /// Output performance metrics
-    pub debug: bool,
-    /// Include token analysis in output
-    pub verbose: bool,
-}
-
-#[wasm_bindgen]
-impl TransliterationOptions {
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        Self {
-            debug: false,
-            verbose: false,
-        }
+/// A count, limit, mode or code: an integer from 0 to 2^32 - 1, never wrapped.
+pub(crate) fn uint(value: f64) -> Result<u32> {
+    if value.is_finite() && value >= 0.0 && value.fract() == 0.0 && value <= f64::from(u32::MAX) {
+        Ok(value as u32)
+    } else {
+        fail(Status::InvalidArgument)
     }
 }
 
-impl Default for TransliterationOptions {
-    fn default() -> Self {
-        Self::new()
+/// A 64-bit value: a `bigint` from 0 to 2^64 - 1, never wrapped.
+pub(crate) fn big(value: JsValue) -> Result<u64> {
+    if !value.is_bigint() {
+        return fail(Status::InvalidArgument);
     }
+    u64::try_from(value).map_err(|_| error(Status::InvalidArgument))
 }
 
-/// Performance metrics for the transliteration process
-#[derive(Serialize, Deserialize)]
-pub struct PerformanceMetrics {
-    pub total_ms: f64,
-    pub sanitize_ms: f64,
-    pub tokenize_ms: f64,
-    pub transliterate_ms: f64,
+/// Transliterate Roman text to Bengali; unsupported characters are kept as they are.
+#[wasm_bindgen(unchecked_return_type = "string")]
+pub fn transliterate(
+    #[wasm_bindgen(unchecked_param_type = "string")] input: JsValue,
+) -> Result<String> {
+    Ok(api::default_engine().transliterate(&text(&input)?))
 }
 
-/// Detailed token analysis for verbose output
-#[derive(Serialize, Deserialize)]
-pub struct TokenAnalysis {
-    pub content: String,
-    pub position: usize,
-    pub r#type: String, // "type" is a reserved keyword in JS
-    pub transliterated: Option<String>,
-    pub phonetic_units: Option<Vec<PhoneticUnitInfo>>,
+/// Transliterate Roman text to Bengali after dropping unsupported characters.
+#[wasm_bindgen(js_name = transliterateLenient, unchecked_return_type = "string")]
+pub fn transliterate_lenient(
+    #[wasm_bindgen(unchecked_param_type = "string")] input: JsValue,
+) -> Result<String> {
+    Ok(api::default_engine().transliterate_lenient(&text(&input)?))
 }
 
-/// Information about a phonetic unit
-#[derive(Serialize, Deserialize)]
-pub struct PhoneticUnitInfo {
-    pub text: String,
-    pub position: usize,
-    pub r#type: String, // "type" is a reserved keyword in JS
+/// The deterministic preview of raw keys: exactly the literal `Session.rank` returns for them.
+/// Needs no model.
+#[wasm_bindgen(js_name = transliterateKeys, unchecked_return_type = "string")]
+pub fn transliterate_keys(
+    #[wasm_bindgen(unchecked_param_type = "string")] keys: JsValue,
+) -> Result<String> {
+    api::transliterate_keys(&text(&keys)?).or_throw()
 }
 
-/// Complete transliteration result
-#[derive(Serialize, Deserialize)]
-pub struct TransliterationResult {
-    pub input: String,
-    pub output: String,
-    pub performance: Option<PerformanceMetrics>,
-    pub token_analysis: Option<Vec<TokenAnalysis>>,
+/// The engine's version.
+#[wasm_bindgen(js_name = engineVersion)]
+pub fn engine_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
 }
 
-#[wasm_bindgen]
-pub struct ObadhaWasm {
-    engine: ObadhEngine,
+/// Every status name, indexed by its code.
+#[wasm_bindgen(js_name = statusNames, unchecked_return_type = "StatusName[]")]
+pub fn status_names() -> js_sys::Array {
+    Status::ALL
+        .iter()
+        .map(|s| JsValue::from(s.name()))
+        .collect()
 }
 
-#[wasm_bindgen]
-impl ObadhaWasm {
-    /// Create a new instance of the Obadh engine
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        Self {
-            engine: ObadhEngine::new(),
-        }
-    }
-
-    /// Transliterate text from Roman to Bengali
-    #[wasm_bindgen]
-    pub fn transliterate(&self, text: &str) -> String {
-        if text.is_empty() {
-            return String::new();
-        }
-
-        self.engine.transliterate(text)
-    }
-
-    /// Exact lookup for intact ASCII emoticons; does not alter transliteration.
-    #[wasm_bindgen(js_name = emoticonEmoji)]
-    pub fn emoticon_emoji(&self, input: &str) -> Option<String> {
-        crate::emoticon_emoji(input).map(str::to_owned)
-    }
-
-    /// Transliterate text after dropping unsupported characters
-    #[wasm_bindgen]
-    pub fn transliterate_lenient(&self, text: &str) -> String {
-        if text.is_empty() {
-            return String::new();
-        }
-
-        self.engine.transliterate_lenient(text)
-    }
-
-    /// Transliterate with options for debug/verbose output
-    #[wasm_bindgen]
-    pub fn transliterate_with_options(
-        &self,
-        text: &str,
-        options_js: JsValue,
-    ) -> Result<JsValue, JsValue> {
-        if text.is_empty() {
-            let empty_result = TransliterationResult {
-                input: String::new(),
-                output: String::new(),
-                performance: None,
-                token_analysis: None,
-            };
-            return Ok(to_value(&empty_result)?);
-        }
-
-        // Convert JS options to Rust struct
-        let options: TransliterationOptions = match from_value(options_js) {
-            Ok(opts) => opts,
-            Err(e) => {
-                return Err(JsValue::from_str(&format!(
-                    "Failed to parse options: {}",
-                    e
-                )));
-            }
-        };
-
-        // Create result object
-        let mut result = TransliterationResult {
-            input: text.to_string(),
-            output: String::new(),
-            performance: None,
-            token_analysis: None,
-        };
-
-        // For debug/verbose modes, measure performance
-        if options.debug || options.verbose {
-            // Measure sanitization performance
-            let sanitize_start = now();
-            let sanitized = self.engine.sanitize(text);
-            let sanitize_duration = now() - sanitize_start;
-            let Ok(sanitized) = sanitized else {
-                result.output = text.to_string();
-                result.performance = Some(PerformanceMetrics {
-                    sanitize_ms: sanitize_duration,
-                    tokenize_ms: 0.0,
-                    transliterate_ms: 0.0,
-                    total_ms: sanitize_duration,
-                });
-                if options.verbose {
-                    result.token_analysis = Some(Vec::new());
-                }
-                return Ok(to_value(&result)?);
-            };
-
-            // Measure tokenization performance
-            let tokenize_start = now();
-            let tokens = self.engine.tokenize(&sanitized);
-            let tokenize_duration = now() - tokenize_start;
-
-            // Measure transliteration performance
-            let transliterate_start = now();
-            result.output = self.engine.transliterate_tokens(&tokens);
-            let transliterate_duration = now() - transliterate_start;
-
-            // Calculate total duration
-            let total_duration = sanitize_duration + tokenize_duration + transliterate_duration;
-
-            // Populate performance metrics with actual measurements
-            result.performance = Some(PerformanceMetrics {
-                sanitize_ms: sanitize_duration,
-                tokenize_ms: tokenize_duration,
-                transliterate_ms: transliterate_duration,
-                total_ms: total_duration,
-            });
-
-            // Add token analysis if verbose is enabled
-            if options.verbose {
-                let mut token_analysis = Vec::new();
-
-                for (index, token) in tokens.iter().enumerate() {
-                    let mut analysis = TokenAnalysis {
-                        content: token.content.clone(),
-                        position: token.position,
-                        r#type: format!("{:?}", token.token_type),
-                        transliterated: self.engine.transliterate_token_at(&tokens, index),
-                        phonetic_units: None,
-                    };
-
-                    // Add phonetic units for Word tokens
-                    if let crate::TokenType::Word = token.token_type {
-                        let phonetic_units = self.engine.tokenize_phonetic(&token.content);
-
-                        if !phonetic_units.is_empty() {
-                            let mut units_info = Vec::new();
-
-                            for unit in phonetic_units {
-                                units_info.push(PhoneticUnitInfo {
-                                    text: unit.text.clone(),
-                                    position: unit.position,
-                                    r#type: format!("{:?}", unit.unit_type),
-                                });
-                            }
-
-                            analysis.phonetic_units = Some(units_info);
-                        }
-                    }
-
-                    token_analysis.push(analysis);
-                }
-
-                result.token_analysis = Some(token_analysis);
-            }
-        } else {
-            // Simple transliteration without metrics
-            result.output = self.engine.transliterate(text);
-        }
-
-        // Convert to JsValue and return
-        match to_value(&result) {
-            Ok(val) => Ok(val),
-            Err(e) => Err(JsValue::from_str(&format!(
-                "Failed to serialize result: {}",
-                e
-            ))),
-        }
-    }
-
-    /// Get version information
-    #[wasm_bindgen]
-    pub fn get_version(&self) -> String {
-        env!("CARGO_PKG_VERSION").to_string()
-    }
-}
-
-impl Default for ObadhaWasm {
-    fn default() -> Self {
-        Self::new()
-    }
+/// The input bounds the engine enforces.
+#[wasm_bindgen(unchecked_return_type = "Limits")]
+pub fn limits() -> JsValue {
+    records::object(&[
+        ("preeditScalars", api::MAX_PREEDIT_SCALARS.into()),
+        ("preeditBytes", api::MAX_PREEDIT_BYTES.into()),
+        ("committedBytes", api::MAX_COMMITTED_BYTES.into()),
+        ("scoreWords", api::MAX_SCORE_WORDS.into()),
+        ("scoreWordBytes", api::MAX_SCORE_WORD_BYTES.into()),
+        ("scoreTextBytes", api::MAX_SCORE_TEXT_BYTES.into()),
+    ])
 }

@@ -7,97 +7,15 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
 use obadh_engine::cabi::*;
-use obadh_engine::rank::{is_query_input, pack, Binding, Calibration, PackNode, N_FEATURES};
-use obadh_engine::{artifact_fingerprint, build_loanword_bytes, LoanwordEntry, ObadhEngine};
+use obadh_engine::ObadhEngine;
 use std::path::PathBuf;
 use std::ptr;
 use std::sync::OnceLock;
 
-const LM: &[u8] = include_bytes!("../../tests/fixtures/neural/tiny.obnlm");
+#[path = "../../tests/support/bundle.rs"]
+mod bundle;
+
 const CANARY: u8 = 0xA5;
-
-/// Words reachable by typing: every one- and two-syllable Roman string over a small set,
-/// transliterated by the engine, with spread frequencies.
-fn lexicon() -> Vec<u8> {
-    let engine = ObadhEngine::new();
-    let syllables = [
-        "ba", "bha", "ma", "ka", "kha", "ga", "la", "ra", "sa", "sha", "da", "dha", "na", "pa",
-        "ta", "ja", "bi", "mi", "ki", "li", "ri", "si", "ni", "ti", "bu", "mu", "ku", "lu", "ru",
-        "ko", "lo", "mo", "no", "bo", "e", "a", "o", "i", "ng", "kSh", "rrk",
-    ];
-    let mut words = std::collections::BTreeMap::new();
-    for (i, a) in syllables.iter().enumerate() {
-        words.insert(engine.transliterate(a), 50 + i as u64);
-        for (j, b) in syllables.iter().enumerate() {
-            let w = engine.transliterate(&format!("{a}{b}"));
-            words.insert(w, 1 + ((i * 37 + j * 11) % 5000) as u64);
-        }
-    }
-    for (w, f) in [
-        ("বাংলা", 137_381u64),
-        ("বাংলাদেশ", 8_000),
-        ("আমি", 90_000),
-        ("ভালো", 40_000),
-    ] {
-        words.insert(w.to_owned(), f);
-    }
-    let mut builder = fst::MapBuilder::memory();
-    for (w, f) in &words {
-        if !w.is_empty() {
-            builder.insert(w, *f).unwrap();
-        }
-    }
-    builder.into_inner().unwrap()
-}
-
-fn loanwords() -> Vec<u8> {
-    let entry = |english: &str, bangla: &str, frequency| LoanwordEntry {
-        english: english.to_owned(),
-        bangla: bangla.to_owned(),
-        frequency,
-    };
-    build_loanword_bytes([
-        entry("server", "সার্ভার", 90),
-        entry("license", "লাইসেন্স", 100),
-        entry("keyboard", "কিবোর্ড", 80),
-    ])
-    .unwrap()
-}
-
-/// Several small trees over different inputs, so ranking reads many of them.
-fn ranker(binding: Binding) -> Vec<u8> {
-    let trees: Vec<Vec<PackNode>> = (0..8)
-        .map(|t| {
-            let f = (t * 5) % N_FEATURES;
-            vec![
-                PackNode::Split {
-                    feature: f,
-                    threshold: 0.5,
-                    left: 1,
-                    right: 2,
-                },
-                PackNode::Leaf(-0.25 * t as f64),
-                PackNode::Split {
-                    feature: (f + 3) % N_FEATURES,
-                    threshold: -1.0,
-                    left: 3,
-                    right: 4,
-                },
-                PackNode::Leaf(0.75),
-                PackNode::Leaf(1.5 - 0.1 * t as f64),
-            ]
-        })
-        .collect();
-    let calibration = Calibration {
-        temperature: 0.9,
-        none_bias: -0.5,
-        none_terms: (0..N_FEATURES)
-            .filter(|&f| is_query_input(f))
-            .map(|f| (f, 0.25 - 0.1 * f as f32 / N_FEATURES as f32))
-            .collect(),
-    };
-    pack(&trees, binding, &calibration).unwrap()
-}
 
 struct Fixture {
     dir: PathBuf,
@@ -110,17 +28,11 @@ fn fixture() -> &'static Fixture {
         let dir = std::env::temp_dir().join(format!("obadh-fuzz-c-abi-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let (lexicon, loanwords) = (lexicon(), loanwords());
-        let binding = Binding {
-            model: artifact_fingerprint(LM),
-            translit: 0,
-            lexicon: artifact_fingerprint(&lexicon),
-            loanwords: artifact_fingerprint(&loanwords),
-        };
-        std::fs::write(dir.join("bn.fst"), &lexicon).unwrap();
-        std::fs::write(dir.join("en_bn_loanwords.fst"), &loanwords).unwrap();
-        std::fs::write(dir.join("obadh-lm.obnlm"), LM).unwrap();
-        std::fs::write(dir.join("ranker.obrank"), ranker(binding)).unwrap();
+        let files = bundle::files();
+        for (name, bytes) in &files {
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
+        let lexicon = files[0].1.clone();
         Fixture { dir, lexicon }
     })
 }

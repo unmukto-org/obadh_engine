@@ -48,6 +48,78 @@ pub enum Status {
     NotSupplied = 17,
 }
 
+impl Status {
+    /// Every status, indexed by its code.
+    pub const ALL: [Status; 18] = [
+        Status::Ok,
+        Status::NullHandle,
+        Status::InvalidArgument,
+        Status::InvalidUtf8,
+        Status::MalformedInput,
+        Status::InputTooLong,
+        Status::UnsupportedMode,
+        Status::NoModel,
+        Status::UnreadableFile,
+        Status::InvalidArtifact,
+        Status::BoundToOtherFiles,
+        Status::PersonalStoreNewer,
+        Status::PersonalStoreCorrupt,
+        Status::PersonalStoreBeforeClear,
+        Status::PersonalStoreTooLarge,
+        Status::UnknownEvent,
+        Status::UnknownReceipt,
+        Status::NotSupplied,
+    ];
+
+    /// The status's name, shared by every transport (the web build's error names).
+    pub fn name(self) -> &'static str {
+        match self {
+            Status::Ok => "Ok",
+            Status::NullHandle => "NullHandle",
+            Status::InvalidArgument => "InvalidArgument",
+            Status::InvalidUtf8 => "InvalidUtf8",
+            Status::MalformedInput => "MalformedInput",
+            Status::InputTooLong => "InputTooLong",
+            Status::UnsupportedMode => "UnsupportedMode",
+            Status::NoModel => "NoModel",
+            Status::UnreadableFile => "UnreadableFile",
+            Status::InvalidArtifact => "InvalidArtifact",
+            Status::BoundToOtherFiles => "BoundToOtherFiles",
+            Status::PersonalStoreNewer => "PersonalStoreNewer",
+            Status::PersonalStoreCorrupt => "PersonalStoreCorrupt",
+            Status::PersonalStoreBeforeClear => "PersonalStoreBeforeClear",
+            Status::PersonalStoreTooLarge => "PersonalStoreTooLarge",
+            Status::UnknownEvent => "UnknownEvent",
+            Status::UnknownReceipt => "UnknownReceipt",
+            Status::NotSupplied => "NotSupplied",
+        }
+    }
+
+    /// One sentence on what the status means, for error messages.
+    pub fn describe(self) -> &'static str {
+        match self {
+            Status::Ok => "the call succeeded",
+            Status::NullHandle => "the handle is null or already freed",
+            Status::InvalidArgument => "an argument is out of range or of the wrong type",
+            Status::InvalidUtf8 => "the text is not well-formed Unicode",
+            Status::MalformedInput => "the packed input does not follow its layout",
+            Status::InputTooLong => "the input is longer than the engine accepts",
+            Status::UnsupportedMode => "this call does not serve that request",
+            Status::NoModel => "obadh-lm is not loaded",
+            Status::UnreadableFile => "a file could not be read",
+            Status::InvalidArtifact => "a file is not a valid engine artifact",
+            Status::BoundToOtherFiles => "the ranker was trained with other files",
+            Status::PersonalStoreNewer => "the personal store was written by a newer engine",
+            Status::PersonalStoreCorrupt => "the personal store is damaged",
+            Status::PersonalStoreBeforeClear => "the personal store is from before the last clear",
+            Status::PersonalStoreTooLarge => "the personal store is larger than the engine accepts",
+            Status::UnknownEvent => "the learning event code is unknown",
+            Status::UnknownReceipt => "the receipt is unknown or no longer applies",
+            Status::NotSupplied => "the file was not supplied",
+        }
+    }
+}
+
 /// One input file as the caller found it.
 pub enum Input {
     /// No such file (or no bytes passed).

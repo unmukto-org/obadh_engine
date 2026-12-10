@@ -83,10 +83,9 @@ unicode-normalization = "=0.1.25"
 # CLI support
 clap = { version = "=4.5.32", features = ["derive"], optional = true }
 
-# WASM support
-wasm-bindgen = { version = "0.2.87", optional = true }
-serde-wasm-bindgen = { version = "0.5", optional = true }
-web-sys = { version = "0.3.64", features = ["Window", "Performance"], optional = true }
+# The web build (src/wasm)
+wasm-bindgen = { version = "0.2.122", optional = true }
+js-sys = { version = "0.3.99", optional = true }
 console_error_panic_hook = { version = "0.1.7", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -95,8 +94,10 @@ zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate
 
 [dev-dependencies]
 sha2 = "0.10" # Fixture hashes in tests/query_fixture.rs
+wasm-bindgen-test = "0.3.72" # The web build's tests (tests/wasm.rs)
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support", "rayon"] } # For benchmarking
-wasm-bindgen-test = "0.3.37" # For testing WASM
 
 [features]
 default = []
@@ -107,9 +108,8 @@ cli = ["dep:clap", "dep:zip"]
 cabi = []
 wasm = [
     "dep:console_error_panic_hook",
-    "dep:serde-wasm-bindgen",
+    "dep:js-sys",
     "dep:wasm-bindgen",
-    "dep:web-sys",
 ]
 
 [profile.release]
@@ -124,3 +124,15 @@ inherits = "release"
 lto = true
 opt-level = 'z'  # Optimize for size for WASM
 panic = 'abort'
+
+# wasm-opt for `wasm-pack build --release`: the features rustc's wasm32 target emits by default.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = [
+    "-O3",
+    "--enable-bulk-memory",
+    "--enable-mutable-globals",
+    "--enable-nontrapping-float-to-int",
+    "--enable-sign-ext",
+    "--enable-reference-types",
+    "--enable-multivalue",
+]

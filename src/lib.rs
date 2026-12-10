@@ -52,8 +52,6 @@ pub use autocorrect::{
 pub use engine::{PhoneticUnit, PhoneticUnitType, Token, TokenType, Tokenizer};
 pub use engine::{SanitizeResult, Sanitizer};
 pub use fingerprint::{artifact_fingerprint, verify_artifact_fingerprint, FingerprintMismatch};
-#[cfg(feature = "wasm")]
-pub use wasm::ObadhaWasm;
 
 /// Main entry point for the Obadh transliteration engine
 pub struct ObadhEngine {
