@@ -9,6 +9,8 @@ export interface BarItem {
   text: string;
   /** What the entry is, for styling (`data-kind="literal"`, ...). */
   kind: 'literal' | 'correction' | 'next' | 'emoji';
+  /** The literal shown as "keep my spelling": in quotes, with `data-quoted`. */
+  quoted?: boolean;
 }
 
 /** The `choose` event's detail. */
@@ -147,7 +149,8 @@ function defineClass(): CustomElementConstructor {
         el.setAttribute('aria-selected', String(index === this.current));
         el.setAttribute('data-index', String(index));
         el.lang = item.kind === 'emoji' ? '' : 'bn';
-        el.textContent = item.text;
+        if (item.quoted) el.setAttribute('data-quoted', '');
+        el.textContent = item.quoted ? `\u201c${item.text}\u201d` : item.text;
         this.append(el);
       });
     }

@@ -67,6 +67,60 @@ const ranked = await session.rank({ committed, keys, gate: 3, revision });
 ranked.gate;     // with gate: the generator's own list, for an auto-insert decision
 ```
 
+## Typing in a field
+
+```ts
+import { attach, defineObadhBar } from 'obadh/input';
+
+defineObadhBar();                          // registers <obadh-bar>; importing registers nothing
+const field = attach(textarea, obadh, { bar: document.querySelector('obadh-bar') });
+field.addEventListener('commit', (e) => console.log(e.detail));   // { word, by }
+field.detach();                            // restores the field
+```
+
+`attach()` types Bangla in a `textarea` or a text `input`. Each Roman key shows the open word's
+Bangla at once; space, Return and punctuation commit it. Backspace inside the open word removes
+one key (`qq`, the chandrabindu, is one key). The bar shows the word as typed first, then the
+engine's candidates, and after a committed word its alternatives or the next words. While a word
+is open, the arrow keys move through its candidates, Enter or a digit takes one and Escape closes
+the list; a click or a tap takes one without moving the focus. Tab is never taken.
+
+The field's own attributes: `autocomplete` (unless the page set one), `autocorrect`,
+`autocapitalize` and `spellcheck` are turned off, so the Roman keys arrive as typed. With a bar,
+the field controls it (`aria-controls`, `aria-activedescendant`; an `input` is a combobox).
+`detach()` restores every attribute.
+
+The browser keeps native composition, paste, drop, undo and redo, forward deletion and a backspace
+into committed text; any such change ends the open word where it stands. A phone keyboard that
+composes a word of Roman letters natively hands it over when the composition ends, and its letters
+then become keys. Edits are written with `setRangeText` and announced with an `input` event, so
+frameworks that control a field's value see them.
+
+| Option | Default | |
+|---|---|---|
+| `bar` | none | the `<obadh-bar>` the field drives |
+| `kind` | from the element | `'text'`, `'search'`, `'personName'`, `'password'`, `'email'`, `'url'`, `'number'` or `'oneTimeCode'` |
+| `autoReplace` | `false` | replace a misspelled word when it commits |
+| `loanwords` | as `autoReplace` | commit an exact English loanword (`computer`) as its Bangla |
+| `slots` | `3` | text entries the bar shows, 1 to 7 |
+| `learn` | `true` | teach the personal store what is committed and chosen |
+| `smartPunctuation` | `true` | curly quotes, `--` to a dash, `...` to an ellipsis, a double space to a dari |
+
+With `autoReplace` off the bar offers corrections and nothing is replaced. With it on, a word
+commits as the generator's top correction when the shared rule accepts it
+([`tests/typing-cases/gate.json`](https://github.com/unmukto-org/obadh_engine/blob/main/tests/typing-cases/gate.json)),
+and a backspace right after the commit restores the word as typed, once, and teaches the store to
+keep it. A word committed before the engine has answered commits as typed.
+
+Password, email, URL, number and one-time-code fields are left alone. Name fields type Bangla but
+never replace or learn. Search fields have no double-space dari.
+
+`field.open` is the word being typed, `field.offered` what the bar shows and `field.ranking` the
+engine's answer for the open word; the `change` event follows each of them, `commit` reports each
+committed word, and `error` an engine call that failed. What typing does is stated as data in
+[`tests/typing-cases`](https://github.com/unmukto-org/obadh_engine/tree/main/tests/typing-cases),
+shared with the Obadh iOS keyboard, and the library's tests run every case.
+
 ## The personal store
 
 ```ts

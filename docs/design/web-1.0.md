@@ -248,7 +248,10 @@ policy.
   It sets `autocomplete`, `autocorrect`, `autocapitalize` and `spellcheck` off on the field.
 - What it leaves alone: native IME composition, autofill, paste and the browser's own undo pass
   through untouched and teach nothing by default. A selection change, blur, paste, an outside
-  change to the value, or detach invalidates every pending result.
+  change to the value, or detach invalidates every pending result. One exception: a phone
+  keyboard that composes Roman letters natively (Gboard does, for every word) hands the word over
+  when the composition ends, and what it typed then becomes keys; a composition of anything a key
+  cannot type (another script, an accent) stays as it is.
 - Commit: space, Enter and punctuation commit the open word (every punctuation mark is a shared
   case, the playground's `?` and `!` failure included); the khanda-ta escape; literal mode;
   deletion units; exact-loanword commits; smileys stay as typed with the emoji offered in the bar,
@@ -259,13 +262,17 @@ policy.
   written down and measured.
 - Auto-replace is off by default (offers only) until the web event matrix passes on the target
   browsers and keyboards; then `autoReplace: true` applies the shared gate to the generator's order
-  through the gate list (engine design 12.3). Obadh's undo of a replacement restores the literal,
+  through the gate list (engine design 12.3). An exact English loanword, which iOS commits even
+  with auto-replace off, follows `autoReplace` on the web unless `loanwords` says otherwise.
+  Obadh's undo of a replacement restores the literal,
   learns `undo` and unlearns the replacement's receipt, exactly once. Password, email, URL, number
   and one-time-code fields never replace and never learn.
-- The candidate bar is a custom element, `<obadh-bar>`: a `listbox` the field controls as a
-  combobox (`aria-activedescendant`). Arrow keys choose and Escape closes only while the list is
-  active; digits type digits unless the list is active. Tab is never taken: it moves focus, as
-  everywhere on the web. Touch and a screen reader are tested paths. The options are the element's
+- The candidate bar is a custom element, `<obadh-bar>`: a `listbox` the field controls through
+  `aria-activedescendant` (an `input` as a combobox; a `textarea` keeps its textbox role, which
+  takes `aria-activedescendant`, because ARIA allows no combobox role on it). While a word is open
+  the up and down arrows move through its candidates, and then Enter or a digit takes one and
+  Escape closes the list; otherwise the arrows move the caret and digits type digits. Tab is never
+  taken: it moves focus, as everywhere on the web. Touch and a screen reader are tested paths. The options are the element's
   own children, not shadow content, because the field's `aria-activedescendant` must reach them and
   an ID reference does not cross into a shadow root; styling is through CSS custom properties and
   plain selectors on the options (`obadh-bar [data-kind=literal]`).

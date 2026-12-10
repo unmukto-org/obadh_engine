@@ -24,13 +24,20 @@ export interface FieldOptions {
   smartQuotes?: boolean;
   smartDashes?: boolean;
   smartSpacing?: boolean;
+  /** A double space after a word to a dari (a period where Bangla is not typed), and `...` to an ellipsis. */
+  doubleSpacePeriod?: boolean;
 }
 
 export interface ComposerSettings {
   /** How many text entries the bar shows. */
   slots: number;
-  /** The user's automatic replacement setting (an exact loanword commits regardless). */
+  /** The user's automatic replacement setting. */
   autoReplace: boolean;
+  /**
+   * An exact English loanword commits as the Bangla word even with `autoReplace` off, as on iOS
+   * (default true). With false, it is offered like any other correction.
+   */
+  loanwords?: boolean;
 }
 
 /** The engine's synchronous answers. */
@@ -140,7 +147,7 @@ function policyOf(kind: FieldKind, o: FieldOptions): Policy {
     smartQuotes: prose && o.smartQuotes !== false,
     smartDashes: prose && o.smartDashes !== false,
     smartSpacing: prose && o.smartSpacing !== false,
-    doubleSpacePeriod: prose && layout !== 'search',
+    doubleSpacePeriod: prose && layout !== 'search' && o.doubleSpacePeriod !== false,
   };
 }
 
@@ -285,6 +292,15 @@ export class Composer {
   /** Return (`'\n'`), or Tab (`'\t'`) where the platform types it. */
   enter(glyph = '\n'): EventResult {
     return this.event(() => this.pressEnter(glyph));
+  }
+
+  /** Commits the open word where it stands, with nothing after it (Return in a single-line field). */
+  commit(): EventResult {
+    return this.event(() => {
+      this.undo = null;
+      this.commitOpen();
+      this.previousSpace = false;
+    });
   }
 
   /** Backspace: one unit, or the word unit (a delete-word command). */
@@ -523,7 +539,10 @@ export class Composer {
     const first = this.comp[0];
     if (!first?.[1]) return;
     const shown = first[0];
-    const loanword = gate.find((r) => r.source === 9 && r.romanRepairCost === 0 && r.text !== '');
+    const loanword =
+      this.settings.loanwords === false
+        ? undefined
+        : gate.find((r) => r.source === 9 && r.romanRepairCost === 0 && r.text !== '');
     if (loanword) {
       if (loanword.text !== shown) this.loanword = loanword.text;
       return;
