@@ -1,0 +1,779 @@
+// The input policy: what each key does to a text field's text, what the bar offers, what commits,
+// and what is learned. It is the behaviour the shared typing cases state (tests/typing-cases), as a
+// synchronous state machine over a model of the field: the DOM layer (attach.ts) feeds it events
+// and engine answers and writes its text back. The engine's own output (literals, the generator's
+// list, smileys, protection) comes in through `ComposerEngine` and `answer()`.
+import type { Correction } from '../../wasm/obadh.js';
+import { gateReplaces, allowsCorrectionOf } from './gate.js';
+
+export type FieldKind =
+  | 'text'
+  | 'search'
+  | 'ascii'
+  | 'personName'
+  | 'password'
+  | 'email'
+  | 'url'
+  | 'number'
+  | 'oneTimeCode';
+
+/** A host's opt-outs; an absent option is the default (on). */
+export interface FieldOptions {
+  autocorrection?: boolean;
+  spellCheck?: boolean;
+  smartQuotes?: boolean;
+  smartDashes?: boolean;
+  smartSpacing?: boolean;
+}
+
+export interface ComposerSettings {
+  /** How many text entries the bar shows. */
+  slots: number;
+  /** The user's automatic replacement setting (an exact loanword commits regardless). */
+  autoReplace: boolean;
+}
+
+/** The engine's synchronous answers. */
+export interface ComposerEngine {
+  /** The deterministic literal of raw keys. */
+  literal(keys: string): string;
+  /** A smiley's emoji (or null), and whether some smiley starts with these keys; null for neither. */
+  smiley(keys: string): { emoji: string | null; prefix: boolean } | null;
+}
+
+/** The engine's answer for an open word, with the personal store's protection of its two words. */
+export interface WordAnswer {
+  /** The literal's lexicon frequency; 0 when it is not a lexicon word. */
+  literalFrequency: bigint;
+  /** The generator's list in its own order. */
+  gate: Correction[];
+  /** The texts the bar shows after the literal, when they are not the gate's texts (a learned order). */
+  display?: string[];
+  /** Whether the literal is protected. */
+  literalProtected: boolean;
+  /** Whether the first gate record that differs from the literal is protected (false when none). */
+  topProtected: boolean;
+}
+
+export type LearnEventName = 'typed' | 'autoKept' | 'tapped' | 'keptLiteral' | 'undo';
+const LEARN_NAMES: readonly LearnEventName[] = ['typed', 'autoKept', 'tapped', 'keptLiteral', 'undo'];
+
+export interface LearnCall {
+  /** A label for the receipt this call returns (`r1`, `r2`, ... in call order). */
+  receipt: string;
+  event: number;
+  eventName: LearnEventName;
+  /** The text before the word, from the start of the field. */
+  committed: string;
+  word: string;
+}
+
+export type CommitBy = 'literal' | 'gate' | 'loanword' | 'tap' | 'tapLiteral' | 'alternative' | 'nextWord';
+
+/** What an event did, besides the text. */
+export interface EventResult {
+  committed: { word: string; by: CommitBy } | null;
+  undo: { removed: string; restored: string } | null;
+  learn: LearnCall[];
+  /** Receipt labels to unlearn. */
+  unlearn: string[];
+  /** Backspace on committed text: the host deletes one grapheme, then the text is passed to `sync`. */
+  hostDelete: boolean;
+}
+
+export interface OpenWord {
+  keys: string;
+  literal: string;
+  replacement: string | null;
+  protection: { literal: boolean; top: boolean | null } | null;
+}
+
+/** One entry the bar offers. */
+export interface Offer {
+  text: string;
+  kind: 'literal' | 'correction' | 'emoji' | 'next' | 'alternative';
+}
+
+/** What the composer needs from the engine to complete its bar. */
+export interface Wants {
+  /** The answer for the open word's keys, after the text before it. */
+  answer: { keys: string; committed: string } | null;
+  /** Alternatives for the committed word at the cursor. */
+  alternatives: string | null;
+  /** Next words after the text before the cursor. */
+  nextWords: string | null;
+}
+
+// ------------------------------------------------------------------------------- field policy
+
+interface Policy {
+  numeric: boolean;
+  usesBangla: boolean;
+  allowsSuggestions: boolean;
+  allowsCorrections: boolean;
+  allowsCursorCorrections: boolean;
+  allowsLearning: boolean;
+  allowsSmileys: boolean;
+  smartQuotes: boolean;
+  smartDashes: boolean;
+  smartSpacing: boolean;
+  doubleSpacePeriod: boolean;
+}
+
+function policyOf(kind: FieldKind, o: FieldOptions): Policy {
+  const secure = kind === 'password';
+  const privateText = kind === 'password' || kind === 'oneTimeCode';
+  const numeric = kind === 'number';
+  const layout = numeric ? 'number' : kind === 'email' || kind === 'url' || kind === 'search' ? kind : 'standard';
+  const prose = !secure && !numeric && layout !== 'email' && layout !== 'url' && !privateText;
+  const usesBangla = prose && kind !== 'ascii';
+  const personName = kind === 'personName';
+  const allowsCorrections = usesBangla && o.autocorrection !== false && !personName;
+  return {
+    numeric,
+    usesBangla,
+    allowsSuggestions: usesBangla,
+    allowsCorrections,
+    allowsCursorCorrections: allowsCorrections && o.spellCheck !== false,
+    allowsLearning: usesBangla && !personName,
+    allowsSmileys: prose && o.autocorrection !== false && !personName,
+    smartQuotes: prose && o.smartQuotes !== false,
+    smartDashes: prose && o.smartDashes !== false,
+    smartSpacing: prose && o.smartSpacing !== false,
+    doubleSpacePeriod: prose && layout !== 'search',
+  };
+}
+
+// ------------------------------------------------------------------------------- characters
+
+const EM_DASH = '—';
+const ELLIPSIS = '…';
+export const DARI = '।';
+const TERMINATORS = new Set([DARI, '?', '!']);
+const SMILEY_ENDERS = new Set(['.', ',', '!', '?', DARI, ' ', '\n', '\t']);
+
+const isSpace = (c: string) => /^\s$/u.test(c);
+const isLetterOrDigit = (c: string) => /^[\p{L}\p{Nd}]$/u.test(c);
+const isBoundary = (c: string) => isSpace(c) || /^[\p{P}\p{S}]$/u.test(c);
+const isAsciiLetter = (c: string) => /^[A-Za-z]$/.test(c);
+const lastChar = (s: string) => (s ? (Array.from(s.slice(-2)).pop() ?? '') : '');
+
+/** Bangla digits as their ASCII keys. */
+const canonicalKeys = (s: string) => s.replace(/[০-৯]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0x09e6 + 0x30));
+
+function isOpeningContext(before: string): boolean {
+  if (before === '') return true;
+  const last = lastChar(before);
+  return isSpace(last) || '([{“‘।'.includes(last);
+}
+
+/** Smart punctuation: how many characters before the cursor to replace, and what to insert. */
+function substitute(raw: string, before: string, p: Policy): [number, string] {
+  if (raw === '-' && p.smartDashes && before.endsWith('-') && !before.endsWith(EM_DASH)) return [1, EM_DASH];
+  if (raw === '.' && p.doubleSpacePeriod && before.length - before.replace(/\.+$/, '').length >= 2) return [2, ELLIPSIS];
+  if (raw === '"' && p.smartQuotes) return [0, isOpeningContext(before) ? '“' : '”'];
+  if (raw === "'" && p.smartQuotes) return [0, isOpeningContext(before) ? '‘' : '’'];
+  return [0, raw];
+}
+
+/** Double space after a word: the space becomes the terminator and a space. */
+function doubleSpace(before: string, terminator: string): string | null {
+  if (!before.endsWith(' ')) return null;
+  const chars = Array.from(before.slice(0, -1));
+  let i = chars.length - 1;
+  while (i > 0 && /^\p{M}$/u.test(chars[i]!)) i--;
+  const base = chars[i];
+  if (base === undefined || !/^[\p{L}\p{N}]$/u.test(base)) return null;
+  return terminator + ' ';
+}
+
+/** The word around the cursor, if the cursor touches one: [whole word, part before, part after]. */
+function cursorWord(before: string, after: string): [string, string, string] | null {
+  const b = Array.from(before);
+  let i = b.length;
+  while (i > 0 && !isBoundary(b[i - 1]!)) i--;
+  const part = b.slice(i).join('');
+  if (part === '') return null;
+  const a = Array.from(after);
+  let j = 0;
+  while (j < a.length && !isBoundary(a[j]!)) j++;
+  const rest = a.slice(0, j).join('');
+  return [part + rest, part, rest];
+}
+
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null;
+
+/** The length of the last grapheme of `s` (what a host's backspace removes). */
+function lastGraphemeLength(s: string): number {
+  if (s === '') return 0;
+  if (segmenter) {
+    let last = '';
+    for (const { segment } of segmenter.segment(s.slice(-32))) last = segment;
+    return last.length;
+  }
+  return lastChar(s).length;
+}
+
+// ------------------------------------------------------------------------------- the composer
+
+interface Undo {
+  literal: string;
+  inserted: string;
+  tail: string;
+  learnsKeep: boolean;
+  receipt: string | null;
+}
+
+/** A shown bar entry while a word is open: deterministic (the literal) or offered. */
+type Entry = [text: string, det: boolean];
+
+export class Composer {
+  text: string;
+  cursor: number;
+  private readonly p: Policy;
+  // The open word.
+  private keys = '';
+  private literalInput = false;
+  private smileysAllowed = false;
+  private quotePreview: string | null = null;
+  private comp: Entry[] = [];
+  private target: string | null = null;
+  private loanword: string | null = null;
+  private resolved = false;
+  private protection: OpenWord['protection'] = null;
+  private oov = false;
+  /** What the field shows for the open word, ending at the cursor. */
+  private composed = '';
+  // Around commits.
+  private undo: Undo | null = null;
+  private previousSpace = false;
+  private receipts = 0;
+  private result: EventResult = emptyResult();
+  // Answers for the bar without an open word.
+  private alternativesFor: { word: string; list: string[] } | null = null;
+  private nextWordsFor: { context: string; list: string[] } | null = null;
+
+  constructor(
+    private readonly engine: ComposerEngine,
+    readonly kind: FieldKind,
+    options: FieldOptions,
+    private readonly settings: ComposerSettings,
+    start: { text: string; cursor: number } = { text: '', cursor: 0 },
+  ) {
+    this.p = policyOf(kind, options);
+    this.text = start.text;
+    this.cursor = start.cursor;
+  }
+
+  /** Whether the field takes Obadh's typing at all (a password field does not). */
+  get composes(): boolean {
+    return this.p.usesBangla;
+  }
+
+  // ----------------------------------------------------------------------------- events
+
+  /** A character key: a letter, a digit or a mark, as the key types it. */
+  press(c: string): EventResult {
+    return this.event(() => (isAsciiLetter(c) ? this.pressCharacter(c) : this.pressSymbol(c)));
+  }
+
+  /** The space key; `quick` when it follows a space key press within 0.35 s. */
+  space(quick = false): EventResult {
+    return this.event(() => this.pressSpace(quick));
+  }
+
+  /** Return (`'\n'`), or Tab (`'\t'`) where the platform types it. */
+  enter(glyph = '\n'): EventResult {
+    return this.event(() => this.pressEnter(glyph));
+  }
+
+  /** Backspace: one unit, or the word unit (a delete-word command). */
+  deleteBackward(unit: 'character' | 'word' = 'character'): EventResult {
+    return this.event(() => this.pressBackspace(unit));
+  }
+
+  /** A tap on entry `index` of `offered()`. */
+  tap(index: number): EventResult {
+    return this.event(() => this.tapEntry(index));
+  }
+
+  /** The text or the cursor changed outside the composer: everything open is dropped. */
+  sync(text: string, cursor: number): EventResult {
+    return this.event(() => {
+      this.resetBookkeeping();
+      this.text = text;
+      this.cursor = cursor;
+    });
+  }
+
+  /** The engine's answer for `keys`; ignored unless they are still the open word's keys. */
+  answer(keys: string, answer: WordAnswer): boolean {
+    if (keys !== this.keys || this.keys === '') return false;
+    if (!this.suggests()) return false;
+    this.oov = false;
+    if (!this.p.allowsCorrections || this.isSmiley()) return false;
+    const shown = this.preview();
+    const baseline = shown === '' ? 0n : answer.literalFrequency;
+    this.oov = shown !== '' && baseline === 0n;
+    this.mergeCandidates(answer.display ?? answer.gate.map((r) => r.text));
+    this.resolve(this.settings.autoReplace, baseline, answer.gate, answer.literalProtected, answer.topProtected);
+    const top = answer.gate.find((r) => r.text !== shown);
+    this.protection = { literal: answer.literalProtected, top: top === undefined ? null : answer.topProtected };
+    return true;
+  }
+
+  /** Alternatives for the committed word `word` (the engine's list; the word itself is dropped). */
+  alternatives(word: string, list: string[]): void {
+    this.alternativesFor = { word, list };
+  }
+
+  /** Next words after `context`. */
+  nextWords(context: string, list: string[]): void {
+    this.nextWordsFor = { context, list };
+  }
+
+  // ----------------------------------------------------------------------------- state
+
+  get open(): OpenWord | null {
+    if (this.keys === '') return null;
+    const corrects = !this.isSmiley() && !this.literalInput && this.p.allowsCorrections;
+    return {
+      keys: this.keys,
+      literal: this.preview(),
+      replacement: corrects ? (this.loanword ?? this.target) : null,
+      protection: this.resolved ? this.protection : null,
+    };
+  }
+
+  /** What the bar offers. */
+  offered(): Offer[] {
+    if (!this.suggests()) return [];
+    if (this.keys !== '') {
+      return this.active().map(([text, det], i) => ({
+        text,
+        kind: det ? 'literal' : this.smileyEmoji() !== null && i === 0 ? 'emoji' : 'correction',
+      }));
+    }
+    const before = this.before();
+    if (!/\S/u.test(before)) return [];
+    const word = cursorWord(before, this.text.slice(this.cursor));
+    if (word) {
+      if (!this.p.allowsCursorCorrections) return [];
+      if (this.alternativesFor?.word !== word[0]) return [];
+      return this.alternativesFor.list
+        .filter((a) => a !== '' && a !== word[0])
+        .slice(0, this.settings.slots)
+        .map((text) => ({ text, kind: 'alternative' }));
+    }
+    if (this.nextWordsFor?.context !== before) return [];
+    return [...new Set(this.nextWordsFor.list.filter((w) => w !== ''))]
+      .slice(0, this.settings.slots)
+      .map((text) => ({ text, kind: 'next' }));
+  }
+
+  /** The entry the bar shows in quotes as "keep my spelling", or null. */
+  quoted(): string | null {
+    if (this.keys === '') return null;
+    return this.smileyEmoji() !== null || this.loanword !== null || this.oov ? this.preview() : null;
+  }
+
+  /** What the bar needs from the engine now. */
+  wants(): Wants {
+    const none: Wants = { answer: null, alternatives: null, nextWords: null };
+    if (!this.suggests()) return none;
+    if (this.keys !== '') {
+      if (this.resolved || !this.p.allowsCorrections || this.isSmiley() || this.literalInput) return none;
+      return { ...none, answer: { keys: this.keys, committed: this.text.slice(0, this.cursor - this.composed.length) } };
+    }
+    const before = this.before();
+    if (!/\S/u.test(before)) return none;
+    const word = cursorWord(before, this.text.slice(this.cursor));
+    if (word) {
+      return this.p.allowsCursorCorrections && this.alternativesFor?.word !== word[0] ? { ...none, alternatives: word[0] } : none;
+    }
+    return this.nextWordsFor?.context === before ? none : { ...none, nextWords: before };
+  }
+
+  // ----------------------------------------------------------------------------- internals
+
+  private event(f: () => void): EventResult {
+    this.result = emptyResult();
+    f();
+    return this.result;
+  }
+
+  private before(): string {
+    return this.text.slice(0, this.cursor);
+  }
+
+  private suggests(): boolean {
+    return this.p.allowsSuggestions || (this.p.allowsSmileys && this.isSmiley());
+  }
+
+  private smileyOf(keys: string) {
+    return keys === '' ? null : this.engine.smiley(keys);
+  }
+
+  private isSmileyPrefix(keys: string): boolean {
+    return this.smileyOf(keys)?.prefix === true;
+  }
+
+  private isSmiley(): boolean {
+    if (!this.smileysAllowed || !this.isSmileyPrefix(this.keys)) return false;
+    return Array.from(this.keys).some((c) => !isLetterOrDigit(c)) || this.smileyOf(this.keys)?.emoji != null;
+  }
+
+  private smileyEmoji(): string | null {
+    return this.smileysAllowed ? (this.smileyOf(this.keys)?.emoji ?? null) : null;
+  }
+
+  private preview(): string {
+    return this.comp[0]?.[0] ?? '';
+  }
+
+  private beginInput(literal: boolean, smileys: boolean, quote: string | null = null): void {
+    if (this.keys !== '') return;
+    this.literalInput = literal;
+    this.smileysAllowed = smileys;
+    this.quotePreview = quote;
+  }
+
+  private canAppendSmiley(c: string): boolean {
+    const canonical = canonicalKeys(c);
+    if (!(this.keys !== '' || c === canonical)) return false;
+    return this.smileysAllowed && this.isSmileyPrefix(this.keys + canonical);
+  }
+
+  private refreshDeterministic(): void {
+    this.target = null;
+    this.loanword = null;
+    this.resolved = false;
+    this.protection = null;
+    this.oov = false;
+    if (this.keys === '') {
+      this.comp = [];
+      return;
+    }
+    let shown: string;
+    if (this.smileysAllowed && this.keys === "'" && this.quotePreview !== null) shown = this.quotePreview;
+    else shown = this.literalInput || this.isSmiley() ? this.keys : this.engine.literal(this.keys);
+    this.comp = shown ? [[shown, true]] : [];
+  }
+
+  private append(s: string): void {
+    this.keys += s;
+    this.refreshDeterministic();
+  }
+
+  private deleteKey(): boolean {
+    if (this.keys === '') return false;
+    const trailing = this.keys.length - this.keys.replace(/q+$/, '').length;
+    // A pair of q keys (the chandrabindu) is one unit; an odd trailing q deletes alone.
+    this.keys = this.keys.slice(0, -(trailing > 0 && trailing % 2 === 0 ? 2 : 1));
+    this.refreshDeterministic();
+    return true;
+  }
+
+  private clearInput(): void {
+    this.keys = '';
+    this.comp = [];
+    this.target = null;
+    this.loanword = null;
+    this.resolved = false;
+  }
+
+  private active(): Entry[] {
+    const emoji = this.smileyEmoji();
+    if (emoji) return [[emoji, false], [this.preview(), true]];
+    if (this.loanword === null) return this.comp.slice();
+    const merged: Entry[] = [];
+    const seen = new Set<string>();
+    for (const entry of [[this.loanword, false] as Entry, ...this.comp.slice(0, 1), ...this.comp]) {
+      if (!entry[0] || seen.has(entry[0])) continue;
+      seen.add(entry[0]);
+      merged.push(entry);
+      if (merged.length === Math.max(2, this.settings.slots)) break;
+    }
+    return merged;
+  }
+
+  private mergeCandidates(texts: string[]): void {
+    if (this.keys === '' || this.isSmiley() || this.literalInput) return;
+    const merged: Entry[] = [];
+    const seen = new Set<string>();
+    const first = this.comp[0];
+    if (first?.[1]) {
+      merged.push(first);
+      seen.add(first[0]);
+    }
+    for (const t of texts) {
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      merged.push([t, false]);
+      if (merged.length === this.settings.slots) break;
+    }
+    if (merged.length) this.comp = merged;
+  }
+
+  private resolve(auto: boolean, baseline: bigint, gate: Correction[], literalProtected: boolean, topProtected: boolean): void {
+    this.target = null;
+    this.loanword = null;
+    this.resolved = true;
+    if (this.keys === '' || this.isSmiley() || this.literalInput) return;
+    const first = this.comp[0];
+    if (!first?.[1]) return;
+    const shown = first[0];
+    const loanword = gate.find((r) => r.source === 9 && r.romanRepairCost === 0 && r.text !== '');
+    if (loanword) {
+      if (loanword.text !== shown) this.loanword = loanword.text;
+      return;
+    }
+    if (!auto || !allowsCorrectionOf(this.keys) || literalProtected) return;
+    const top = gate.find((r) => r.text !== shown);
+    if (!top || !gateReplaces(baseline, top, topProtected)) return;
+    if (!this.comp.some(([t]) => t === top.text)) return;
+    this.target = top.text;
+  }
+
+  /** Commits the open word: what it inserts and how. Before any answer, the literal (or a smiley as typed). */
+  private commitInput(allowCorrections: boolean): [string, CommitBy] | null {
+    if (this.keys === '') return null;
+    const literal = this.preview();
+    const committed =
+      this.isSmiley() || this.literalInput || !allowCorrections ? literal : (this.loanword ?? this.target ?? literal);
+    const by: CommitBy = committed === literal ? 'literal' : committed === this.loanword ? 'loanword' : 'gate';
+    this.clearInput();
+    return [committed, by];
+  }
+
+  private setComposition(next: string): void {
+    const start = this.cursor - this.composed.length;
+    this.text = this.text.slice(0, start) + next + this.text.slice(this.cursor);
+    this.cursor = start + next.length;
+    this.composed = next;
+  }
+
+  private insert(s: string): void {
+    this.text = this.text.slice(0, this.cursor) + s + this.text.slice(this.cursor);
+    this.cursor += s.length;
+  }
+
+  private deleteBefore(): void {
+    const n = lastGraphemeLength(this.before());
+    this.text = this.text.slice(0, this.cursor - n) + this.text.slice(this.cursor);
+    this.cursor -= n;
+  }
+
+  private learn(event: number, before: string, word: string): string | null {
+    if (!this.p.allowsLearning || !/\S/u.test(word)) return null;
+    const receipt = `r${++this.receipts}`;
+    this.result.learn.push({ receipt, event, eventName: LEARN_NAMES[event]!, committed: before, word });
+    return receipt;
+  }
+
+  private prepareInput(c: string): void {
+    if (this.keys !== '') return;
+    if (!(this.p.allowsSmileys && c === canonicalKeys(c) && this.isSmileyPrefix(c))) {
+      this.beginInput(!this.p.usesBangla, false);
+      return;
+    }
+    const context = this.before();
+    const atBoundary = context === '' || isSpace(lastChar(context));
+    const quote = substitute("'", context, { ...this.p, smartDashes: false, doubleSpacePeriod: false })[1];
+    this.beginInput(!this.p.usesBangla, this.p.allowsSmileys && atBoundary, quote);
+  }
+
+  private commitOpen(trailing = ''): boolean {
+    if (this.keys === '') return false;
+    const literal = this.preview();
+    const smiley = this.isSmiley();
+    const literalMode = this.literalInput;
+    const start = this.cursor - this.composed.length;
+    const before = this.text.slice(0, start);
+    const [committed, by] = this.commitInput(this.p.allowsCorrections)!;
+    if (committed && committed !== this.composed) this.setComposition(committed);
+    if (trailing) this.insert(trailing);
+    this.composed = '';
+    let undo: Undo | null = null;
+    if (committed !== literal && !literalMode && this.before().endsWith(committed + trailing)) {
+      undo = { literal, inserted: committed + trailing, tail: this.before().slice(-128), learnsKeep: !smiley, receipt: null };
+      this.undo = undo;
+    }
+    const receipt = !smiley && !literalMode ? this.learn(committed === literal ? 0 : 1, before, committed) : null;
+    if (undo) undo.receipt = receipt;
+    this.result.committed = { word: committed, by };
+    return true;
+  }
+
+  private pressCharacter(c: string): void {
+    if (this.p.numeric) return;
+    this.undo = null;
+    this.prepareInput(c);
+    if (this.canAppendSmiley(c)) {
+      this.append(canonicalKeys(c));
+      this.setComposition(this.preview());
+      this.previousSpace = false;
+      return;
+    }
+    if (this.keys !== '' && (this.isSmiley() || this.literalInput)) {
+      this.commitOpen();
+      this.prepareInput(c);
+    }
+    if (!this.p.usesBangla) {
+      this.insert(c);
+      this.previousSpace = false;
+      return;
+    }
+    this.append(c);
+    this.setComposition(this.preview());
+    this.previousSpace = false;
+  }
+
+  private pressSymbol(c: string): void {
+    if (this.p.numeric && !/^[0-9]$/.test(c)) return;
+    const terminator = TERMINATORS.has(c) && this.p.usesBangla;
+    this.undo = null;
+    this.prepareInput(c);
+    if (!terminator && this.canAppendSmiley(c)) {
+      this.append(canonicalKeys(c));
+      this.setComposition(this.preview());
+      this.previousSpace = false;
+      return;
+    }
+    if (!terminator && c === ':' && this.keys !== '' && !this.isSmiley() && !this.literalInput) {
+      // A colon inside a word is the bisarga.
+      this.append(c);
+      this.setComposition(this.preview());
+      return;
+    }
+    if (terminator) {
+      if (!this.commitOpen(c)) this.insert(c);
+    } else {
+      let done = false;
+      if (this.smileyEmoji() !== null && SMILEY_ENDERS.has(c)) done = this.commitOpen(c);
+      if (!done) {
+        this.commitOpen();
+        const [n, inserted] = substitute(c, this.before(), this.p);
+        for (let i = 0; i < n; i++) this.deleteBefore();
+        this.insert(inserted);
+      }
+    }
+    this.previousSpace = false;
+  }
+
+  private pressSpace(quick: boolean): void {
+    if (this.p.numeric) return;
+    this.undo = null;
+    const within = this.previousSpace && quick;
+    if (this.commitOpen(' ')) {
+      this.previousSpace = true;
+      return;
+    }
+    if (this.p.doubleSpacePeriod && within && this.text.slice(this.cursor) === '') {
+      const replaced = doubleSpace(this.before(), this.p.usesBangla ? DARI : '.');
+      if (replaced) {
+        this.deleteBefore();
+        this.insert(replaced);
+        this.previousSpace = true;
+        return;
+      }
+    }
+    this.insert(' ');
+    this.previousSpace = true;
+  }
+
+  private pressEnter(glyph: string): void {
+    if (this.p.numeric) return;
+    this.undo = null;
+    this.commitOpen();
+    this.insert(glyph);
+    this.previousSpace = false;
+  }
+
+  private pressBackspace(unit: 'character' | 'word'): void {
+    if (this.keys !== '') {
+      if (unit === 'character') {
+        if (this.deleteKey()) {
+          this.setComposition(this.preview());
+          this.previousSpace = false;
+          return;
+        }
+      } else {
+        this.clearInput();
+        this.setComposition('');
+        this.previousSpace = false;
+        return;
+      }
+    }
+    const u = this.undo;
+    this.undo = null;
+    if (u) {
+      const before = this.before();
+      if (unit === 'character' && before.slice(-128) === u.tail && before.endsWith(u.inserted)) {
+        const start = this.cursor - u.inserted.length;
+        this.text = this.text.slice(0, start) + u.literal + this.text.slice(this.cursor);
+        this.cursor = start + u.literal.length;
+        if (u.learnsKeep) {
+          this.learn(4, this.text.slice(0, start), u.literal);
+          if (u.receipt !== null) this.result.unlearn.push(u.receipt);
+        }
+        this.result.undo = { removed: u.inserted, restored: u.literal };
+        this.previousSpace = false;
+        return;
+      }
+    }
+    this.previousSpace = false;
+    if (this.cursor > 0) this.result.hostDelete = true;
+  }
+
+  private tapEntry(index: number): void {
+    if (!this.suggests()) return;
+    this.undo = null;
+    if (this.keys !== '') {
+      const entry = this.active()[index];
+      if (!entry) return;
+      const [text, keeps] = entry;
+      const learns = !this.isSmiley() && !this.literalInput;
+      const start = this.cursor - this.composed.length;
+      const before = this.text.slice(0, start);
+      this.setComposition(text);
+      this.composed = '';
+      if (this.p.smartSpacing) this.insert(' ');
+      this.clearInput();
+      if (learns) this.learn(keeps ? 3 : 2, before, text);
+      this.result.committed = { word: text, by: keeps ? 'tapLiteral' : 'tap' };
+      return;
+    }
+    const offer = this.offered()[index];
+    if (!offer) return;
+    const word = cursorWord(this.before(), this.text.slice(this.cursor));
+    if (word && offer.kind === 'alternative') {
+      this.cursor += word[2].length;
+      const start = this.cursor - word[0].length;
+      const before = this.text.slice(0, start);
+      this.text = before + offer.text + this.text.slice(this.cursor);
+      this.cursor = start + offer.text.length;
+      this.learn(2, before, offer.text);
+      this.result.committed = { word: offer.text, by: 'alternative' };
+      return;
+    }
+    if (this.p.smartSpacing && this.before() !== '' && !isSpace(lastChar(this.before()))) this.insert(' ');
+    const before = this.before();
+    this.insert(offer.text);
+    if (this.p.smartSpacing) this.insert(' ');
+    this.learn(2, before, offer.text);
+    this.result.committed = { word: offer.text, by: 'nextWord' };
+  }
+
+  private resetBookkeeping(): void {
+    this.clearInput();
+    this.undo = null;
+    this.composed = '';
+    this.oov = false;
+    this.previousSpace = false;
+  }
+}
+
+function emptyResult(): EventResult {
+  return { committed: null, undo: null, learn: [], unlearn: [], hostDelete: false };
+}
