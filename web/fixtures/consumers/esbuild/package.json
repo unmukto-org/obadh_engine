@@ -1,0 +1,8 @@
+{
+  "name": "obadh-consumer-esbuild",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "obadh": "*" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

@@ -3,5 +3,8 @@
   "private": true,
   "workspaces": [
     "packages/*"
-  ]
+  ],
+  "scripts": {
+    "consumers": "node fixtures/consumers/run.mjs"
+  }
 }

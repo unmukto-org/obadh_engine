@@ -1,0 +1,8 @@
+{
+  "name": "obadh-consumer-vite",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "vite build", "dev": "vite" },
+  "dependencies": { "obadh": "*" },
+  "devDependencies": { "vite": "8.4.2" }
+}

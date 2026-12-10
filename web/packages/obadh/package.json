@@ -15,6 +15,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./package.json": "./package.json",
     "./input": {
       "types": "./dist/input/index.d.ts",
       "default": "./dist/input/index.js"
@@ -34,7 +35,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "build:ts": "node scripts/generate.mjs && tsc -p tsconfig.build.json",
+    "build:ts": "node scripts/build.mjs --no-wasm",
     "typecheck": "node scripts/generate.mjs && tsc --noEmit && tsc -p test --noEmit && tsc -p browser --noEmit",
     "test": "vitest run",
     "test:browser": "playwright test",

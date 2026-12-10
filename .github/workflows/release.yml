@@ -94,6 +94,10 @@ jobs:
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
 
+      - name: The tarball in every consumer project
+        working-directory: web
+        run: node fixtures/consumers/run.mjs "packages/obadh/${{ steps.pack.outputs.tarball }}"
+
       - uses: actions/upload-artifact@v7
         with:
           name: npm-tarball
