@@ -169,13 +169,15 @@ With `navigator.connection.saveData` set, tier 2 waits until the app asks for it
   URL, size, SHA-256 and tier, plus the parts each profile needs. The package ships the default
   manifest, generated in CI from `models.lock`. Apps can pass their own (self-hosting) or only a
   different base URL.
-- The default manifest points at the model package on jsDelivr
-  (`https://cdn.jsdelivr.net/npm/@unmukto/obadh-models@<exact version>/<name>`), with unpkg as a
-  second mirror of the same package. Both serve npm files with `Access-Control-Allow-Origin: *`;
-  jsDelivr adds a year of immutable caching. The bytes are the same everywhere, so the SHA-256
-  check covers either mirror. The library's own Cache API store still holds the files, so a start
-  needs no network once they are cached. A response may be compressed, so progress counts decoded
-  bytes against the manifest's size.
+- The default manifest points at the Hugging Face repositories at pinned commits (section 4.1):
+  `https://huggingface.co/unmukto/obadh_engine/resolve/<commit>/<name>` and
+  `https://huggingface.co/unmukto/obadh-lm/resolve/<commit>/obadh-lm.obnlm`. Tested on
+  2026-12-10: cross-origin requests and Range work through every redirect.
+- The browser's HTTP cache cannot hold these files: the resolver answers with `no-store` and
+  redirects to a signed URL that changes on every request. The library's own Cache API store is
+  therefore the only cache, and a start needs no network once the files are cached. Hugging Face
+  allows 3,000 anonymous resolver requests per 5 minutes per IP, so a start makes at most one
+  request per file it lacks. Progress counts decoded bytes against the manifest's size.
 - Downloads stream with progress, retry with backoff, and stop on the caller's `AbortSignal`. A
   download that passes its declared size stops at once, before it is buffered, hashed or parsed.
 - Every file is hashed with SHA-256 (`crypto.subtle`, which needs a secure context; there is no
@@ -305,11 +307,8 @@ scripts/build-wasm.sh     cargo, wasm-bindgen, wasm-opt; pinned versions
   blob:` in its CSP), or runs the main-thread engine; the README says exactly that. An
   integrity attribute on the entry script does not cover its imports or the worker, so integrity
   claims are made only for deployments that are tested.
-- Models: one model set, two channels, released together by one workflow (section 4.1). The
-  native apps read GitHub Release files of this repository; the web reads the npm package
-  `@unmukto/obadh-models` through jsDelivr. GitHub Release files cannot serve browsers (no CORS
-  headers, tested), and jsDelivr refuses GitHub files over 20 MB, which is why the web has its own
-  channel. No Git LFS anywhere, and no model file in any git history.
+- Models: on Hugging Face, never in git and never on GitHub Releases (section 4.1). GitHub
+  Release files also cannot serve browsers (no CORS headers, tested).
 - The playground ships with the website: after a library release, the website moves its `obadh`
   dependency to the new version and deploys through its own Pages workflow, which keeps the
   previous artifact for rollback. The engine's own Pages site becomes a redirect to that page.
@@ -319,41 +318,50 @@ scripts/build-wasm.sh     cargo, wasm-bindgen, wasm-opt; pinned versions
   and an Android phone in Chrome) for keystroke latency and peak memory. The web release is
   published only when its named files are hosted and verified.
 
-### 4.1 The model release
+### 4.1 Where every file comes from
 
-A model set has its own version line, `1.N.0`: the major is the engine's data format, the minor
-counts model sets, a patch changes only metadata. `models.lock` pins the set: per file its fixed
-name, size and SHA-256, and the release `models-v1.N.0`. Both channels are derived from it:
+One rule across the project: code on GitHub; model files on Hugging Face, in one repository per
+GitHub repository that produces them, under the same name; packages on crates.io and npm; apps in
+their stores.
 
-- GitHub: `https://github.com/unmukto-org/obadh_engine/releases/download/models-v1.N.0/<name>`
-- npm and jsDelivr: `https://cdn.jsdelivr.net/npm/@unmukto/obadh-models@1.N.0/<name>`
+| GitHub (code) | Hugging Face (files) | Packages and apps |
+|---|---|---|
+| `obadh_engine`: engine, C ABI, wasm, the `obadh` library, the lexicon, loanword and transliteration builders, the ranker trainer | `unmukto/obadh_engine`: `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank` (later the emoji index) | crates.io `obadh_engine`; npm `obadh` |
+| `obadh-lm`: training code | `unmukto/obadh-lm`: `obadh-lm.obnlm` and its card | |
+| `obadh-speech`: voice model build | `unmukto/obadh-speech`: the voice model | |
+| `obadh-ios`, `obadh-macos`, `obadh-android` | | App Store; DMG and pkg on GitHub Releases; APK on GitHub Releases, Play later |
+| `obadh-website` | | GitHub Pages: obadh.unmukto.org, with the playground |
 
-The steps, each stopping the release if it fails:
+The builders of the engine's files stay beside the engine code that reads them, so a file format
+and its reader change in one commit. The four engine files share one Hugging Face repository
+because the ranker is bound to the exact fingerprints of the other three and of obadh-lm: changing
+any of them makes a new ranker, so one commit there is one consistent set. That repository's
+`manifest.json` pins the obadh-lm it was trained with (repository, commit, SHA-256) and lists, per
+file, its size, SHA-256 and what built it from which inputs.
 
-1. A maintainer attaches the files to a draft GitHub Release `models-v1.N.0` and commits the
-   matching `models.lock`. The files come from the lab and the lexicon builds, never from git.
-2. A manually started workflow downloads the draft's files and checks each against `models.lock`
-   (size and SHA-256).
-3. It opens them as a bundle with the engine and requires the intended parts (the ranker bound to
-   exactly this obadh-lm and lexicon), then runs the C ABI and wasm parity check on them.
-4. It builds `@unmukto/obadh-models`: the five files, `manifest.json` generated from
-   `models.lock` (names, sizes, SHA-256, profiles, set identity, the engine versions it fits), the
-   model card (data provenance, licences, measured results) and the licence. It stages the npm
-   publish; the owner approves it with 2FA.
-5. It publishes the GitHub Release.
-6. It downloads every file again from the GitHub Release, jsDelivr and unpkg and requires each to
-   match `models.lock` byte for byte. Only then can a library release pin the set.
+`models.lock` in this repository pins both commits and every file's size and SHA-256. Every
+consumer reads it: the apps download the files at build time (no model file in any app
+repository), the engine's tools and tests fetch them with `tools/fetch-models.sh`, and the
+library's default manifest is generated from it.
 
-A library release pins one model set exactly; its default manifest is generated from
-`models.lock` at the release commit. Apps that host the files themselves install
-`@unmukto/obadh-models` and serve its directory, or download the GitHub Release files.
+A data release, each step stopping it if it fails:
+
+1. obadh-lm is published first, from `obadh-lm`, to `unmukto/obadh-lm`.
+2. The engine's files are built (the lexicon and transliteration tools, the ranker trained against
+   that obadh-lm) and opened as a bundle with the engine, which must report the intended parts
+   with the ranker bound; the C ABI and wasm parity check runs on them.
+3. They are uploaded to `unmukto/obadh_engine` with the manifest and the card (data provenance,
+   licences, measured results); the commit is recorded in `models.lock` with every SHA-256.
+4. A check downloads every file again from both repositories at the pinned commits and requires
+   each to match `models.lock` byte for byte. Only then can an engine or library release pin the
+   set.
 
 ## 5. Security and privacy
 
 - The library needs `script-src 'wasm-unsafe-eval'` (Chrome 97, Firefox 102, Safari 16),
   `worker-src 'self'` (the worker is a file unless the app opts in to the `blob:` wrapper) and
-  `connect-src` for the model mirrors (`https://cdn.jsdelivr.net https://unpkg.com`, or the app's
-  own host). The README gives the exact policy. GitHub Pages cannot send headers, so the
+  `connect-src` for every redirect hop of the model host (`https://huggingface.co
+  https://*.hf.co`, or the app's own host). The README gives the exact policy. GitHub Pages cannot send headers, so the
   playground's policy is a `<meta>` element.
 - No third-party script at run time in the playground; every dependency is bundled at a pinned
   version.
@@ -456,9 +464,12 @@ storage only when the user chooses to keep Obadh offline.
 - `obadh-website`: the `/playground` page and its island.
 - Retire, each only after its replacement works: archive `obadh_autosuggest_dataset` (the engine
   reads no n-gram files; the lab can still read its sentences from the archive) and
-  `obadh_autocorrect_dataset` (once its built files ship in the model release; the lexicon sources
-  stay readable for a later rebuild). Archiving ends their Git LFS use.
-- No new repository.
+  `obadh_autocorrect_dataset` (once its built files are on Hugging Face; the sources of the shipped
+  lexicon stay readable there as its provenance). Archiving ends their Git LFS use. The owner
+  deletes `obadh-stickers`, which no app uses.
+- New: the GitHub repository `obadh-lm` (its code is ready) and the Hugging Face repositories
+  `unmukto/obadh_engine`, `unmukto/obadh-lm` and `unmukto/obadh-speech`. The voice model's GitHub
+  release stays until no app in use downloads from it.
 - README: the web install and usage, the CSP, both release processes.
 
 ## 11. Decisions
@@ -468,13 +479,13 @@ Made by the owner on 2026-12-10:
 1. The playground serves writers first, with the direction of section 9.1, in a tool look of its
    own inside the website's header and footer, as a page of the Obadh website.
 2. Svelte 5 for the playground.
-3. The library is `obadh` on npm; the `@unmukto` organisation is reserved. The model package is
-   `@unmukto/obadh-models`.
-4. Models: GitHub Release files for the native apps and the npm package through jsDelivr for the
-   web, released together by one workflow that verifies both channels (section 4.1).
+3. The library is `obadh` on npm; the `@unmukto` organisation is reserved.
+4. Code on GitHub, model files on Hugging Face (section 4.1): `unmukto/obadh_engine` for the
+   engine's files, `unmukto/obadh-lm`, `unmukto/obadh-speech`. Apps and the web pin the same
+   commits through `models.lock`.
 5. Automatic replacement on the web: offers only in 1.0, opt-in once the web event matrix passes.
-6. Accounts and settings are set up at the 1.0 release: the npm names and organisation, trusted
-   publishers for both packages, the engine's Pages redirect.
+6. Accounts and settings are set up at the 1.0 release: the npm name and organisation, the npm
+   trusted publisher, the Hugging Face repositories, the engine's Pages redirect.
 7. The live playground stays as it is until the website page replaces it.
-8. Retire `obadh_autosuggest_dataset`, `obadh_autocorrect_dataset` and the engine's Pages
-   playground.
+8. Archive `obadh_autosuggest_dataset` and `obadh_autocorrect_dataset`, retire the engine's Pages
+   playground, and delete `obadh-stickers` (the owner does the deletion).
