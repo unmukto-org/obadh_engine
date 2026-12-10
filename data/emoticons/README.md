@@ -5,9 +5,7 @@ channel. `tools/emoticons/generate_table.py` generates the sorted static Rust
 table; runtime lookup uses binary search and never parses this JSON.
 
 Check the source table with `python3 tools/emoticons/generate_table.py --check`.
-After `cargo build --features cli` and `./build.sh wasm`, run
-`node tools/emoticons/test_browser.mjs` to exercise every alias through both
-browser backends and verify composer recognition and commit behavior.
+The unit tests in `src/autocorrect/emoticon.rs` exercise every alias.
 
 ## Source and reproducibility
 
