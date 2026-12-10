@@ -31,7 +31,8 @@ fuzz_target!(|data: &[u8]| {
                 let k = usize::from(arg) % (lm.vocab_size + 2);
                 let got = lm.top_k_cached(&mut st, k);
                 let want = lm.top_k(&fresh(st.tokens()), k);
-                let b = |v: &[(u32, f32)]| v.iter().map(|&(i, p)| (i, p.to_bits())).collect::<Vec<_>>();
+                let b =
+                    |v: &[(u32, f32)]| v.iter().map(|&(i, p)| (i, p.to_bits())).collect::<Vec<_>>();
                 assert_eq!(b(&got), b(&want), "top {k} after {:?}", st.tokens());
             }
             _ => {

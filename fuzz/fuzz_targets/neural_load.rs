@@ -14,9 +14,18 @@ fuzz_target!(|data: &[u8]| {
     assert!(lm.log_probs_of(&mut st, &[0]).is_none());
     lm.push(&mut st, lm.bos);
     // Ids past the vocabulary are clamped, never indexed raw.
-    let probe = [0, 1, lm.bos, lm.unk, u32::MAX, (lm.vocab_size as u32).saturating_sub(1)];
+    let probe = [
+        0,
+        1,
+        lm.bos,
+        lm.unk,
+        u32::MAX,
+        (lm.vocab_size as u32).saturating_sub(1),
+    ];
     for (i, &id) in probe.iter().enumerate() {
-        let lp = lm.log_probs_of(&mut st, &probe).expect("state has a hidden vector");
+        let lp = lm
+            .log_probs_of(&mut st, &probe)
+            .expect("state has a hidden vector");
         assert_eq!(lp.len(), probe.len());
         for l in lp {
             assert!(!l.is_nan() && l <= 1e-3, "log-probability {l}");
