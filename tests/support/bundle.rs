@@ -1,5 +1,5 @@
 //! A complete test bundle built in memory: a lexicon of typeable words, loanwords, the tiny
-//! obadh-lm and a ranker bound to exactly those files. Shared by the web build's tests, the C ABI
+//! obadh-lm, a ranker bound to exactly those files and a word emoji file. Shared by the web build's tests, the C ABI
 //! fuzz target and the C-vs-web parity check (`examples/fixture_bundle.rs`), so all three read the
 //! same files. Pure Rust, so it builds on every target, wasm32 included.
 
@@ -94,6 +94,16 @@ pub fn ranker(binding: Binding) -> Vec<u8> {
     pack(&trees, binding, &calibration).unwrap()
 }
 
+/// Emoji for a few typeable words: one, two and three emoji, a ZWJ sequence, a flag.
+pub fn word_emoji() -> Vec<u8> {
+    obadh_engine::emoji::layout(&[
+        ("বাংলা", &["🇧🇩"]),
+        ("ভালো", &["👍", "😊"]),
+        ("আমি", &["🙋", "🙋‍♂️", "🙋‍♀️"]),
+        ("বা", &["❤️"]),
+    ])
+}
+
 /// The full bundle under its fixed file names (no transliteration channel).
 pub fn files() -> Vec<(&'static str, Vec<u8>)> {
     let (lexicon, loanwords) = (lexicon(), loanwords());
@@ -109,5 +119,6 @@ pub fn files() -> Vec<(&'static str, Vec<u8>)> {
         ("en_bn_loanwords.fst", loanwords),
         ("obadh-lm.obnlm", LM.to_vec()),
         ("ranker.obrank", ranker),
+        ("bn_emoji.bin", word_emoji()),
     ]
 }

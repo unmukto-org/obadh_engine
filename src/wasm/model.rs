@@ -105,6 +105,17 @@ impl Model {
         Ok(records::strings(&list))
     }
 
+    /// The emoji for a typed Bangla word, best first; empty when it has none or the model has no
+    /// word emoji file.
+    #[wasm_bindgen(js_name = wordEmoji, unchecked_return_type = "string[]")]
+    pub fn word_emoji(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "string")] word: JsValue,
+    ) -> Result<js_sys::Array> {
+        let list = api::word_emoji(&self.bundle, &text(&word)?).or_throw()?;
+        Ok(list.into_iter().map(JsValue::from_str).collect())
+    }
+
     /// The lexicon frequency of a word in host spelling; `0n` when it is not a lexicon word.
     pub fn frequency(
         &self,

@@ -265,8 +265,8 @@ pub unsafe extern "C" fn obadh_model_fingerprint(model: *const ObadhModel) -> u6
     guard(0, || model.as_ref().map_or(0, |m| m.bundle.fingerprint()))
 }
 
-/// What happened to one optional part (0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker), as
-/// a status: 0 loaded, 17 not supplied, 8 unreadable, 9 invalid, 10 (ranker) bound to other
+/// What happened to one optional part (0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker, 4
+/// word emoji), as a status: 0 loaded, 17 not supplied, 8 unreadable, 9 invalid, 10 (ranker) bound to other
 /// files. 1 for a NULL handle, 2 for another part number.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_model_part_status(model: *const ObadhModel, part: u32) -> u32 {
@@ -280,6 +280,7 @@ pub unsafe extern "C" fn obadh_model_part_status(model: *const ObadhModel, part:
             1 => p.transliteration,
             2 => p.language_model,
             3 => p.ranker,
+            4 => p.word_emoji,
             _ => Status::InvalidArgument,
         }) as u32
     })
@@ -339,6 +340,48 @@ pub unsafe extern "C" fn obadh_model_frequency(
     guard(0, || match (model.as_ref(), text(word, word_len)) {
         (Some(m), Ok(word)) => m.bundle.generator().frequency(word),
         _ => 0,
+    })
+}
+
+/// The emoji for a typed Bangla word, best first: `[u8 count]` (0 to 3), then per emoji `[u8
+/// length]` and its UTF-8; at most 769 bytes. A word with none, or a model without the word emoji
+/// file, is an empty list with status 0.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_model_word_emoji(
+    model: *const ObadhModel,
+    word: *const u8,
+    word_len: usize,
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    guard(0, || {
+        let result = (|| {
+            let m = model.as_ref().ok_or(Status::NullHandle)?;
+            let list = api::word_emoji(&m.bundle, text(word, word_len)?)?;
+            Ok(api::pack_word_emoji(&list))
+        })();
+        reply(result, &api::EMPTY_WORD_EMOJI, out, cap, status)
+    })
+}
+
+/// The smiley probe for a whole token as typed: `[u8 flags]` (bit 0 exact, bit 1 longer), `[u8
+/// length]`, then the emoji in UTF-8 when exact; at most 8 bytes. `mode` 0 is strict; 1 lets a
+/// Bangla digit match the ASCII digit in its place; any other mode is status 6. Needs no model.
+#[no_mangle]
+pub unsafe extern "C" fn obadh_smiley(
+    keys: *const u8,
+    keys_len: usize,
+    mode: u32,
+    out: *mut u8,
+    cap: usize,
+    status: *mut u32,
+) -> usize {
+    guard(0, || {
+        let result = text(keys, keys_len)
+            .and_then(|keys| api::smiley(keys, mode))
+            .map(|s| api::pack_smiley(&s));
+        reply(result, &api::EMPTY_SMILEY, out, cap, status)
     })
 }
 
@@ -929,6 +972,75 @@ mod tests {
     }
 
     #[test]
+    fn the_smiley_probe_through_the_c_abi() {
+        let probe = |keys: *const u8, len: usize, mode: u32| {
+            let mut status = u32::MAX;
+            let out =
+                unsafe { read_sized(|o, c| obadh_smiley(keys, len, mode, o, c, &mut status)) };
+            (out, status)
+        };
+        let text = |t: &str, mode| probe(t.as_ptr(), t.len(), mode);
+        let record =
+            |flags: u8, emoji: &str| [&[flags, emoji.len() as u8][..], emoji.as_bytes()].concat();
+        assert_eq!(text(":)", 0), (record(1, "😃"), 0));
+        assert_eq!(text("<৩", 1), (record(1, "❤️"), 0));
+        assert_eq!(text("<৩", 0), (record(0, ""), 0));
+        assert_eq!(text(":-", 0).0[0], 3);
+        assert_eq!(text(":", 0), (record(2, ""), 0));
+        assert_eq!(text("", 1), (record(0, ""), 0));
+        assert_eq!(probe(ptr::null(), 0, 0), (record(0, ""), 0));
+        assert_eq!(text(":)", 2), (api::EMPTY_SMILEY.to_vec(), 6));
+        assert_eq!(
+            probe([0xFF].as_ptr(), 1, 0),
+            (api::EMPTY_SMILEY.to_vec(), 3)
+        );
+        assert_eq!(probe(ptr::null(), 1, 0), (api::EMPTY_SMILEY.to_vec(), 2));
+    }
+
+    #[test]
+    fn word_emoji_through_the_c_abi() {
+        let lookup = |model: *const ObadhModel, word: &[u8]| {
+            let mut status = u32::MAX;
+            let out = unsafe {
+                read_sized(|o, c| {
+                    obadh_model_word_emoji(model, word.as_ptr(), word.len(), o, c, &mut status)
+                })
+            };
+            (out, status)
+        };
+        let dir = temp_dir("word_emoji");
+        std::fs::write(dir.join(bundle::LEXICON), fst_bytes(&[("রাগ", 10)])).unwrap();
+        std::fs::write(
+            dir.join(bundle::WORD_EMOJI),
+            crate::emoji::layout(&[("রাগ", &["😠", "😡"])]),
+        )
+        .unwrap();
+        let path = dir.to_str().unwrap();
+        let (mut status, mut parts) = (u32::MAX, u32::MAX);
+        let model = unsafe { obadh_model_open(path.as_ptr(), path.len(), &mut status, &mut parts) };
+        assert!(!model.is_null());
+        assert_eq!(parts & (1 << 4), 1 << 4);
+        assert_eq!(unsafe { obadh_model_part_status(model, 4) }, 0);
+        let both = [&[2u8, 4][..], "😠".as_bytes(), &[4], "😡".as_bytes()].concat();
+        assert_eq!(lookup(model, "রাগ".as_bytes()), (both.clone(), 0));
+        assert_eq!(lookup(model, " রা\u{200D}গ ".as_bytes()), (both, 0));
+        assert_eq!(lookup(model, "হাসি".as_bytes()), (vec![0], 0));
+        assert_eq!(lookup(model, &[0xFF]), (vec![0], 3));
+        assert_eq!(lookup(model, "a".repeat(65).as_bytes()), (vec![0], 5));
+        assert_eq!(lookup(ptr::null(), "রাগ".as_bytes()), (vec![0], 1));
+        unsafe { obadh_model_free(model) };
+
+        // Without the file: a successful empty list, and the part reports why.
+        std::fs::remove_file(dir.join(bundle::WORD_EMOJI)).unwrap();
+        let model = unsafe { obadh_model_open(path.as_ptr(), path.len(), &mut status, &mut parts) };
+        assert_eq!(parts & (1 << 4), 0);
+        assert_eq!(unsafe { obadh_model_part_status(model, 4) }, 17);
+        assert_eq!(lookup(model, "রাগ".as_bytes()), (vec![0], 0));
+        unsafe { obadh_model_free(model) };
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn abi_version_is_pinned() {
         assert_eq!(obadh_abi_version(), OBADH_ABI_VERSION);
     }
@@ -1446,5 +1558,14 @@ mod tests {
             header.contains(&format!("#define OBADH_ABI_VERSION {OBADH_ABI_VERSION}")),
             "C header ABI version does not match OBADH_ABI_VERSION"
         );
+        for (name, value) in [
+            ("OBADH_SMILEY_MAX_BYTES", api::MAX_SMILEY_BYTES),
+            ("OBADH_WORD_EMOJI_MAX_BYTES", api::MAX_WORD_EMOJI_BYTES),
+        ] {
+            assert!(
+                header.contains(&format!("#define {name} {value}")),
+                "{name} in the C header is not {value}"
+            );
+        }
     }
 }

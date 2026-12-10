@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn the_word_emoji_file_is_its_own_part() {
-        let emoji = crate::emoji::tests::file(&[("রাগ", &["😠"])]);
+        let emoji = crate::emoji::layout(&[("রাগ", &["😠"])]);
         let with = |word_emoji| Inputs {
             word_emoji,
             ..inputs(bytes(&tiny_lm()), bytes(&ranker(bound())))
@@ -513,11 +513,11 @@ mod tests {
         let without = Bundle::load(with(Input::Missing)).unwrap();
         assert!(without.ranker().is_some() && without.word_emoji().is_none());
         assert_ne!(b.fingerprint(), without.fingerprint());
-        let other = crate::emoji::tests::file(&[("রাগ", &["😡"])]);
+        let other = crate::emoji::layout(&[("রাগ", &["😡"])]);
         let b2 = Bundle::load(with(bytes(&other))).unwrap();
         assert_ne!(b.fingerprint(), b2.fingerprint());
         // Four emoji for a word: the emoji panel's search file, not this one.
-        let search = crate::emoji::tests::file(&[("রাগ", &["😠", "😡", "🤬", "👿"])]);
+        let search = crate::emoji::layout(&[("রাগ", &["😠", "😡", "🤬", "👿"])]);
         let b3 = Bundle::load(with(bytes(&search))).unwrap();
         assert_eq!(b3.parts().word_emoji, Status::InvalidArtifact);
         assert!(b3.word_emoji().is_none() && b3.ranker().is_some());

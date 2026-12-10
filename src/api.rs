@@ -106,7 +106,7 @@ pub fn transliterate_keys(keys: &str) -> Result<String, Status> {
 /// for a Bangla digit to match the ASCII digit in its place.
 pub fn smiley(keys: &str, mode: u32) -> Result<Smiley, Status> {
     if mode & !SMILEY_BANGLA_DIGITS != 0 {
-        return Err(Status::InvalidArgument);
+        return Err(Status::UnsupportedMode);
     }
     Ok(crate::autocorrect::smiley(keys, mode))
 }
@@ -608,7 +608,7 @@ mod tests {
 
     #[test]
     fn smiley_records() {
-        assert_eq!(smiley(":)", 2), Err(Status::InvalidArgument));
+        assert_eq!(smiley(":)", 2), Err(Status::UnsupportedMode));
         assert_eq!(pack_smiley(&smiley("", 1).unwrap()), EMPTY_SMILEY);
         assert_eq!(pack_smiley(&smiley(":", 0).unwrap()), [SMILEY_LONGER, 0]);
         let heart = pack_smiley(&smiley("<৩", 1).unwrap());

@@ -7,6 +7,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::api::RANK_RANKER_BOUND_ELSEWHERE;
 use crate::api::{RankResponse, RANK_NO_MODEL, RANK_NO_RANKER, RANK_PROBABILITIES};
+use crate::autocorrect::Smiley;
 use crate::bundle::Parts;
 use crate::rank::Evidence;
 use crate::suggest::Suggestion;
@@ -28,6 +29,7 @@ export interface ModelFiles {
   "translit.bin"?: Uint8Array;
   "obadh-lm.obnlm"?: Uint8Array;
   "ranker.obrank"?: Uint8Array;
+  "bn_emoji.bin"?: Uint8Array;
 }
 
 /** What happened to an optional part. */
@@ -39,6 +41,15 @@ export interface Parts {
   transliteration: PartStatus;
   languageModel: PartStatus;
   ranker: PartStatus;
+  wordEmoji: PartStatus;
+}
+
+/** What the smiley table says about a whole token as typed. */
+export interface Smiley {
+  /** The emoji when the token is a smiley, otherwise `null`. */
+  emoji: string | null;
+  /** A longer smiley starts with the token. */
+  longer: boolean;
 }
 
 /** One correction from the generator, with its evidence. */
@@ -155,6 +166,14 @@ pub(crate) fn parts(p: &Parts) -> JsValue {
         ("transliteration", p.transliteration.name().into()),
         ("languageModel", p.language_model.name().into()),
         ("ranker", p.ranker.name().into()),
+        ("wordEmoji", p.word_emoji.name().into()),
+    ])
+}
+
+pub(crate) fn smiley(s: &Smiley) -> JsValue {
+    object(&[
+        ("emoji", s.emoji.map_or(JsValue::NULL, JsValue::from_str)),
+        ("longer", s.longer.into()),
     ])
 }
 

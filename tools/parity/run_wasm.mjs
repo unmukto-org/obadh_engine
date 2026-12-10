@@ -16,7 +16,14 @@ const [pkg, modelDir, opsPath] = process.argv.slice(2);
 const m = await import(pathToFileURL(resolve(pkg, "obadh.js")).href);
 m.initSync({ module: readFileSync(resolve(pkg, "obadh_bg.wasm")) });
 
-const NAMES = ["bn.fst", "en_bn_loanwords.fst", "translit.bin", "obadh-lm.obnlm", "ranker.obrank"];
+const NAMES = [
+  "bn.fst",
+  "en_bn_loanwords.fst",
+  "translit.bin",
+  "obadh-lm.obnlm",
+  "ranker.obrank",
+  "bn_emoji.bin",
+];
 const { ops } = JSON.parse(readFileSync(opsPath, "utf8"));
 
 const view = new DataView(new ArrayBuffer(4));
@@ -178,6 +185,12 @@ ops.forEach((o, i) => {
       break;
     case "frequency":
       res = attempt(() => models[o.model].frequency(o.word).toString(), "0");
+      break;
+    case "word_emoji":
+      res = attempt(() => models[o.model].wordEmoji(text(o.word)));
+      break;
+    case "smiley":
+      res = attempt(() => m.smiley(o.keys, o.mode));
       break;
     case "is_protected":
       res = attempt(() => stores[o.p].isProtected(o.word, o.now), false);

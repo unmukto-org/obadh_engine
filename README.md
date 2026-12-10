@@ -159,6 +159,7 @@ A model is a directory of fixed file names, opened as one set:
 | `translit.bin` | learned transliteration channel | no |
 | `obadh-lm.obnlm` | obadh-lm, the word language model | no |
 | `ranker.obrank` | the learned candidate ranker | no |
+| `bn_emoji.bin` | emoji for typed Bangla words | no |
 
 Opening fails only when the lexicon is missing or invalid. Any other part that is
 missing, unreadable or invalid is left out and reported, and the features that
@@ -280,7 +281,7 @@ of the design specifies every call.
 | --- | --- |
 | Version | `obadh_abi_version`, `obadh_engine_version` |
 | Deterministic engine | `obadh_engine_new`, `obadh_engine_free`, `obadh_transliterate`, `obadh_transliterate_lenient` |
-| Model | `obadh_model_open`, `obadh_model_free`, `obadh_model_fingerprint`, `obadh_model_part_status`, `obadh_model_detailed`, `obadh_model_alternatives`, `obadh_model_frequency`, `obadh_transliterate_keys` |
+| Model | `obadh_model_open`, `obadh_model_free`, `obadh_model_fingerprint`, `obadh_model_part_status`, `obadh_model_detailed`, `obadh_model_alternatives`, `obadh_model_frequency`, `obadh_model_word_emoji`, `obadh_transliterate_keys`, `obadh_smiley` |
 | Personal | `obadh_personal_new`, `obadh_personal_free`, `obadh_personal_import`, `obadh_personal_export`, `obadh_personal_generation`, `obadh_personal_clear`, `obadh_personal_learn`, `obadh_personal_unlearn`, `obadh_personal_restore_protection`, `obadh_personal_is_protected` |
 | Session | `obadh_session_new`, `obadh_session_free`, `obadh_session_sync`, `obadh_session_suggest`, `obadh_session_score`, `obadh_session_rank` |
 

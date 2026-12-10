@@ -13,6 +13,7 @@ every refusal both transports share.
 
 import argparse
 import json
+import os
 import random
 import sys
 
@@ -115,8 +116,9 @@ def main() -> None:
     op("open", model="m1", files=["bn.fst"])
     op("open", model="m2", files=["bn.fst", "ranker.obrank"])
     op("open", model="m3", files="all", junk=["obadh-lm.obnlm"])
+    op("open", model="m4", files="all", junk=["bn_emoji.bin"])
     op("open", model="mx", files=[])
-    for m in ["m0", "m1", "m2", "m3"]:
+    for m in ["m0", "m1", "m2", "m3", "m4"]:
         op("parts", model=m)
         op("fingerprint", model=m)
 
@@ -133,6 +135,22 @@ def main() -> None:
         op("transliterate_lenient", text=text)
         op("transliterate_keys", keys=text)
 
+    # Smileys: every alias and every proper prefix, in both modes and with Bangla digits, then
+    # tokens that are none and a mode the engine does not know.
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    groups = json.load(open(os.path.join(root, "data", "emoticons", "emoticons.json"), encoding="utf-8"))
+    aliases = sorted({a for g in groups for a in g["emoticons"]})
+    bangla = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+    probes = sorted({a[:k] for a in aliases for k in range(1, len(a) + 1)})
+    for keys in probes:
+        op("smiley", keys=keys, mode=0)
+        if keys.translate(bangla) != keys:
+            op("smiley", keys=keys.translate(bangla), mode=1)
+            op("smiley", keys=keys.translate(bangla), mode=0)
+    for keys in ["", " :)", ":) ", "hi:)", ":):)", "😃", "বাংলা", "৩", "x" * 300]:
+        op("smiley", keys=keys, mode=1)
+    op("smiley", keys=":)", mode=2)
+
     # Typing: every prefix of each word after the text committed so far, then next words. Text
     # arguments are either a string or {"var": name}; "commit" appends the literal of its keys and a
     # space to "typing", keeping the text before it in "before" and the literal in "literal", so
@@ -146,6 +164,7 @@ def main() -> None:
             op("rank", s=session, committed=typing, keys=word[:k],
                mode=1 if rng.random() < 0.5 else 0, gate=rng.choice([1, 3, 8]))
         op("commit", keys=word)
+        op("word_emoji", model=rng.choice(["m0", "m1", "m4"]), word=literal)
         op("suggest", s=session, committed=typing, keys="", limit=rng.choice([0, 1, 5, 8, 20]),
            now=1_000 + i)
         if rng.random() < 0.6:
@@ -187,6 +206,9 @@ def main() -> None:
     for word in ["বাংলা", "আমি", "ভালো", "বাংলাদেশ", "xyz", "", "ক", "আ" * 86]:
         op("alternatives", model="m0", word=word, limit=4)
         op("frequency", model="m0", word=word)
+        op("word_emoji", model="m0", word=word)
+    for word in [" বাংলা\n", "আ\u200dমি", "\u200c", "ভালে\u09be"]:
+        op("word_emoji", model="m0", word=word)
 
     # The personal store: protection, export, import, clear, receipts across a clear.
     for w in ["ভালো", "আমি", "কম্পিউটার", "xyz"]:

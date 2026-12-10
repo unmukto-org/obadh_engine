@@ -20,6 +20,7 @@ const CANARY: u8 = 0xA5;
 struct Fixture {
     dir: PathBuf,
     lexicon: Vec<u8>,
+    word_emoji: Vec<u8>,
 }
 
 fn fixture() -> &'static Fixture {
@@ -33,7 +34,11 @@ fn fixture() -> &'static Fixture {
             std::fs::write(dir.join(name), bytes).unwrap();
         }
         let lexicon = files[0].1.clone();
-        Fixture { dir, lexicon }
+        Fixture {
+            dir,
+            lexicon,
+            word_emoji: bundle::word_emoji(),
+        }
     })
 }
 
@@ -177,6 +182,35 @@ fn detailed_records(r: &mut Reader, limit: u32) {
     }
 }
 
+/// `[u8 flags][u8 len][emoji]`: the emoji only when exact, within the documented bound.
+fn smiley_record(bytes: &[u8]) {
+    assert!(bytes.len() >= 2 && bytes.len() <= OBADH_SMILEY_MAX_BYTES);
+    let mut r = Reader(bytes);
+    let flags = r.u8();
+    assert!(flags <= 3, "smiley flags {flags}");
+    let len = usize::from(r.u8());
+    let emoji = std::str::from_utf8(r.take(len)).expect("smiley emoji is UTF-8");
+    assert_eq!(flags & 1 == 1, !emoji.is_empty());
+    r.end();
+}
+
+/// `[u8 count]` then `[u8 len][emoji]` per emoji, at most three, within the documented bound.
+fn word_emoji_record(bytes: &[u8]) {
+    assert!(!bytes.is_empty() && bytes.len() <= OBADH_WORD_EMOJI_MAX_BYTES);
+    let mut r = Reader(bytes);
+    let count = r.u8();
+    assert!(count <= 3, "word emoji count {count}");
+    for _ in 0..count {
+        let len = usize::from(r.u8());
+        assert!(len > 0);
+        std::str::from_utf8(r.take(len)).expect("emoji is UTF-8");
+    }
+    r.end();
+}
+
+const OBADH_SMILEY_MAX_BYTES: usize = 8;
+const OBADH_WORD_EMOJI_MAX_BYTES: usize = 769;
+
 fn empty_or(bytes: &[u8], parse: impl FnOnce(&mut Reader)) {
     if bytes.is_empty() {
         return;
@@ -275,7 +309,7 @@ fuzz_target!(|data: &[u8]| {
         let (mut status, mut parts) = (u32::MAX, u32::MAX);
         let model = obadh_model_open(dir.as_ptr(), dir.len(), &mut status, &mut parts);
         assert!(!model.is_null());
-        assert_eq!((status, parts & 0xFF), (0, 0b1101), "bundle parts");
+        assert_eq!((status, parts & 0xFF), (0, 0b1_1101), "bundle parts");
         let mut personal = obadh_personal_new();
         let mut session = obadh_session_new(model, personal);
         let bare = obadh_session_new(model, ptr::null_mut());
@@ -289,7 +323,7 @@ fuzz_target!(|data: &[u8]| {
             let choice = input.byte();
             let now = u64::from(input.u32());
             latest = latest.max(now);
-            match op % 22 {
+            match op % 25 {
                 0 | 1 => {
                     let text = input.text();
                     let (p, n) = span(&text, choice);
@@ -572,6 +606,11 @@ fuzz_target!(|data: &[u8]| {
                         &EMPTY_LIST,
                         true,
                     );
+                    empty(
+                        &mut |o, c, s| obadh_model_word_emoji(ptr::null(), a, 1, o, c, s),
+                        &[0],
+                        true,
+                    );
                     assert_eq!(obadh_model_frequency(ptr::null(), a, 1), 0);
                     assert_eq!(obadh_model_fingerprint(ptr::null()), 0);
                     let mut status = u32::MAX;
@@ -622,6 +661,53 @@ fuzz_target!(|data: &[u8]| {
                         });
                         obadh_model_free(m);
                     }
+                }
+                21 => {
+                    let keys = input.text();
+                    let mode = input.u32() % 3;
+                    let (p, n) = span(&keys, choice);
+                    let (out, status) = write(|o, c, s| obadh_smiley(p, n, mode, o, c, s));
+                    if ok_or_empty(&out, status, &[0, 0]) {
+                        smiley_record(&out);
+                    }
+                }
+                22 => {
+                    let word = input.text();
+                    let (p, n) = span(&word, choice);
+                    let (out, status) =
+                        write(|o, c, s| obadh_model_word_emoji(model, p, n, o, c, s));
+                    if ok_or_empty(&out, status, &[0]) {
+                        word_emoji_record(&out);
+                    }
+                }
+                23 => {
+                    // A damaged word emoji file beside the good lexicon: refused, or every answer
+                    // stays within its record.
+                    let bytes = input.bytes();
+                    let damaged = fixture.dir.with_extension("emoji");
+                    let _ = std::fs::create_dir_all(&damaged);
+                    std::fs::write(damaged.join("bn.fst"), &fixture.lexicon).unwrap();
+                    let mut file = fixture.word_emoji.clone();
+                    for (i, &b) in bytes.iter().enumerate() {
+                        let at = (i * 7919 + usize::from(choice)) % file.len();
+                        file[at] ^= b;
+                    }
+                    std::fs::write(damaged.join("bn_emoji.bin"), &file).unwrap();
+                    let path = damaged.to_str().unwrap();
+                    let (mut status, mut parts) = (u32::MAX, u32::MAX);
+                    let m = obadh_model_open(path.as_ptr(), path.len(), &mut status, &mut parts);
+                    assert!(!m.is_null(), "open status {status}");
+                    let part = obadh_model_part_status(m, 4);
+                    assert!(part == 0 || part == 9, "word emoji part {part}");
+                    assert_eq!(parts >> 4 & 1 == 1, part == 0);
+                    for word in ["বাংলা", "ভালো", "আমি", "বা", "x"] {
+                        let (out, status) = write(|o, c, s| {
+                            obadh_model_word_emoji(m, word.as_ptr(), word.len(), o, c, s)
+                        });
+                        assert_eq!(status, 0);
+                        word_emoji_record(&out);
+                    }
+                    obadh_model_free(m);
                 }
                 _ => {
                     let (out, _) = write(|o, c, _| obadh_engine_version(o, c));

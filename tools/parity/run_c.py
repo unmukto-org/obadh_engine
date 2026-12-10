@@ -21,7 +21,8 @@ STATUS = [
     "PersonalStoreNewer", "PersonalStoreCorrupt", "PersonalStoreBeforeClear",
     "PersonalStoreTooLarge", "UnknownEvent", "UnknownReceipt", "NotSupplied",
 ]
-NAMES = ["bn.fst", "en_bn_loanwords.fst", "translit.bin", "obadh-lm.obnlm", "ranker.obrank"]
+NAMES = ["bn.fst", "en_bn_loanwords.fst", "translit.bin", "obadh-lm.obnlm", "ranker.obrank",
+         "bn_emoji.bin"]
 
 lib = C.CDLL(sys.argv[1])
 P, U8P, SZ, U32, U64 = C.c_void_p, C.c_char_p, C.c_size_t, C.c_uint32, C.c_uint64
@@ -44,6 +45,8 @@ model_part_status = sig("obadh_model_part_status", U32, P, U32)
 model_detailed = sig("obadh_model_detailed", SZ, P, U8P, SZ, U32, C.c_void_p, SZ, U32P)
 model_alternatives = sig("obadh_model_alternatives", SZ, P, U8P, SZ, U32, C.c_void_p, SZ)
 model_frequency = sig("obadh_model_frequency", U64, P, U8P, SZ)
+model_word_emoji = sig("obadh_model_word_emoji", SZ, P, U8P, SZ, C.c_void_p, SZ, U32P)
+smiley = sig("obadh_smiley", SZ, U8P, SZ, U32, C.c_void_p, SZ, U32P)
 personal_new = sig("obadh_personal_new", P)
 personal_import = sig("obadh_personal_import", U32, P, U8P, SZ, U64, U64)
 personal_export = sig("obadh_personal_export", SZ, P, C.c_void_p, SZ)
@@ -178,7 +181,7 @@ def main():
             res = {"ok": True} if h else {"error": STATUS[st.value]}
         elif op == "parts":
             m = models[o["model"]]
-            keys = ["loanwords", "transliteration", "languageModel", "ranker"]
+            keys = ["loanwords", "transliteration", "languageModel", "ranker", "wordEmoji"]
             res = {k: STATUS[model_part_status(m, j)] for j, k in enumerate(keys)}
         elif op == "fingerprint":
             res = str(model_fingerprint(models[o["model"]]))
@@ -256,6 +259,28 @@ def main():
             r.end()
         elif op == "frequency":
             res = str(model_frequency(models[o["model"]], *utf8(o["word"])))
+        elif op == "word_emoji":
+            b, st = call(model_word_emoji, models[o["model"]], *utf8(text(o["word"])))
+            if st == "Ok":
+                r, res = Reader(b), []
+                for _ in range(r.take("B")):
+                    n = r.take("B")
+                    res.append(b[r.at:r.at + n].decode("utf-8"))
+                    r.at += n
+                r.end()
+            else:
+                res = {"error": st}
+        elif op == "smiley":
+            b, st = call(smiley, *utf8(o["keys"]), o["mode"])
+            if st == "Ok":
+                r = Reader(b)
+                flags, n = r.take("B"), r.take("B")
+                emoji = b[r.at:r.at + n].decode("utf-8")
+                r.at += n
+                r.end()
+                res = {"emoji": emoji if flags & 1 else None, "longer": bool(flags & 2)}
+            else:
+                res = {"error": st}
         elif op == "is_protected":
             res = bool(personal_is_protected(stores[o["p"]], *utf8(o["word"]), o["now"]))
         elif op == "restore":

@@ -56,6 +56,9 @@ extern "C" {
 #endif
 
 #define OBADH_ABI_VERSION 4
+/* The largest results of obadh_smiley and obadh_model_word_emoji. */
+#define OBADH_SMILEY_MAX_BYTES 8
+#define OBADH_WORD_EMOJI_MAX_BYTES 769
 
 /* Opaque handles. */
 typedef struct ObadhEngine ObadhEngine;
@@ -83,16 +86,18 @@ size_t obadh_transliterate_lenient(const ObadhEngine *engine,
 /* ------------------------------------------------------------ model handle */
 
 /* A directory of fixed names: bn.fst (required), en_bn_loanwords.fst,
- * translit.bin, obadh-lm.obnlm, ranker.obrank. NULL when the lexicon is
- * missing (8) or invalid (9). parts: bit 0 loanwords, 1 transliteration,
- * 2 obadh-lm, 3 ranker loaded; bits 8-15 the ranker's outcome (0, 17, 8, 9, 10).
- * The ranker is loaded only when it was trained with exactly these files. */
+ * translit.bin, obadh-lm.obnlm, ranker.obrank, bn_emoji.bin. NULL when the
+ * lexicon is missing (8) or invalid (9). parts: bit 0 loanwords,
+ * 1 transliteration, 2 obadh-lm, 3 ranker, 4 word emoji loaded; bits 8-15 the
+ * ranker's outcome (0, 17, 8, 9, 10). The ranker is loaded only when it was
+ * trained with exactly these files. */
 ObadhModel *obadh_model_open(const uint8_t *dir, size_t dir_len,
                              uint32_t *status, uint32_t *parts);
 void obadh_model_free(ObadhModel *model);
 /* Identity of the whole opened set; 0 for NULL. */
 uint64_t obadh_model_fingerprint(const ObadhModel *model);
-/* Part 0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker: its outcome code. */
+/* Part 0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker, 4 word emoji:
+ * its outcome code. */
 uint32_t obadh_model_part_status(const ObadhModel *model, uint32_t part);
 /* The generator's corrections in its own order, cut to limit (1-8):
  * [u32 count] then [str text][u8 source][u16 edit_cost]
@@ -103,6 +108,18 @@ size_t obadh_model_detailed(const ObadhModel *model, const uint8_t *keys, size_t
 size_t obadh_model_alternatives(const ObadhModel *model, const uint8_t *word, size_t word_len,
                                 uint32_t limit, uint8_t *out, size_t cap);
 uint64_t obadh_model_frequency(const ObadhModel *model, const uint8_t *word, size_t word_len);
+/* The emoji for a typed Bangla word (normalized: ZWJ and ZWNJ removed, NFC,
+ * trimmed), best first: [u8 count] (0-3), then per emoji [u8 len][utf8].
+ * No emoji, or no bn_emoji.bin: an empty list with status 0. */
+size_t obadh_model_word_emoji(const ObadhModel *model, const uint8_t *word, size_t word_len,
+                              uint8_t *out, size_t cap, uint32_t *status);
+/* Is this whole token, as typed, a smiley, and does a longer smiley start
+ * with it? [u8 flags] (bit 0 exact, bit 1 longer), [u8 len], then the emoji
+ * when exact. mode 0 strict; 1 a Bangla digit also matches the ASCII digit in
+ * its place; other modes give status 6. Case-sensitive, no trimming. Needs no
+ * model. */
+size_t obadh_smiley(const uint8_t *keys, size_t keys_len, uint32_t mode,
+                    uint8_t *out, size_t cap, uint32_t *status);
 /* The literal rank returns for these keys, as raw UTF-8; needs no model. */
 size_t obadh_transliterate_keys(const uint8_t *keys, size_t keys_len,
                                 uint8_t *out, size_t cap, uint32_t *status);

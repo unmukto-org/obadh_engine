@@ -11,8 +11,8 @@ mod bundle;
 
 use js_sys::{Array, BigInt, Object, Reflect, Uint8Array};
 use obadh_engine::wasm::{
-    engine_version, limits, status_names, transliterate, transliterate_keys, Model, Personal,
-    Session,
+    engine_version, limits, smiley, status_names, transliterate, transliterate_keys, Model,
+    Personal, Session,
 };
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_test::*;
@@ -76,6 +76,7 @@ fn a_full_model_opens_with_its_parts() {
     );
     assert_eq!(get(&parts, "languageModel").as_string().unwrap(), "Ok");
     assert_eq!(get(&parts, "ranker").as_string().unwrap(), "Ok");
+    assert_eq!(get(&parts, "wordEmoji").as_string().unwrap(), "Ok");
     assert_ne!(model.fingerprint(), 0);
     assert_eq!(model.fingerprint(), full().fingerprint());
 }
@@ -116,7 +117,10 @@ fn opening_refuses_what_it_cannot_use() {
     assert_eq!(get(&parts, "ranker").as_string().unwrap(), "NotSupplied");
 
     // A ranker bound to other files is left out.
-    let ranker = bundle::files().pop().unwrap().1;
+    let (_, ranker) = bundle::files()
+        .into_iter()
+        .find(|(name, _)| *name == "ranker.obrank")
+        .unwrap();
     let model = Model::open(files(&[("bn.fst", &lexicon), ("ranker.obrank", &ranker)])).unwrap();
     assert_eq!(
         get(&model.parts(), "ranker").as_string().unwrap(),
@@ -140,6 +144,43 @@ fn text_must_be_well_formed() {
     assert_eq!(
         status(transliterate_keys(s(&"a".repeat(65)))),
         ("InputTooLong".into(), 5)
+    );
+}
+
+#[wasm_bindgen_test]
+fn smileys_are_plain_objects() {
+    let heart = smiley(s("<৩"), 1.0).unwrap();
+    assert_eq!(get(&heart, "emoji").as_string().unwrap(), "❤️");
+    assert_eq!(get(&heart, "longer").as_bool(), Some(false));
+    let colon = smiley(s(":"), 0.0).unwrap();
+    assert!(get(&colon, "emoji").is_null());
+    assert_eq!(get(&colon, "longer").as_bool(), Some(true));
+    assert!(get(&smiley(s("<৩"), 0.0).unwrap(), "emoji").is_null());
+    assert_eq!(status(smiley(s(":)"), 2.0)), ("UnsupportedMode".into(), 6));
+    assert_eq!(status(smiley(s(":)"), 0.5)), ("InvalidArgument".into(), 2));
+    assert_eq!(
+        status(smiley(lone_surrogate(), 0.0)),
+        ("InvalidUtf8".into(), 3)
+    );
+}
+
+#[wasm_bindgen_test]
+fn word_emoji_are_a_string_array() {
+    let model = full();
+    let list = model.word_emoji(s(" আ\u{200D}মি ")).unwrap();
+    let list: Vec<String> = list.iter().map(|v| v.as_string().unwrap()).collect();
+    assert_eq!(list, ["🙋", "🙋‍♂️", "🙋‍♀️"]);
+    assert_eq!(model.word_emoji(s("xyz")).unwrap().length(), 0);
+    assert_eq!(
+        status(model.word_emoji(s(&"a".repeat(65)))),
+        ("InputTooLong".into(), 5)
+    );
+    let lexicon = bundle::lexicon();
+    let bare = Model::open(files(&[("bn.fst", &lexicon)])).unwrap();
+    assert_eq!(bare.word_emoji(s("আমি")).unwrap().length(), 0);
+    assert_eq!(
+        get(&bare.parts(), "wordEmoji").as_string().unwrap(),
+        "NotSupplied"
     );
 }
 

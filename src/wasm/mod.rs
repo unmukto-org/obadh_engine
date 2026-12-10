@@ -117,6 +117,17 @@ pub fn transliterate_keys(
     api::transliterate_keys(&text(&keys)?).or_throw()
 }
 
+/// Is this whole token, as typed, a smiley, and does a longer smiley start with it? `mode` 0 is
+/// strict; 1 lets a Bangla digit match the ASCII digit in its place. Needs no model.
+#[wasm_bindgen(unchecked_return_type = "Smiley")]
+pub fn smiley(
+    #[wasm_bindgen(unchecked_param_type = "string")] keys: JsValue,
+    mode: f64,
+) -> Result<JsValue> {
+    let s = api::smiley(&text(&keys)?, uint(mode)?).or_throw()?;
+    Ok(records::smiley(&s))
+}
+
 /// The engine's version.
 #[wasm_bindgen(js_name = engineVersion)]
 pub fn engine_version() -> String {
