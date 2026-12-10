@@ -1,0 +1,33 @@
+# Generic words for the inline emoji index: each maps to no CLDR emoji. They describe a
+# category shared by many emoji (face, body, colour, thing, person, animal, sign, kind, one)
+# with no single natural choice. A curated row still applies to a word listed here.
+word
+# face / body: in the name of dozens of (animal) faces
+মুখ
+শরীর
+# color
+রঙ
+রং
+রঙের
+# thing / object / tool
+জিনিস
+বস্তু
+সরঞ্জাম
+# person / human
+মানুষ
+ব্যক্তি
+লোক
+# animal (category)
+প্রাণী
+পশু
+পশুপাখি
+# sign / symbol
+চিহ্ন
+প্রতীক
+# type / kind
+ধরন
+ধরনের
+রকম
+# a / one
+একটি
+একটা

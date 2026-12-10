@@ -1,0 +1,33 @@
+{
+  "description": "Pinned inputs of the emoji data: the engine's inline index (tools/emoji/build.py) and the apps' emoji panel builders read this lock. A URL input is downloaded and must match its SHA-256; a path input is committed in this repository.",
+  "emoji_version": "17.0",
+  "inputs": {
+    "emoji_test": {
+      "description": "Unicode emoji list, Emoji 17.0",
+      "url": "https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt",
+      "sha256": "1d8a944f88d7952f7ef7c5167fef3c67995bcae24543949710231b03a201acda",
+      "bytes": 669326
+    },
+    "cldr_annotations_bn": {
+      "description": "CLDR base Bengali annotations (names and keywords), cldr-json release 48.2.3; the derived annotations stay out",
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr-json/48.2.3/cldr-json/cldr-annotations-full/annotations/bn/annotations.json",
+      "sha256": "6a31c21977729f545f0d181605a6a761484120d60579b97176b92f008213d91d",
+      "bytes": 631485
+    },
+    "cldr_annotations_en": {
+      "description": "CLDR base English annotations, cldr-json release 48.2.3; read by the apps' panel builders, not by the inline index",
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr-json/48.2.3/cldr-json/cldr-annotations-full/annotations/en/annotations.json",
+      "sha256": "f22083cb86dffb63a643d5bacb5d9899f82d2fa5d388ad4f3aed72184acef505",
+      "bytes": 438314
+    },
+    "frequency": {
+      "path": "data/emoji/frequency.tsv",
+      "sha256": "986181a144f49bd05c31002fa9c3537f15b52b7dd7d1970efc932635c198f0b1",
+      "source_url": "https://home.unicode.org/emoji/emoji-frequency/",
+      "capture_url": "https://web.archive.org/web/20260719130119/https://home.unicode.org/emoji/emoji-frequency/",
+      "capture_sha256": "2e4cee4cea4bb4e3615f1dceead178914c587e4cb33d4a9cca962bb9a35d84c4",
+      "retrieved": "2026-12-10",
+      "table": "2019 Ranked Order by Median Frequency"
+    }
+  }
+}
