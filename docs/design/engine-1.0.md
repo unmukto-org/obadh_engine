@@ -142,37 +142,57 @@ nor breaks an undo, and reads at an earlier `now` read at the store's time.
 
 ### 5.2 Model
 
-An interpolated cache language model:
+Next-word evidence is per context. The context of a word is the previous word of its sentence, in
+the model's form, or the sentence start `<s>` for a sentence's first word. A sentence start is a
+real one: an empty field, or text that ends at a sentence boundary. Text with no usable previous
+word (a sentence with no Bangla word yet, a previous word too long to be a context, a window cut
+from longer text with no boundary in it) has no context: nothing is learned as a pair there and next
+words take the cold path. Learning and next words derive the context the same way
+(`personal::context_key`); unfamiliar previous words keep their identity.
 
-`P(w | c) = (1 - a) · P_LM(w | c) + a · Q(w | c)`
+The counts after a context are merged with obadh-lm's distribution for the same sentence (count
+merging, the MAP adaptation of Bacchiani and Roark 2004, with the model as the prior):
 
-- `Q` is a decayed bigram cache (previous word, word) backed off to a decayed unigram cache with a
-  fitted shrinkage; a trigram level is added only if it lifts held-out results.
-- Words absent from the model get probability only from `Q`; the model's `<unk>` mass is not
-  given to them, so one learned name does not inherit all unknown-word mass.
-- Context keys are normalized strings; unfamiliar previous words keep their identity.
-- Counts decay with event time; the half-life, `a` and the shrinkage are fitted. The weight grows
-  with the evidence, `a = a_max · C / (C + κ)` for decayed count `C`, so an empty or long-unused
-  store leaves the model alone.
+`P(w | c) = (n(c, w) + τ · P_LM(w | sentence)) / (N(c) + τ)`
+
+- `n(c, w)` is the decayed count of `w` after `c`, the spellings of one model word counted
+  together; `N(c)` sums the context's eligible counts; `τ` is the prior mass of the model.
+- A word counts after a context only once its decayed count there reaches the floor `k`, an
+  effective mass (two uses far apart can decay below 2). Below it, it adds nothing: it neither
+  proposes a word nor raises one the model offers, and it is not in `N`.
+- `P_LM` is the model's full softmax for the committed sentence, never renormalized over a list.
+  Words absent from the model have their counts alone; the model's `<unk>` mass is not given to
+  them, so one learned name does not inherit all unknown-word mass.
+- There is no context-free term: a word's overall count never reaches a context it was not typed
+  after. A context with no eligible evidence leaves the model's list exactly as it is, order,
+  spellings, scores and flags.
+- Counts decay with event time. `τ`, `k`, the half-life and the prior at the sentence start (a
+  multiple of `τ`; 0 keeps sentence starts cold) are fitted (`CacheParams`).
+
+Keyboards that learn from typing predict the same way: AOSP LatinIME and fcitx5 libime read history
+only under the previous word or a sentence-start marker, AnySoftKeyboard requires repeated use
+before a learned pair is offered; a trigram cache beats a unigram cache (Jelinek 1991), and a
+unigram cache harms users with little history (Fowler 2015). Without obadh-lm there are no next words: the
+counts have no distribution to merge toward.
 
 Fitting is prequential (each word is predicted before it is learned) on chronological episodes
 built from held-out text: repeated names, sparse learning, interleaved conversations, topic and
 name changes, long gaps, mislearned words, fresh fields. Reported: conditional recall and
 keystrokes saved in matching contexts, intrusion of stale names, fresh-user parity, harm after topic
 shifts. Larger mechanisms (nearest neighbours over hidden states, a per-user output bias) are
-considered only if this cache fails.
+considered only if this estimate fails.
 
-Ranking with personal evidence. Next-word suggestions use the mixture above. Correction ranking
+Ranking with personal evidence. Next-word suggestions use the estimate above. Correction ranking
 keeps every obadh-lm input unchanged (known flags, log-probabilities, lifts, margins) and adds
-separate personal inputs: `Q`, the decayed word count and the count after the previous word (as
-`log1p`), and the store's evidence weight `a`, so one sighting and a well-supported cache read
+separate personal inputs: the decayed word count, the count after the previous word and the
+context's eligible mass `N` (as `log1p`), so one sighting and well-supported evidence read
 differently. Protection is not a ranking input: it is the user's direct control, can exist with no
 ranking evidence, and would tie what the bar shows to the protection policy. A store with no
 ranking evidence (empty, cleared or switched off) takes the cold path exactly: the bundle's
 generator, ranker and calibration with the same candidates and ties, not a retrained model given
 zeros, since a retrained ensemble does not reproduce the cold order or probabilities. For a warm
 store two forms are compared: a small fitted correction on top of the frozen cold scores, scaled by
-`a`, and a separate warm ranker. Either is fitted and calibrated on the episodes above with personal
+`N / (N + τ)`, and a separate warm ranker. Either is fitted and calibrated on the episodes above with personal
 proposals in the pool and "none of these" as an outcome, and reported on warm unknown words, sparse
 stores and stores just above empty. Candidate generation (personal words added to the pool) and
 scoring are measured apart: personal words rescued against valid suggestions displaced. Episodes
@@ -180,15 +200,33 @@ are split by writer before they are composed, keep the store across field bounda
 the typed context, and run on several timing schedules; synthetic schedules show which settings are
 robust to gaps but cannot identify a real-world half-life.
 
-Selection, fixed before any evaluation run. Configurations (weight, warmup, shrinkage, half-life)
-are fitted on the fit writers of the literature development split (held out from obadh-lm) under
-three schedules: steady typing, daily sessions, weekly sessions. A configuration is eligible only
-if, on every schedule, the lower 95% bound of its bar2 and bar5 change from cold on words the model
-knows is at least -0.10 points, and it pushes the next word out of the cold bar at no more than 0.5%
-of positions, at width 2 and at width 5. Among eligible ones, the best worst-schedule bar2 change
-wins if that gain is resolved (interval above 0) on every schedule; otherwise next words take the
-cold path. Among eligible configurations whose own gain is resolved on every schedule and that are not
-resolved worse than the winner, the one that takes the fewest bar slots is chosen. It is then evaluated once, on the eval writers under the same schedules, reported
+Selection, fixed before any evaluation run. Configurations (`τ`, `k`, half-life, sentence starts
+on or off) are fitted on the fit writers of the literature development split (held out from
+obadh-lm) under three schedules: steady typing, daily sessions, weekly sessions. Every configuration
+has a twin that keeps sentence starts cold, the comparator for the sentence-start slice. A
+configuration is eligible only if, on every schedule, the lower 95% bound of its bar2 and bar5
+change from cold on words the model knows is at least -0.10 points, and it pushes the next word out
+of the cold bar at no more than 0.5% of positions, at width 2 and at width 5. Among eligible ones,
+the best worst-schedule bar2 change wins if that gain is resolved (interval above 0) on every
+schedule; otherwise next words take the cold path. Among eligible configurations whose own gain is
+resolved on every schedule and that are not resolved worse than the winner, the one that takes the
+fewest bar slots is chosen. When that choice keeps sentence starts cold while its twin's
+sentence-start gain is resolved but the twin crowds the bar, one challenger with a stronger prior at
+sentence starts is tried, and it replaces the choice only if it is eligible, its sentence-start gain
+over the choice is resolved on every schedule, and it is not resolved worse overall.
+
+Fixed with the rule and reported beside it: a negative control (sentences learned, then 101 prefix
+contexts compared with cold: every context never typed and every context below the floor gives an
+identical list, widths 2, 3 and 5 agree with the eight-slot list, and an oracle over every word the
+model knows and every eligible stored word agrees); wrong exposure on seen contexts (first slots
+outside the cold five that are not the next word, new slots whose word is not in the actual
+continuation, and slots holding an earlier word that is not in the continuation, against cold's
+own, by field and by writer as well as by slot), sliced by sentence start, a context seen once,
+early use, heavily used contexts, topic change and gap; and a closed-loop stress in which mistaken
+taps on words the store surfaced are learned like any tap.
+
+The selected configuration, `τ = 256`, `k = 1.5`, a 180-day half-life, sentence starts cold, is
+the default. It is then evaluated once, on the eval writers under the same schedules, reported
 weighted by words and by writers with position and writer counts, for writers known by author
 and writers that are a single document, and on these slices: known words, repeated unknown words,
 early use, the first field after an hour without typing, and the first fields after a topic
@@ -241,11 +279,14 @@ one that learned it) is dropped on load, with its pairs, rather than losing the 
 ### 6.1 Next word
 
 Candidates: the model's top words, drawn as a beam and filtered for safety while drawing, refilled
-until the visible slots are full; plus personal candidates. Ranked by 5.2. No repetition rule
-(Bangla repeats words on purpose: না না, ধীরে ধীরে); only duplicates in the list are removed.
-Spellings of one word (with or without a joiner) are one entry, scored with the cache probability
-of all of them and shown in the one typed most. Every request draws the same depth, so a shorter bar
-is always the start of a longer one (`src/suggest.rs`).
+until the visible slots are full; plus every word with eligible personal evidence after the
+context (5.2), and no other personal word. With no eligible evidence after the context the list is
+the model's own, unchanged. Otherwise every candidate is ranked by the estimate of 5.2, and the
+ranking is exact over the whole vocabulary: a word with no evidence outside the model's draw scores
+below every word in it. No repetition rule (Bangla repeats words on purpose: না না, ধীরে ধীরে);
+only duplicates in the list are removed. Spellings of one word (with or without a joiner) are one
+entry, their counts after the context together, shown in the one typed most there. Every request
+draws the same depth, so a shorter bar is always the start of a longer one (`src/suggest.rs`).
 macOS does not show this list (owner).
 
 ### 6.2 While a word is typed
@@ -575,7 +616,7 @@ empty result is `[u32 0]` (plus the fixed header where a record has one).
 - `model_alternatives`: other spellings for a committed Bangla word (the re-correction menu iOS and
   Android show for the word at the cursor), lexicon only, as a string list.
 - `suggest`: `[u32 count]`, then per entry `[str text][u8 flags][f32 score]`. Flags bit 0: personal
-  evidence supplied score (Q > 0); bit 1: the model's list offered it. `score` orders the list
+  evidence after the context supplied score (n > 0, 5.2); bit 1: the model's list offered it. `score` orders the list
   (5.2) and is not a probability. `limit` is clamped to 8. An empty preedit gives next words (6.1);
   a non-empty one returns status "unsupported" and `[u32 0]`, and apps fall back.
 - `rank` is the one call per keystroke while a word is typed: the ranked display list plus, when
@@ -675,10 +716,12 @@ window move (4.2); cross-sentence context (4.3).
 - **Two counts of harm.** Damage to a correct literal counted over all words and a wrong change
   counted over changes answer different questions; both are reported, with acceptance rate and raw
   counts (7.4).
-- **Interpolation for personal learning.** A log-linear bonus lets one sighting outweigh the model;
-  interpolation with a weight that grows with the evidence (5.2) leaves a weak store close to the
-  model. Learned words take no `<unk>` mass, so one learned name does not take every unknown
-  word's probability. Prequential fitting on composed episodes, undo receipts and a single writer
+- **Count merging per context for personal learning.** A log-linear bonus lets one sighting
+  outweigh the model, and a context-free (unigram) term carries the user's most frequent words into
+  every context. Counts after the exact context, merged with the model's distribution as a prior
+  and counted only above a floor (5.2), change nothing where the user never typed and leave a weak
+  store close to the model. Learned words take no `<unk>` mass, so one learned name does not take
+  every unknown word's probability. Prequential fitting on composed episodes, undo receipts and a single writer
   keep the store's behaviour measurable and recoverable (5).
 - **Roman-prefix candidates while typing.** The Bangla prefix of the leading transliteration loses
   valid words: `k` is ক while `kh` is খ, so a word reached through `kh` never shares the prefix of
