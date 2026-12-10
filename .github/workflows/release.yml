@@ -58,7 +58,7 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: wasm-pack
+          tool: wasm-pack@0.15.1
 
       - name: C-vs-web parity on the release set
         run: tools/parity/run.sh "$PWD/models"
