@@ -1,5 +1,5 @@
 ---
-license: "[owner: the licence of these files]"
+license: mit
 language:
   - bn
 tags:
@@ -42,6 +42,16 @@ those files and check every SHA-256.
 [pending: the ranker on the benchmark's frozen test part: top 1, top 2 and top 5, against the
 generator's own order]
 
-## Licence
+## Licence and credits
 
-[owner: the licence of these files, and the attribution the sources ask for]
+The files are released under the MIT licence. Their sources keep their own licences:
+
+- `bn.fst`: word counts over Bangla books, Wikipedia (CC BY-SA 4.0) and news text, from the
+  [Obadh autocorrect dataset](https://github.com/unmukto-org/obadh_autocorrect_dataset).
+- `en_bn_loanwords.fst`: reviewed English to Bangla pairs from the same dataset; the evidence for
+  each pair (published usage, Chromium's Bangla translations) is in its audit file.
+- `translit.bin`: [AI4Bharat Aksharantar](https://huggingface.co/datasets/ai4bharat/Aksharantar)
+  (CC BY 4.0 for the manually collected part, CC0 for the mined part) and
+  [BanglaTLit](https://github.com/farhanishmam/BanglaTLit) (MIT).
+- `ranker.obrank`: [Google Dakshina](https://github.com/google-research-datasets/dakshina) v1.0
+  (CC BY-SA 4.0) and BanglaTLit (MIT), through the engine's romanization benchmark.
