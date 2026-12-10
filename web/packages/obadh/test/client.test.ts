@@ -21,8 +21,40 @@ describe('start and tiers', () => {
       transliteration: 'NotSupplied',
       languageModel: 'Ok',
       ranker: 'Ok',
+      wordEmoji: 'NotSupplied',
     });
     expect(typeof obadh.fingerprint).toBe('bigint');
+    await obadh.dispose();
+  });
+
+  it('answers smileys before any model', async () => {
+    const obadh = await startTest({ models: false });
+    expect(obadh.smiley(':)')).toEqual({ emoji: '😃', longer: false });
+    expect(obadh.smiley(':')).toEqual({ emoji: null, longer: true });
+    expect(obadh.smiley('<৩')).toEqual({ emoji: null, longer: false });
+    expect(obadh.smiley('<৩', { banglaDigits: true })).toEqual({ emoji: '❤️', longer: false });
+    expect(obadh.smiley('bangla')).toEqual({ emoji: null, longer: false });
+    await obadh.dispose();
+  });
+
+  it('loads the word emoji file only when asked', async () => {
+    const files = bundle();
+    const without = serve(files);
+    const plain = await startTest({ fetch: without.fetch });
+    await plain.ready(1);
+    expect(without.requests).not.toContain('bn_emoji.bin');
+    expect(plain.parts?.wordEmoji).toBe('NotSupplied');
+    expect(await plain.emoji('আমি')).toEqual([]);
+    await plain.dispose();
+
+    const asked = serve(files);
+    const obadh = await startTest({ fetch: asked.fetch, wordEmoji: true });
+    await obadh.ready(1);
+    expect(asked.requests).toContain('bn_emoji.bin');
+    expect(obadh.parts?.wordEmoji).toBe('Ok');
+    expect(await obadh.emoji(' আমি ')).toEqual(['🙋', '🙋‍♂️', '🙋‍♀️']);
+    expect(await obadh.emoji('xyz')).toEqual([]);
+    await expect(obadh.emoji('a'.repeat(65))).rejects.toMatchObject({ name: 'InputTooLong' });
     await obadh.dispose();
   });
 
@@ -66,7 +98,7 @@ describe('start and tiers', () => {
   it('reports progress against the manifest sizes', async () => {
     const files = bundle();
     const seen = new Map<string, Progress>();
-    const obadh = await startTest();
+    const obadh = await startTest({ wordEmoji: true });
     obadh.addEventListener('progress', (e) => {
       const p = (e as CustomEvent<Progress>).detail;
       seen.set(p.file, p);

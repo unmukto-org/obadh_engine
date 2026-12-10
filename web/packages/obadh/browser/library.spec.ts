@@ -37,12 +37,14 @@ test('runs the engine in a worker with both tiers', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const o = window.obadh;
     const preview = o.preview('ami');
+    const smiley = o.smiley('<৩', { banglaDigits: true }).emoji;
     await o.ready(2);
     const s = o.session();
     const ranked = await s.rank({ committed: '', keys: 'ami', revision: 1 });
     const next = await s.suggest({ committed: 'আমি ' });
     return {
       preview,
+      smiley,
       literal: ranked.items.find((i) => i.literal)?.text,
       generation: ranked.generation,
       parts: o.parts,
@@ -52,9 +54,17 @@ test('runs the engine in a worker with both tiers', async ({ page }) => {
   });
   expect(result).toEqual({
     preview: 'আমি',
+    smiley: '❤️',
     literal: 'আমি',
     generation: 2,
-    parts: { lexicon: 'Ok', loanwords: 'Ok', transliteration: 'NotSupplied', languageModel: 'Ok', ranker: 'Ok' },
+    parts: {
+      lexicon: 'Ok',
+      loanwords: 'Ok',
+      transliteration: 'NotSupplied',
+      languageModel: 'Ok',
+      ranker: 'Ok',
+      wordEmoji: 'NotSupplied',
+    },
     fingerprint: 'bigint',
     words: 3,
   });

@@ -14,6 +14,7 @@ const TIER: Record<FileName, 1 | 2> = {
   'translit.bin': 1,
   'obadh-lm.obnlm': 2,
   'ranker.obrank': 2,
+  'bn_emoji.bin': 1,
 };
 
 /** The test bundle's files by name. */

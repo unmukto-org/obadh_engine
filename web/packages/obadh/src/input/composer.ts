@@ -44,7 +44,10 @@ export interface ComposerSettings {
 export interface ComposerEngine {
   /** The deterministic literal of raw keys. */
   literal(keys: string): string;
-  /** A smiley's emoji (or null), and whether some smiley starts with these keys; null for neither. */
+  /**
+   * A smiley's emoji (or null), and whether some smiley starts with these keys; null for neither.
+   * A Bangla digit matches the ASCII digit in its place.
+   */
   smiley(keys: string): { emoji: string | null; prefix: boolean } | null;
 }
 
@@ -167,7 +170,8 @@ const isAsciiLetter = (c: string) => /^[A-Za-z]$/.test(c);
 const lastChar = (s: string) => (s ? (Array.from(s.slice(-2)).pop() ?? '') : '');
 
 /** Bangla digits as their ASCII keys. */
-const canonicalKeys = (s: string) => s.replace(/[০-৯]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0x09e6 + 0x30));
+/** A Bangla digit continues a smiley but never starts one: on its own it is a numeral. */
+const isBanglaDigit = (c: string) => /^[০-৯]$/u.test(c);
 
 function isOpeningContext(before: string): boolean {
   if (before === '') return true;
@@ -456,9 +460,8 @@ export class Composer {
   }
 
   private canAppendSmiley(c: string): boolean {
-    const canonical = canonicalKeys(c);
-    if (!(this.keys !== '' || c === canonical)) return false;
-    return this.smileysAllowed && this.isSmileyPrefix(this.keys + canonical);
+    if (this.keys === '' && isBanglaDigit(c)) return false;
+    return this.smileysAllowed && this.isSmileyPrefix(this.keys + c);
   }
 
   private refreshDeterministic(): void {
@@ -593,7 +596,7 @@ export class Composer {
 
   private prepareInput(c: string): void {
     if (this.keys !== '') return;
-    if (!(this.p.allowsSmileys && c === canonicalKeys(c) && this.isSmileyPrefix(c))) {
+    if (!(this.p.allowsSmileys && !isBanglaDigit(c) && this.isSmileyPrefix(c))) {
       this.beginInput(!this.p.usesBangla, false);
       return;
     }
@@ -631,7 +634,7 @@ export class Composer {
     this.undo = null;
     this.prepareInput(c);
     if (this.canAppendSmiley(c)) {
-      this.append(canonicalKeys(c));
+      this.append(c);
       this.setComposition(this.preview());
       this.previousSpace = false;
       return;
@@ -656,7 +659,7 @@ export class Composer {
     this.undo = null;
     this.prepareInput(c);
     if (!terminator && this.canAppendSmiley(c)) {
-      this.append(canonicalKeys(c));
+      this.append(c);
       this.setComposition(this.preview());
       this.previousSpace = false;
       return;

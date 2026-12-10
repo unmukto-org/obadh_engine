@@ -132,7 +132,13 @@ class Field extends EventTarget implements ObadhField {
     const smart = options.smartPunctuation ?? true;
     const fieldOptions: FieldOptions = smart ? {} : { smartQuotes: false, smartDashes: false, doubleSpacePeriod: false };
     this.composer = new Composer(
-      { literal: (keys) => obadh.preview(keys), smiley: () => null },
+      {
+        literal: (keys) => obadh.preview(keys),
+        smiley: (keys) => {
+          const s = obadh.smiley(keys, { banglaDigits: true });
+          return s.emoji !== null || s.longer ? { emoji: s.emoji, prefix: true } : null;
+        },
+      },
       this.kind,
       fieldOptions,
       { slots: this.slots, autoReplace, loanwords: options.loanwords ?? autoReplace },

@@ -17,6 +17,7 @@ const TIERS = {
   'translit.bin': 1,
   'obadh-lm.obnlm': 2,
   'ranker.obrank': 2,
+  'bn_emoji.bin': 1,
 };
 
 // models.lock: `name source sha256 bytes`; a source is `hf:OWNER/REPO@REVISION/PATH` or `-` for a

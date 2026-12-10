@@ -26,7 +26,8 @@ export type Request =
   | { op: 'isProtected'; word: string; now: number }
   | { op: 'detailed'; keys: string; limit: number }
   | { op: 'alternatives'; word: string; limit: number }
-  | { op: 'frequency'; word: string };
+  | { op: 'frequency'; word: string }
+  | { op: 'wordEmoji'; word: string };
 
 /** The first message to a worker: the compiled module, or the verified bytes to compile. */
 export interface Init {

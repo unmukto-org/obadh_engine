@@ -30,7 +30,7 @@ works. The model files then load in two tiers:
 | Tier | Files | What works |
 |---|---|---|
 | 0 | the wasm | the preview (`preview`, `transliterate`) |
-| 1 | `bn.fst`, `en_bn_loanwords.fst`, `translit.bin` | corrections in the generator's order |
+| 1 | `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`; `bn_emoji.bin` when asked for | corrections in the generator's order; word emoji |
 | 2 | `obadh-lm.obnlm`, `ranker.obrank` | learned ranking, next words, `score` |
 
 `await obadh.ready(1)` and `await obadh.ready(2)` resolve when a tier is in use and reject with
@@ -53,6 +53,7 @@ Options:
 | `worker` | `true` | `false` runs the engine on the main thread; `'blob'` starts the worker from a `blob:` module, for pages that load the library from another origin |
 | `personal` | `'indexeddb'` | where the personal store is kept: IndexedDB, a `PersonalStorage` of your own, or `null` |
 | `fullModel` | `'auto'` | `'later'` waits for `obadh.loadFullModel()` before tier 2; `'auto'` waits only when the browser asks to save data |
+| `wordEmoji` | `false` | `true` loads the word emoji file with tier 1, for `obadh.emoji()` |
 | `signal` | | aborts the downloads |
 | `cache` | `true` | keep verified model files in the Cache API |
 | `wasmUrl`, `wasmBytes`, `workerUrl` | | for bundlers that do not resolve `new URL(..., import.meta.url)`; see below |
@@ -69,6 +70,21 @@ field can be recognized and dropped.
 const ranked = await session.rank({ committed, keys, gate: 3, revision });
 ranked.gate;     // with gate: the generator's own list, for an auto-insert decision
 ```
+
+## Smileys and emoji
+
+```ts
+obadh.smiley(':)');                         // { emoji: '😃', longer: false }, synchronously
+obadh.smiley(':');                          // { emoji: null, longer: true }
+obadh.smiley('<৩', { banglaDigits: true }); // { emoji: '❤️', longer: false }
+await obadh.emoji('রাগ');                   // ['😠'], with wordEmoji: true
+```
+
+`smiley` answers for a whole token as typed, before any model loads: its emoji when it is a
+smiley, and whether a longer smiley starts with it. It never trims, repairs or matches part of a
+token. `emoji` gives up to three emoji for a Bangla word, best first, and an empty list for a word
+with none or before the word emoji file loads. What to offer and when is the app's choice; the
+engine learns from neither.
 
 ## Typing in a field
 

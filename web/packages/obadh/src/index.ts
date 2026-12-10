@@ -1,10 +1,12 @@
 // The `obadh` entry: start the engine and use it (docs/design/web-1.0.md, section 2).
 import {
   initSync,
+  smiley as wasmSmiley,
   statusNames,
   transliterate as wasmTransliterate,
   transliterateKeys,
   type Correction,
+  type Smiley,
   type NextWord,
   type Parts,
   type Ranking,
@@ -32,6 +34,7 @@ export type {
   Parts,
   RankedItem,
   Ranking,
+  Smiley,
   StatusName,
   WordScore,
 } from '../wasm/obadh.js';
@@ -67,6 +70,11 @@ export interface StartOptions {
    * unless the browser asks to save data; `'later'` waits for `loadFullModel()`.
    */
   fullModel?: 'auto' | 'later';
+  /**
+   * Load the word emoji file (`bn_emoji.bin`) with tier 1, for `emoji()`. Off by default: a set's
+   * word emoji file is left out unless asked for.
+   */
+  wordEmoji?: boolean;
 }
 
 /** Where the engine runs: a worker given the compiled module, a worker that compiled it itself, or this thread. */
@@ -128,7 +136,7 @@ const WORKER_START_MS = 15000;
  */
 export async function start(options: StartOptions = {}): Promise<Obadh> {
   if (typeof WebAssembly === 'undefined') throw new Error('Obadh needs WebAssembly, which this browser does not have');
-  const manifest = resolveManifest(options.models);
+  const manifest = resolveManifest(options.models, options.wordEmoji === true);
   const bytes = options.wasmBytes ? copyBytes(options.wasmBytes) : await fetchWasm(options);
   const module = await WebAssembly.compile(bytes);
   initSync({ module });
@@ -190,6 +198,15 @@ export class Obadh extends EventTarget {
     return engineCall(() => transliterateKeys(keys));
   }
 
+  /**
+   * Whether a whole token, as typed, is a smiley (its emoji, or `null`) and whether a longer
+   * smiley starts with it, synchronously. With `banglaDigits`, a Bangla digit matches the ASCII
+   * digit in its place (`<৩` is ❤️).
+   */
+  smiley(keys: string, options: { banglaDigits?: boolean } = {}): Smiley {
+    return engineCall(() => wasmSmiley(keys, options.banglaDigits ? 1 : 0));
+  }
+
   /** Roman text transliterated to Bangla; characters without a mapping are kept. */
   transliterate(text: string): string {
     return engineCall(() => wasmTransliterate(text));
@@ -222,6 +239,14 @@ export class Obadh extends EventTarget {
   /** Other spellings of a committed word, from the lexicon. */
   async alternatives(word: string, limit = 8): Promise<string[]> {
     return (await this.call({ op: 'alternatives', word, limit })).value as string[];
+  }
+
+  /**
+   * The emoji for a typed Bangla word, best first (at most three); empty when it has none or the
+   * word emoji file is not loaded (`wordEmoji` in the start options).
+   */
+  async emoji(word: string): Promise<string[]> {
+    return (await this.call({ op: 'wordEmoji', word })).value as string[];
   }
 
   /** A word's lexicon frequency; `0n` when it is not a lexicon word. */
@@ -609,7 +634,13 @@ function partError(parts: Parts, expect: FileName[]): Error {
   return new Error('the model did not load');
 }
 
-function resolveManifest(models: StartOptions['models']): Manifest | null {
+function resolveManifest(models: StartOptions['models'], wordEmoji: boolean): Manifest | null {
+  const set = chooseManifest(models);
+  if (!set || wordEmoji) return set;
+  return { files: set.files.filter((f) => f.name !== 'bn_emoji.bin') };
+}
+
+function chooseManifest(models: StartOptions['models']): Manifest | null {
   if (models === false) return null;
   const fallback = () => {
     if (!DEFAULT_MANIFEST) {

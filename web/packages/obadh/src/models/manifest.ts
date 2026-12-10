@@ -4,7 +4,8 @@ export type FileName =
   | 'en_bn_loanwords.fst'
   | 'translit.bin'
   | 'obadh-lm.obnlm'
-  | 'ranker.obrank';
+  | 'ranker.obrank'
+  | 'bn_emoji.bin';
 
 export const FILE_NAMES: readonly FileName[] = [
   'bn.fst',
@@ -12,6 +13,7 @@ export const FILE_NAMES: readonly FileName[] = [
   'translit.bin',
   'obadh-lm.obnlm',
   'ranker.obrank',
+  'bn_emoji.bin',
 ];
 
 /** One file of a model set. */
@@ -41,6 +43,7 @@ export const PART_OF: Readonly<Record<Exclude<FileName, 'bn.fst'>, string>> = {
   'translit.bin': 'transliteration',
   'obadh-lm.obnlm': 'languageModel',
   'ranker.obrank': 'ranker',
+  'bn_emoji.bin': 'wordEmoji',
 };
 
 /** Checks a manifest's shape: known unique names, a `bn.fst` in tier 1, sizes and hashes. */

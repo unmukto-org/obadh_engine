@@ -41,11 +41,12 @@ from npm like any other website.
 A transport over `api`, as `cabi.rs` is. It adds no behaviour of its own.
 
 - `Model.open(files)`: `files` is an object keyed by the bundle's fixed names (`bn.fst` required;
-  `en_bn_loanwords.fst`, `translit.bin`, `obadh-lm.obnlm`, `ranker.obrank` optional), each a
-  `Uint8Array`, copied in. It calls `Bundle::load`, the loader the native directory open uses. An
-  unknown name or a value that is not a `Uint8Array` is `InvalidArgument`. Also `parts()` (each
-  part's status name), `fingerprint()`, `detailed(keys, limit)`, `alternatives(word, limit)`,
-  `frequency(word)`.
+  `en_bn_loanwords.fst`, `translit.bin`, `obadh-lm.obnlm`, `ranker.obrank`, `bn_emoji.bin`
+  optional), each a `Uint8Array`, copied in. It calls `Bundle::load`, the loader the native
+  directory open uses. An unknown name or a value that is not a `Uint8Array` is
+  `InvalidArgument`. Also `parts()` (each part's status name), `fingerprint()`,
+  `detailed(keys, limit)`, `alternatives(word, limit)`, `frequency(word)`, `wordEmoji(word)`.
+  The free function `smiley(keys, mode)` answers the smiley probe (docs/design/emoji-1.0.md).
 - `Personal`: `import(bytes, clearMarker, now)`, `export()`, `generation`, `clear(generation)`,
   `learn(model, committed, word, event, now)` returning the receipt, `learnWithoutModel(committed,
   word, event, now)` before a model is open, `unlearn(receipt)`, `restoreProtection(word, score,
@@ -122,7 +123,9 @@ const obadh = await start({
 });
 
 obadh.preview('bhalo');       // synchronous: exactly the literal rank returns
-obadh.parts;                  // { lexicon, loanwords, transliteration, languageModel, ranker }
+obadh.smiley(':)');           // synchronous: { emoji, longer }
+await obadh.emoji('রাগ');     // word emoji, with the start option wordEmoji: true
+obadh.parts;                  // { lexicon, loanwords, transliteration, languageModel, ranker, wordEmoji }
 obadh.addEventListener('parts', ...);     // a part loaded or failed
 obadh.addEventListener('progress', ...);  // { file, loaded, total }
 
@@ -139,7 +142,8 @@ const load = await obadh.personal.loaded(); // { restored, keptAside, storageErr
 
 The other options: `wasmUrl`, `wasmBytes` and `workerUrl` for bundlers that do not resolve
 `new URL(..., import.meta.url)` (section 3), `fullModel: 'later'` to hold tier 2 until
-`loadFullModel()`, `cache: false`, and `fetch`. The package README documents each.
+`loadFullModel()`, `wordEmoji: true` to load the word emoji file with tier 1, `cache: false`, and
+`fetch`. The package README documents each.
 
 Every call that reaches the worker is a promise. Each request carries its session, the input
 revision and the model generation it was answered from. Only queries coalesce: for each session a
@@ -257,8 +261,8 @@ policy.
 - Commit: space, Enter and punctuation commit the open word (every punctuation mark is a shared
   case, the playground's `?` and `!` failure included); the khanda-ta escape; literal mode;
   deletion units; exact-loanword commits; smileys stay as typed with the emoji offered in the bar,
-  tap only (emoji decisions A and B). The emoji lookups the engine gains with the emoji work reach
-  the web in the same release that adds them.
+  tap only (emoji decisions A and B). A Bangla digit continues a smiley as typed (`<৩`, with ❤️
+  offered) and never starts one. `attach()` takes smileys from the engine's probe.
 - A commit before the worker answers commits the current literal and is never rewritten later.
   This can differ from iOS, which answers synchronously, for an exact loanword; the difference is
   written down and measured.
@@ -365,7 +369,7 @@ their stores.
 
 | GitHub (code) | Hugging Face (files) | Packages and apps |
 |---|---|---|
-| `obadh_engine`: engine, C ABI, wasm, the `obadh` library, the lexicon, loanword and transliteration builders, the ranker trainer | `unmukto/obadh_engine`: `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank` (later the emoji index) | crates.io `obadh_engine`; npm `obadh` |
+| `obadh_engine`: engine, C ABI, wasm, the `obadh` library, the lexicon, loanword and transliteration builders, the ranker trainer | `unmukto/obadh_engine`: `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank`, `bn_emoji.bin` | crates.io `obadh_engine`; npm `obadh` |
 | `obadh-lm`: training code | `unmukto/obadh-lm`: `obadh-lm.obnlm` and its card | |
 | `obadh-speech`: voice model build | `unmukto/obadh-speech`: the voice model | |
 | `obadh-ios`, `obadh-macos`, `obadh-android` | | App Store; DMG and pkg on GitHub Releases; APK on GitHub Releases, Play later |
