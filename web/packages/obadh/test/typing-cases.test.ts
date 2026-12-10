@@ -1,9 +1,18 @@
 // The shared typing cases (tests/typing-cases) against the input policy, with the stub engine the
-// cases describe: every answer comes from the case itself.
+// cases describe: every answer comes from the case itself. The literals and smileys a case gives
+// must be the engine's own: each one the composer asks for is checked against the wasm.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import type { Correction } from '../wasm/obadh.js';
+import { initSync, smiley as probe, transliterateKeys, type Correction } from '../wasm/obadh.js';
+
+initSync({ module: readFileSync(fileURLToPath(new URL('../wasm/obadh_bg.wasm', import.meta.url))) });
+
+/** The engine's smiley answer in the cases' terms (a smiley is a prefix of itself). */
+function engineSmiley(keys: string): { emoji: string | null; prefix: boolean } | null {
+  const s = probe(keys, 1);
+  return s.emoji !== null || s.longer ? { emoji: s.emoji, prefix: true } : null;
+}
 import { Composer, type ComposerEngine, type EventResult, type FieldKind, type FieldOptions } from '../src/input/composer.js';
 
 interface CaseCorrection extends Omit<Correction, 'frequency'> {
@@ -61,9 +70,14 @@ function play(c: Case): Expect[] {
     literal: (keys) => {
       const literal = c.engine.literals[keys];
       if (literal === undefined) throw new Error(`no literal for ${keys}`);
+      expect(literal, `literal for ${keys}`).toBe(transliterateKeys(keys));
       return literal;
     },
-    smiley: (keys) => c.engine.smileys[keys] ?? null,
+    smiley: (keys) => {
+      const fixture = c.engine.smileys[keys] ?? null;
+      expect(fixture, `smiley for ${keys}`).toEqual(engineSmiley(keys));
+      return fixture;
+    },
   };
   const composer = new Composer(engine, c.field, c.fieldOptions, c.settings, c.start);
   const out: Expect[] = [];

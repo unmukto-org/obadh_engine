@@ -8,12 +8,13 @@ and a model update does not change the expected results.
 
 | file | what it holds |
 |---|---|
-| `cases.json` | 150 cases, a JSON array |
+| `cases.json` | 151 cases, a JSON array |
 | `gate.json` | the automatic replacement rule, every threshold and constant, with source lines |
 | `SOURCES.md` | for every case id, the iOS code and tests it is derived from |
 
-Every expectation is derived from the iOS code and tests named in `SOURCES.md`, with one owner
-decision applied: a smiley stays as typed (see "Platform differences and assumptions"). What the
+Every expectation is derived from the iOS code and tests named in `SOURCES.md`, with the owner's
+emoji decisions applied: a smiley stays as typed, and a Bangla digit that continues a smiley stays
+as typed too (`<৩`, with ❤️ offered; see "Platform differences and assumptions"). What the
 cases assume about the host app's text handling is listed in that section, and the descriptions of
 the cases that depend on it most say so too.
 
@@ -52,9 +53,10 @@ The stub answers only from the case's `engine` object.
 
 `engine.answersFrom` is `"engine"` when the answers were read from the real engine and models, and
 `"constructed"` when a case carries a hand-made gate list placed exactly at or just past a
-threshold. Literals and alternatives always come from the real engine, smileys from the iOS
-smiley table (`Shared/Sources/Engine/EmoticonRules.swift`, 322 smileys), and the one next-word list
-(in `tap-next-word`) is hand-picked.
+threshold. Literals, alternatives and smileys always come from the real engine (smileys from its
+probe in mode 1, where a Bangla digit matches the ASCII digit in its place), and the one next-word
+list (in `tap-next-word`) is hand-picked. The web harness checks every literal and smiley a case
+gives against the engine as the input layer asks for it.
 
 ### Correction
 
@@ -208,6 +210,9 @@ Everything the cases check is app policy, applied by the input layer to those an
   its emoji is offered for a tap. The iOS keyboard as released (1.1) swaps a smiley for its emoji
   at space, Return and sentence punctuation; on that code these cases fail until it follows the
   decision.
+- A Bangla digit after a smiley's start stays as typed (owner decision, 2026-12-10): `<৩` is the
+  smiley `<৩`. The iOS keyboard as released enters the ASCII digit (`<3`), so
+  `smiley-bangla-digit-stays-typed` fails there until it follows the decision.
 - An exact loanword commits by default even with `autoReplace` off, as on iOS. The web design
   describes auto-replace off as offers only; the cases follow iOS.
 - A commit before the engine answers: iOS asks the engine synchronously and applies an exact

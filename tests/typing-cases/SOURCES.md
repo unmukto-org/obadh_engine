@@ -1014,6 +1014,15 @@ Engine fixture answers marked `"answersFrom": "engine"` were read from the engin
 - obadh_engine docs/design/engine-1.0.md section 5.1 (learn events, receipts)
 - obadh_engine src/personal.rs:40-54 (Event codes)
 
+### smiley-bangla-digit-stays-typed
+
+- obadh_engine src/autocorrect/emoticon.rs (smiley, mode 1: a Bangla digit matches the ASCII digit in its place)
+- obadh_engine docs/design/emoji-1.0.md sections 0 and 2
+- owner decision, 2026-12-10: `<৩` stays `<৩` in the field, with ❤️ offered
+- Shared/Sources/Engine/KeyboardComposer.swift:40-64 (beginInput, canAppendEmoticon: a Bangla digit never starts a smiley)
+- Shared/Sources/Engine/KeyboardComposer.swift:120-124 (emoji offered first)
+- Shared/Sources/Engine/KeyboardComposer.swift:249-252 (commit as typed)
+
 ### smiley-not-inside-word
 
 - ObadhKeyboard/Sources/KeyboardViewController.swift:2126-2131

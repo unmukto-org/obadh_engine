@@ -10474,6 +10474,89 @@
     ]
   },
   {
+    "id": "smiley-bangla-digit-stays-typed",
+    "category": "smiley",
+    "description": "A Bangla digit continues a smiley as typed: < then ৩ is the smiley <৩, its emoji ❤️ is offered first with <৩ quoted second, and space commits \"<৩ \" as typed. The field never gets an ASCII digit the user did not type. Smileys are never learned.",
+    "appliesTo": [
+      "ios",
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {},
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {
+        "<": {
+          "emoji": null,
+          "prefix": true
+        },
+        "<৩": {
+          "emoji": "❤️",
+          "prefix": true
+        }
+      },
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "<৩"
+        },
+        "expect": {
+          "text": "<৩",
+          "cursor": 2,
+          "open": {
+            "keys": "<৩",
+            "literal": "<৩",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "❤️",
+            "<৩"
+          ],
+          "quoted": "<৩",
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "<৩ ",
+          "cursor": 3,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "<৩",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
     "id": "smiley-not-inside-word",
     "category": "smiley",
     "description": "A colon after letters of an open word is bisarga, not the start of a smiley: du then :) gives দুঃ and the ) commits it.",
