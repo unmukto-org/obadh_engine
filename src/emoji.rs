@@ -28,6 +28,8 @@ pub const MAX_EMOJI: usize = 3;
 pub const MAX_PHRASE_WORDS: usize = 3;
 /// The longest emoji, in UTF-8 bytes: the C ABI writes each length as one byte.
 pub const MAX_EMOJI_BYTES: usize = 255;
+/// The most text a phrase lookup reads: the last 4,096 bytes, the bound of the committed text.
+pub const MAX_TEXT_BYTES: usize = 4096;
 const SEPARATOR: char = '\u{1F}';
 
 /// Why a file is not a word emoji file.
@@ -41,10 +43,11 @@ pub enum WordEmojiError {
     Offset,
     /// A string that is not UTF-8.
     Utf8,
-    /// A key that is empty, not normalized, not one to [`MAX_PHRASE_WORDS`] words joined by
-    /// single spaces, or not after the key before it.
+    /// A key that is empty, not normalized, not one to [`MAX_PHRASE_WORDS`] Bangla words joined
+    /// by single spaces, or not after the key before it.
     Key,
-    /// A value with no emoji, an empty one, more than [`MAX_EMOJI`] or one too long.
+    /// A value with no emoji, an empty one, a repeated one, more than [`MAX_EMOJI`] or one too
+    /// long.
     Value,
 }
 
@@ -55,8 +58,10 @@ impl std::fmt::Display for WordEmojiError {
             Self::Bounds => "word emoji file sections out of bounds",
             Self::Offset => "word emoji record points outside its strings",
             Self::Utf8 => "word emoji string is not UTF-8",
-            Self::Key => "word emoji keys are not normalized words or phrases, sorted and unique",
-            Self::Value => "word emoji value is not one to three emoji",
+            Self::Key => {
+                "word emoji keys are not normalized Bangla words or phrases, sorted and unique"
+            }
+            Self::Value => "word emoji value is not one to three distinct emoji",
         })
     }
 }
@@ -67,17 +72,42 @@ fn is_joiner(c: char) -> bool {
     c == '\u{200C}' || c == '\u{200D}'
 }
 
-/// A character of a word: a letter, a combining mark or a joiner.
-fn is_word_char(c: char) -> bool {
-    c.is_alphabetic() || is_combining_mark(c) || is_joiner(c)
+/// A character of a run: a letter, a digit, a combining mark or a joiner. White space separates
+/// runs; every other character (punctuation, symbols, emoji) is a delimiter.
+fn is_run_char(c: char) -> bool {
+    c.is_alphanumeric() || is_combining_mark(c) || is_joiner(c)
 }
 
-/// One to [`MAX_PHRASE_WORDS`] words, each joined to the next by a single space.
+/// White space that ends a line: no phrase reaches back across one.
+fn is_line_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\u{0B}' | '\u{0C}' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+fn is_bangla(c: char) -> bool {
+    ('\u{0980}'..='\u{09FF}').contains(&c)
+}
+
+fn is_bangla_letter(c: char) -> bool {
+    is_bangla(c) && c.is_alphabetic() && !is_combining_mark(c)
+}
+
+/// A normalized word the file can hold: a Bangla letter, then Bangla letters and combining marks.
+/// Digits, other scripts and joiners make a run that is not a word.
+fn is_bangla_word(word: &str) -> bool {
+    let mut chars = word.chars();
+    chars.next().is_some_and(is_bangla_letter)
+        && chars.all(|c| is_bangla_letter(c) || (is_bangla(c) && is_combining_mark(c)))
+}
+
+/// One to [`MAX_PHRASE_WORDS`] Bangla words, each joined to the next by a single space.
 fn is_key_shape(key: &str) -> bool {
     let mut words = 0;
     for word in key.split(' ') {
         words += 1;
-        if word.is_empty() || word.contains(char::is_whitespace) || words > MAX_PHRASE_WORDS {
+        if words > MAX_PHRASE_WORDS || !is_bangla_word(word) {
             return false;
         }
     }
@@ -123,7 +153,8 @@ pub struct WordEmoji {
 
 impl WordEmoji {
     /// Check the whole file: header, bounds, every offset, UTF-8, keys normalized, one to three
-    /// words joined by single spaces and strictly increasing, and every value one to three emoji.
+    /// Bangla words joined by single spaces and strictly increasing, and every value one to three
+    /// distinct emoji.
     pub fn parse(bytes: Bytes) -> Result<Self, WordEmojiError> {
         let b = bytes.as_ref();
         if b.len() < HEADER_LEN || &b[..10] != MAGIC || u16_at(b, 10) != LAYOUT_VERSION {
@@ -159,12 +190,16 @@ impl WordEmoji {
                 return Err(WordEmojiError::Key);
             }
             previous = Some(key);
-            let mut n = 0;
-            for emoji in value_text.split(SEPARATOR) {
-                n += 1;
-                if emoji.is_empty() || emoji.len() > MAX_EMOJI_BYTES || n > MAX_EMOJI {
+            let mut seen: [&str; MAX_EMOJI] = [""; MAX_EMOJI];
+            for (n, emoji) in value_text.split(SEPARATOR).enumerate() {
+                if emoji.is_empty()
+                    || emoji.len() > MAX_EMOJI_BYTES
+                    || n >= MAX_EMOJI
+                    || seen[..n].contains(&emoji)
+                {
                     return Err(WordEmojiError::Value);
                 }
+                seen[n] = emoji;
             }
         }
         Ok(Self {
@@ -220,22 +255,47 @@ impl WordEmoji {
         emoji_of(self.value(&normalize(key)).unwrap_or_default())
     }
 
-    /// The emoji for the words that end `text` (design emoji-1.0, section 3). White space
-    /// separates words, and a token with a character that is not a letter, a combining mark or a
-    /// joiner ends the phrase. Of the last [`MAX_PHRASE_WORDS`] words the longest key wins: the
-    /// last three, then the last two, then the last word. The answer is the number of words the
-    /// key covers (0 when none matched) and its emoji, best first. A single normalized word is
-    /// looked up without allocating.
+    /// The emoji for the words that end `text` (design emoji-1.0, section 3). `text` ends where
+    /// its last word ends: the text before the caret when the caret is not inside a word.
+    ///
+    /// The phrase is read backward from the end, over at most the last [`MAX_TEXT_BYTES`]. A run
+    /// is a maximal sequence of letters, digits, combining marks and joiners. Horizontal white
+    /// space separates the runs of a phrase and may follow the last one; a line break, a
+    /// delimiter (punctuation, a symbol, an emoji), or a run that is not a Bangla word after
+    /// [`normalize`] ends the phrase. A run cut by the start of the window is not read. Of the last
+    /// [`MAX_PHRASE_WORDS`] words the longest key wins: the last three, then the last two, then the
+    /// last word. The answer is the number of words the key covers (0 when none matched) and its
+    /// emoji, best first. A single normalized word is looked up without allocating.
     pub fn lookup_phrase<'a>(&'a self, text: &str) -> (usize, impl Iterator<Item = &'a str> + 'a) {
+        let mut start = text.len().saturating_sub(MAX_TEXT_BYTES);
+        while !text.is_char_boundary(start) {
+            start += 1;
+        }
+        let window = &text[start..];
+        let clipped = text[..start].chars().next_back().is_some_and(is_run_char)
+            && window.chars().next().is_some_and(is_run_char);
         // The words before the caret, last first.
         let mut words: [Cow<'_, str>; MAX_PHRASE_WORDS] = Default::default();
         let mut n = 0;
-        for token in text.split_whitespace().rev() {
-            if n == MAX_PHRASE_WORDS || !token.chars().all(is_word_char) {
+        let mut chars = window.char_indices().rev().peekable();
+        while n < MAX_PHRASE_WORDS {
+            while chars
+                .next_if(|&(_, c)| c.is_whitespace() && !is_line_break(c))
+                .is_some()
+            {}
+            let Some((at, c)) = chars.next_if(|&(_, c)| is_run_char(c)) else {
+                break;
+            };
+            let end = at + c.len_utf8();
+            let mut begin = at;
+            while let Some((at, _)) = chars.next_if(|&(_, c)| is_run_char(c)) {
+                begin = at;
+            }
+            if begin == 0 && clipped {
                 break;
             }
-            let word = normalize(token);
-            if word.is_empty() {
+            let word = normalize(&window[begin..end]);
+            if !is_bangla_word(&word) {
                 break;
             }
             words[n] = word;
@@ -367,25 +427,109 @@ mod tests {
         // No phrase: the last word alone.
         assert_eq!(phrase(&m, "কাল কামনা"), (1, vec!["🙏"]));
         assert_eq!(phrase(&m, "শুভ"), (1, vec!["✨"]));
-        // Punctuation or a digit ends the phrase; on the last word it ends the lookup.
-        assert_eq!(phrase(&m, "শুভ। কামনা"), (1, vec!["🙏"]));
-        assert_eq!(phrase(&m, "শুভ, কামনা"), (1, vec!["🙏"]));
-        assert_eq!(phrase(&m, "৩ শুভ কামনা"), (2, vec!["🍀"]));
-        assert_eq!(phrase(&m, "শুভ কামনা।"), (0, vec![]));
-        assert_eq!(phrase(&m, "শুভ কামনা!"), (0, vec![]));
-        // White space of any kind separates words; the ends are trimmed.
-        assert_eq!(phrase(&m, "শুভ  কামনা \n"), (2, vec!["🍀"]));
-        assert_eq!(phrase(&m, "শুভ\tকামনা"), (2, vec!["🍀"]));
-        // A token of joiners alone ends the phrase; joiners inside a word are removed.
-        assert_eq!(phrase(&m, "শুভ \u{200C} কামনা"), (1, vec!["🙏"]));
-        assert_eq!(phrase(&m, "শু\u{200D}ভ কামনা"), (2, vec!["🍀"]));
-        // Decomposed input matches its NFC key.
-        assert_eq!(phrase(&m, "আমি ভালে\u{9BE}"), (1, vec!["👍"]));
-        // Nothing to match.
-        for miss in ["", " ", "।", "হাসি", "শুভ হাসি", "lucky charm", "😠"]
-        {
-            assert_eq!(phrase(&m, miss), (0, vec![]), "{miss}");
+        for (text, want) in [
+            // Punctuation and symbols are delimiters: the phrase is what lies on the caret side.
+            ("শুভ। কামনা", (1, vec!["🙏"])),
+            ("শুভ, কামনা", (1, vec!["🙏"])),
+            ("শুভ,কামনা", (1, vec!["🙏"])),
+            ("হ্যাঁ,শুভ কামনা", (2, vec!["🍀"])),
+            ("“শুভ কামনা", (2, vec!["🍀"])),
+            ("😀শুভ কামনা", (2, vec!["🍀"])),
+            // A delimiter after the last word leaves nothing to look up.
+            ("শুভ কামনা।", (0, vec![])),
+            ("শুভ কামনা!", (0, vec![])),
+            ("শুভ কামনা। ", (0, vec![])),
+            ("শুভ কামনা”", (0, vec![])),
+            ("রাগ😠", (0, vec![])),
+            ("শুভ কামনা ❤️", (0, vec![])),
+            // A run that is not a Bangla word ends the phrase and is not looked up.
+            ("৩ শুভ কামনা", (2, vec!["🍀"])),
+            ("২০২৬ শুভ", (1, vec!["✨"])),
+            ("শুভ ৩", (0, vec![])),
+            ("শুভ১ কামনা", (1, vec!["🙏"])),
+            ("শুভ কামনা১", (0, vec![])),
+            ("শুভ abcকামনা", (0, vec![])),
+            ("abc কামনা", (1, vec!["🙏"])),
+            ("শুভ \u{200C} কামনা", (1, vec!["🙏"])),
+            ("শুভ \u{9BE}কামনা", (0, vec![])),
+            // Horizontal white space separates the words of a phrase and may follow the last.
+            ("শুভ  কামনা ", (2, vec!["🍀"])),
+            ("শুভ\tকামনা\t", (2, vec!["🍀"])),
+            ("শুভ\u{A0}কামনা", (2, vec!["🍀"])),
+            ("শুভ\u{3000}কামনা", (2, vec!["🍀"])),
+            // A line break ends the phrase; after the last word it leaves nothing.
+            ("শুভ\nকামনা", (1, vec!["🙏"])),
+            ("শুভ\r\nকামনা", (1, vec!["🙏"])),
+            ("শুভ\rকামনা", (1, vec!["🙏"])),
+            ("শুভ\u{2028}কামনা", (1, vec!["🙏"])),
+            ("শুভ\u{2029}কামনা", (1, vec!["🙏"])),
+            ("শুভ কামনা\n", (0, vec![])),
+            ("শুভ কামনা \n", (0, vec![])),
+            ("শুভ কামনা\r\n", (0, vec![])),
+            ("শুভ কামনা\u{2028}", (0, vec![])),
+            ("শুভ\n কামনা ", (1, vec!["🙏"])),
+            // Joiners inside a word are removed; decomposed input matches its NFC key.
+            ("শু\u{200D}ভ কামনা", (2, vec!["🍀"])),
+            ("আমি ভালে\u{9BE}", (1, vec!["👍"])),
+        ] {
+            assert_eq!(phrase(&m, text), want, "{text:?}");
         }
+        // Nothing to match.
+        for miss in ["", " ", "\n", "।", "হাসি", "শুভ হাসি", "lucky charm", "😠"]
+        {
+            assert_eq!(phrase(&m, miss), (0, vec![]), "{miss:?}");
+        }
+    }
+
+    #[test]
+    fn the_lookup_reads_the_last_4096_bytes() {
+        let m = open(layout(&[
+            ("শুভ", &["✨"]),
+            ("কামনা", &["🙏"]),
+            ("শুভ কামনা", &["🍀"]),
+            ("না", &["🙅"]),
+        ]))
+        .unwrap();
+        let tail = "শুভ কামনা"; // 25 bytes
+        let pad = |n: usize| " ".repeat(n - tail.len());
+        // Up to the bound and past it: the text is read, never refused.
+        for len in [
+            MAX_TEXT_BYTES - 1,
+            MAX_TEXT_BYTES,
+            MAX_TEXT_BYTES + 1,
+            100_000,
+        ] {
+            let text = format!("{}{tail}", pad(len));
+            assert_eq!(text.len(), len);
+            assert_eq!(phrase(&m, &text), (2, vec!["🍀"]), "{len}");
+        }
+        // The window starts inside a scalar: it moves to the next one, and the cut run is not read.
+        let text = format!("{}{}", "ক".repeat(MAX_TEXT_BYTES / 3 - 2), " কামনা ");
+        assert!(!text.is_char_boundary(text.len() - MAX_TEXT_BYTES));
+        assert_eq!(phrase(&m, &text), (1, vec!["🙏"]));
+        // A long word cut by the window where its end spells a key: the fragment is not read.
+        let text = format!(
+            "{}না{}",
+            "ক".repeat(10),
+            " ".repeat(MAX_TEXT_BYTES - "না".len())
+        );
+        assert_eq!(&text[text.len() - MAX_TEXT_BYTES..][.."না".len()], "না");
+        assert_eq!(phrase(&m, &text), (0, vec![]));
+        // The same text from the word's start: the whole word is read.
+        assert_eq!(phrase(&m, &text[30..]), (1, vec!["🙅"]));
+        let text = format!("ক{}", "কামনা".repeat(MAX_TEXT_BYTES / 15 + 1));
+        assert!(text.len() > MAX_TEXT_BYTES);
+        assert_eq!(phrase(&m, &text), (0, vec![]));
+        // A cut right after a separator: the first whole word is read.
+        let text = format!("ক শুভ কামনা{}", " ".repeat(MAX_TEXT_BYTES - tail.len()));
+        assert_eq!(text.len() - MAX_TEXT_BYTES, 4);
+        assert_eq!(phrase(&m, &text), (2, vec!["🍀"]));
+        let text = format!("কক শুভ{}", " ".repeat(MAX_TEXT_BYTES - "শুভ".len()));
+        assert_eq!(&text[text.len() - MAX_TEXT_BYTES..][..3], "শ");
+        assert_eq!(phrase(&m, &text), (1, vec!["✨"]));
+        // A cut right before a separator: the run before it is whole but outside the window.
+        let text = format!("কামনা {}", " ".repeat(MAX_TEXT_BYTES - 1));
+        assert_eq!(phrase(&m, &text), (0, vec![]));
     }
 
     #[test]
@@ -454,6 +598,14 @@ mod tests {
             (layout(&[("শুভ  কামনা", &["🍀"])]), WordEmojiError::Key),
             (layout(&[("শুভ\tকামনা", &["🍀"])]), WordEmojiError::Key),
             (layout(&[("এক দুই তিন চার", &["🔢"])]), WordEmojiError::Key),
+            (layout(&[("রাগ!", &["😠"])]), WordEmojiError::Key),
+            (layout(&[("রাগ, আর", &["😠"])]), WordEmojiError::Key),
+            (layout(&[("রাগ১", &["😠"])]), WordEmojiError::Key),
+            (layout(&[("১০", &["🔟"])]), WordEmojiError::Key),
+            (layout(&[("rag", &["😠"])]), WordEmojiError::Key),
+            (layout(&[("abcরাগ", &["😠"])]), WordEmojiError::Key),
+            (layout(&[("\u{9BE}রাগ", &["😠"])]), WordEmojiError::Key),
+            (layout(&[("শুভ ৩", &["🍀"])]), WordEmojiError::Key),
             (layout(&[("", &["😠"])]), WordEmojiError::Key),
             (
                 layout(&[("রাগ", &["😠"]), ("রাগ", &["😡"])]),
@@ -465,6 +617,11 @@ mod tests {
                 WordEmojiError::Value,
             ),
             (layout(&[("রাগ", &["😠", ""])]), WordEmojiError::Value),
+            (
+                layout(&[("রাগ", &["😠", "😡", "😠"])]),
+                WordEmojiError::Value,
+            ),
+            (layout(&[("রাগ", &["😠", "😠"])]), WordEmojiError::Value),
         ];
         for (i, (bytes, want)) in cases.into_iter().enumerate() {
             assert_eq!(open(bytes).err(), Some(want), "case {i}");

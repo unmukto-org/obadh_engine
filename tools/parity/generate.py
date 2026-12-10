@@ -222,10 +222,16 @@ def main() -> None:
         op("word_emoji", model="m0", text=word)
     for word in [" বাংলা\n", "আ\u200dমি", "\u200c", "ভালে\u09be"]:
         op("word_emoji", model="m0", text=word)
-    # Phrases: the longest key of the last three words, stopped by punctuation and digits.
+    # Phrases: the longest key of the last three words. Horizontal white space joins them; a line
+    # break, punctuation, a symbol or a run that is not a Bangla word ends the phrase; the last
+    # 4,096 bytes are read and a word the window cuts is not.
     for text in ["শুভ কামনা", "আজ শুভ জন্মদিন", "শুভ", "শুভ। জন্মদিন", "শুভ জন্মদিন।",
-                 "৩ শুভ কামনা", "এক দুই তিন চার শুভ কামনা", "শুভ  কামনা\n", "শুভ \u200c কামনা",
-                 "শু\u200dভ জন্মদিন", "আমি " * 408 + "শুভ", "আমি " * 410 + "শুভ"]:
+                 "৩ শুভ কামনা", "এক দুই তিন চার শুভ কামনা", "শুভ  কামনা ", "শুভ \u200c কামনা",
+                 "শু\u200dভ জন্মদিন", "হ্যাঁ,শুভ কামনা", "শুভ,কামনা", "শুভ কামনা!", "শুভ১ কামনা",
+                 "শুভ ৩", "শুভ\tকামনা", "শুভ\nকামনা", "শুভ\r\nকামনা", "শুভ\u2028কামনা",
+                 "শুভ কামনা\n", "শুভ কামনা \r\n", "শুভ কামনা🍀", "abcশুভ",
+                 "আমি " * 408 + "শুভ", "আমি " * 410 + "শুভ", "আমি " * 2000 + "শুভ কামনা",
+                 "ক" * 10 + "শুভ" + " " * 4087]:
         for m in ["m0", "m1", "m4"]:
             op("word_emoji", model=m, text=text)
 

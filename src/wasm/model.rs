@@ -105,9 +105,10 @@ impl Model {
         Ok(records::strings(&list))
     }
 
-    /// The emoji for the words that end `before`, the text before the caret or its last words: of
-    /// the last three words the longest key wins. `words` is 0 when nothing matched or the model
-    /// has no word emoji file.
+    /// The emoji for the words that end `before`: of the last three words the longest key wins.
+    /// `before` ends where its last word ends, the text before the caret when the caret is not
+    /// inside a word; any length is taken and its last 4,096 bytes are read. `words` is 0 when
+    /// nothing matched or the model has no word emoji file.
     #[wasm_bindgen(js_name = wordEmoji, unchecked_return_type = "WordEmoji")]
     pub fn word_emoji(
         &self,

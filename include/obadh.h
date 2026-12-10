@@ -108,13 +108,15 @@ size_t obadh_model_detailed(const ObadhModel *model, const uint8_t *keys, size_t
 size_t obadh_model_alternatives(const ObadhModel *model, const uint8_t *word, size_t word_len,
                                 uint32_t limit, uint8_t *out, size_t cap);
 uint64_t obadh_model_frequency(const ObadhModel *model, const uint8_t *word, size_t word_len);
-/* The emoji for the words that end text (the text before the caret, or its
- * last words; at most 4096 bytes). A word is a run of letters, combining marks
- * and joiners; other characters end the phrase. Of the last three words the
- * longest key wins (three, then two, then one), after normalization (ZWJ and
- * ZWNJ removed, NFC). [u8 words] (the words the key covers, 0 when none
- * matched), [u8 count] (0-3), then per emoji [u8 len][utf8], best first. No
- * match, or no bn_emoji.bin: the empty answer with status 0. */
+/* The emoji for the words that end text. text ends where its last word ends:
+ * the text before the caret when the caret is not inside a word. Of the last
+ * three words the longest key wins (three, then two, then one), after
+ * normalization (ZWJ and ZWNJ removed, NFC). Horizontal white space separates
+ * the words of a phrase; a line break, punctuation, a symbol or a run that is
+ * not a Bangla word ends it. Any length is taken: the last 4096 bytes are read,
+ * never a word the window cuts. [u8 words] (the words the key covers, 0 when
+ * none matched), [u8 count] (0-3), then per emoji [u8 len][utf8], best first.
+ * No match, or no bn_emoji.bin: the empty answer with status 0. */
 size_t obadh_model_word_emoji(const ObadhModel *model, const uint8_t *text, size_t text_len,
                               uint8_t *out, size_t cap, uint32_t *status);
 /* Is this whole token, as typed, a smiley, and does a longer smiley start

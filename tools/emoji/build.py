@@ -395,9 +395,18 @@ def build_map(inputs: Inputs) -> tuple[dict[str, list[str]], dict[str, list[Cand
 # The file
 
 
+def is_bangla_letter(c: str) -> bool:
+    return "\u0980" <= c <= "\u09ff" and unicodedata.category(c).startswith("L")
+
+
+def is_bangla_mark(c: str) -> bool:
+    return "\u0980" <= c <= "\u09ff" and unicodedata.category(c).startswith("M")
+
+
 def key_problem(key: str) -> str | None:
-    """Why a reviewed key cannot be stored, or None: NFC with no joiners, one to three words of
-    letters and combining marks, single spaces between them."""
+    """Why a reviewed key cannot be stored, or None: NFC with no joiners, one to three Bangla
+    words (a Bangla letter, then Bangla letters and combining marks), single spaces between them.
+    The engine checks the same when it opens the file and reads text the same way."""
     if key != normalize_word(key) or unicodedata.normalize("NFC", key) != key:
         return "not normalized (NFC, no ZWJ or ZWNJ, no outer space)"
     words = key.split(" ")
@@ -406,8 +415,10 @@ def key_problem(key: str) -> str | None:
     for word in words:
         if not word:
             return "a double space"
-        if not all(c.isalpha() or unicodedata.category(c).startswith("M") for c in word):
-            return f"{word!r} has a character that is not a letter or a mark"
+        if not is_bangla_letter(word[0]):
+            return f"{word!r} does not start with a Bangla letter"
+        if not all(is_bangla_letter(c) or is_bangla_mark(c) for c in word):
+            return f"{word!r} has a character that is not a Bangla letter or mark"
     return None
 
 

@@ -343,12 +343,14 @@ pub unsafe extern "C" fn obadh_model_frequency(
     })
 }
 
-/// The emoji for the words that end `text`, the text before the caret or its last words, best
-/// first: `[u8 words]` (the words the matched key covers, 0 when none matched), `[u8 count]` (0 to
-/// 3), then per emoji `[u8 length]` and its UTF-8; at most 770 bytes. Of the last three words the
-/// longest key wins; a word is a run of letters, combining marks and joiners, and any other
-/// character ends the phrase. No match, or a model without the word emoji file, is the empty
-/// answer with status 0. `text` is at most 4,096 bytes.
+/// The emoji for the words that end `text`, best first: `[u8 words]` (the words the matched key
+/// covers, 0 when none matched), `[u8 count]` (0 to 3), then per emoji `[u8 length]` and its
+/// UTF-8; at most 770 bytes. `text` ends where its last word ends: the text before the caret when
+/// the caret is not inside a word. Of the last three words the longest key wins. Horizontal white
+/// space separates the words of a phrase; a line break, punctuation, a symbol or a run that is not
+/// a Bangla word ends it. Text of any length is taken; the lookup reads its last 4,096 bytes and
+/// never a word the window cuts. No match, or a model without the word emoji file, is the empty
+/// answer with status 0.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_model_word_emoji(
     model: *const ObadhModel,
@@ -1030,7 +1032,7 @@ mod tests {
         assert_eq!(lookup(model, " রা\u{200D}গ ".as_bytes()), (both.clone(), 0));
         assert_eq!(lookup(model, "আমার রাগ".as_bytes()), (both, 0));
         let clover = [&[2u8, 1, 4][..], "🍀".as_bytes()].concat();
-        assert_eq!(lookup(model, "আজ শুভ কামনা".as_bytes()), (clover, 0));
+        assert_eq!(lookup(model, "আজ শুভ কামনা".as_bytes()), (clover.clone(), 0));
         let sparkle = [&[1u8, 1, 3][..], "✨".as_bytes()].concat();
         assert_eq!(lookup(model, "কামনা। শুভ".as_bytes()), (sparkle, 0));
         assert_eq!(lookup(model, "হাসি".as_bytes()), (none.clone(), 0));
@@ -1039,10 +1041,12 @@ mod tests {
             lookup(model, "a".repeat(4096).as_bytes()),
             (none.clone(), 0)
         );
-        assert_eq!(
-            lookup(model, "a".repeat(4097).as_bytes()),
-            (none.clone(), 5)
-        );
+        // Text of any length is read to its last 4,096 bytes; a word cut by the window is not.
+        let long = format!("{}শুভ কামনা", "a ".repeat(4096));
+        assert_eq!(lookup(model, long.as_bytes()), (clover.clone(), 0));
+        let cut = format!("{}রাগ{}", "ক".repeat(10), " ".repeat(4096 - "রাগ".len()));
+        assert_eq!(lookup(model, cut.as_bytes()), (none.clone(), 0));
+        assert_eq!(lookup(model, "শুভ কামনা\n".as_bytes()), (none.clone(), 0));
         assert_eq!(lookup(ptr::null(), "রাগ".as_bytes()), (none.clone(), 1));
         unsafe { obadh_model_free(model) };
 

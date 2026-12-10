@@ -104,9 +104,10 @@ SHA-256 and the opened part's fingerprint; the file stores none of its own.
 
 **Loading.** `obadh_model_open` loads it from the directory like the other optional files: a bit
 in `parts`, a status in `obadh_model_part_status`, and a part of the set's fingerprint. Open
-checks it whole: record and offset bounds, UTF-8, sorted unique keys of at most three words with
-single spaces, terminated strings, at most three emoji per key (the panel's search file shares
-the magic and fails this check). A missing or
+checks it whole: record and offset bounds, UTF-8, sorted unique keys of one to three Bangla words
+with single spaces (each word a Bangla letter, then Bangla letters and combining marks, the same
+test the lookup applies to text), terminated strings, one to three distinct emoji per key (the
+panel's search file shares the magic and fails this check). A missing or
 invalid file is never fatal. The ranker's binding does not include it.
 
 **The call.**
@@ -116,16 +117,30 @@ size_t obadh_model_word_emoji(const ObadhModel *m, const uint8_t *text, size_t t
                               uint8_t *out, size_t cap, uint32_t *status);
 ```
 
-The emoji for the words that end `text`, best first. A word is a run of letters, combining marks
-and joiners; white space separates words, and any other character ends the phrase, so a phrase
-never reaches back across punctuation such as । or a digit. Of the last three words, the longest
-key wins: the last three, then the last two, then the last word. The answer is a byte with the
-number of words the key covers (0 when nothing matched, otherwise 1 to 3), a count byte (0 to 3),
-then each emoji as one byte of length and its UTF-8. Text with no emoji, or a model without the
-file, is a successful empty answer; which of the two it is shows in `parts`. The full ordered
-list comes back, so a client can drop emoji its platform cannot draw. `text` is at most 4,096
-bytes: the text before the caret, or its last words. Each lookup is a binary search, at most
-three per call; it runs on every keystroke.
+The emoji for the words that end `text`, best first. `text` ends where its last word ends: the
+text before the caret when the caret is not inside a word. Text before a caret inside a word
+cannot tell রাগ from the start of রাগান্বিত, so a client asks only when the text after the caret
+is empty or starts with white space or a delimiter.
+
+The phrase is read backward from the end. A run is a maximal sequence of letters, digits,
+combining marks and joiners; every other character that is not white space (punctuation, a
+symbol, an emoji) is a delimiter. Horizontal white space (spaces, tabs, other space separators)
+separates the words of a phrase and may follow the last word. The phrase ends at a line break
+(LF, CR, VT, FF, NEL, U+2028, U+2029), at a delimiter, or at a run that is not a Bangla word after
+normalization (a Bangla letter, then Bangla letters and combining marks), and that run is not
+looked up. So the phrase is what lies on the caret side of the nearest delimiter: হ্যাঁ,শুভ
+কামনা reads শুভ কামনা; শুভ কামনা। and শুভ কামনা followed by a line break read nothing; শুভ১
+and abcরাগ are not words. Of the last three words, the longest key wins: the last three, then
+the last two, then the last word.
+
+The answer is a byte with the number of words the key covers (0 when nothing matched, otherwise
+1 to 3), a count byte (0 to 3), then each emoji as one byte of length and its UTF-8. Text with no
+emoji, or a model without the file, is a successful empty answer; which of the two it is shows in
+`parts`. The full ordered list comes back, so a client can drop emoji its platform cannot draw.
+Text of any length is taken; the lookup reads its last 4,096 bytes (the bound of the committed
+text), starting at the first whole character, and a run the window cuts is not read, so a
+fragment of a long word never becomes a key. Each lookup is a binary search, at most three per
+call; it runs on every keystroke.
 
 The word count tells a client what the emoji stands for, so its tap policy can treat a phrase as
 a whole: a client that replaces the open word with the tapped emoji (iOS) learns that the match
@@ -184,8 +199,13 @@ review, for example after a CLDR release.
 - Engine: every alias and every proper prefix in both modes; a token that is both exact and
   longer; held continuation against a completed alias; a standalone Bangla digit; non-smileys and
   invalid UTF-8. The word lookup on fixture files: normalization, misses, the search file's
-  rejection, a damaged file, a missing part; a phrase key winning over its last word, a phrase
-  stopped by punctuation, more than three words before the caret.
+  rejection, a damaged file (keys with attached punctuation or digits, repeated emoji), a missing
+  part; a phrase key winning over its last word, more than three words before the caret;
+  punctuation attached before and after a word and after the last one; a digit-only run and
+  digits attached to a word; tabs and other horizontal space between words; LF, CR, CRLF and
+  U+2028 between and after words; text of 4,095, 4,096 and 4,097 bytes and longer, a window
+  starting inside a character, inside a long word whose end spells a key, and right after a
+  separator.
 - C ABI and web: both calls join the parity script (`tools/parity`) and the C ABI fuzz target.
 - `tests/emoji-cases/`: one shared list on the real file, words with their expected emoji and
   words that must map to nothing; the engine and each app run it.

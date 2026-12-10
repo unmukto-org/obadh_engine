@@ -119,13 +119,12 @@ pub struct WordEmojiMatch<'b> {
     pub emoji: Vec<&'b str>,
 }
 
-/// The emoji for the words that end `text`, the text before the caret or its last words (design
-/// emoji-1.0, section 3): of the last three words the longest key wins. No match, or a model
-/// without the word emoji file, is the empty answer. `text` is at most [`MAX_COMMITTED_BYTES`].
+/// The emoji for the words that end `text` (design emoji-1.0, section 3): of the last three words
+/// the longest key wins. `text` ends where its last word ends, so a caller passes the text before
+/// the caret only when the caret is not inside a word. Text of any length is taken; the lookup
+/// reads its last [`MAX_COMMITTED_BYTES`] and never a word the window cuts. No match, or a model
+/// without the word emoji file, is the empty answer.
 pub fn word_emoji<'b>(bundle: &'b Bundle, text: &str) -> Result<WordEmojiMatch<'b>, Status> {
-    if text.len() > MAX_COMMITTED_BYTES {
-        return Err(Status::InputTooLong);
-    }
     Ok(bundle
         .word_emoji()
         .map(|file| {
@@ -692,14 +691,22 @@ mod tests {
         assert_eq!(found("আজ শুভ কামনা"), Ok((2, vec!["🍀"])));
         assert_eq!(found("কামনা। শুভ"), Ok((1, vec!["✨"])));
         assert_eq!(found("শুভ কামনা।"), Ok((0, vec![])));
-        // The bound is the committed text's: 4,096 bytes, the last words read.
-        let long = format!("{}শুভ কামনা", "ক ".repeat((MAX_COMMITTED_BYTES - 25) / 4));
-        assert!(long.len() <= MAX_COMMITTED_BYTES);
-        assert_eq!(found(&long), Ok((2, vec!["🍀"])));
+        assert_eq!(found("হ্যাঁ,শুভ কামনা"), Ok((2, vec!["🍀"])));
+        assert_eq!(found("শুভ\nকামনা"), Ok((0, vec![])));
+        assert_eq!(found("কামনা\nশুভ "), Ok((1, vec!["✨"])));
+        assert_eq!(found("শুভ কামনা\n"), Ok((0, vec![])));
+        assert_eq!(found("শুভ১ কামনা"), Ok((0, vec![])));
+        // The window is the committed text's: the last 4,096 bytes of text of any length.
+        assert_eq!(crate::emoji::MAX_TEXT_BYTES, MAX_COMMITTED_BYTES);
+        for pad in [MAX_COMMITTED_BYTES - 26, MAX_COMMITTED_BYTES, 50_000] {
+            let long = format!("{}শুভ কামনা", "ক ".repeat(pad / 4));
+            assert_eq!(found(&long), Ok((2, vec!["🍀"])), "{}", long.len());
+        }
         assert_eq!(
             found(&"ক".repeat(MAX_COMMITTED_BYTES / 3 + 1)),
-            Err(Status::InputTooLong)
+            Ok((0, vec![]))
         );
+        assert_eq!(found(&format!("{}শুভ", "ক".repeat(2000))), Ok((0, vec![])));
         // A model without the file answers nothing.
         let bare = emoji_bundle(None);
         assert_eq!(word_emoji(&bare, "শুভ"), Ok(WordEmojiMatch::default()));

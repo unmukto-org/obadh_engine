@@ -183,10 +183,12 @@ fn word_emoji_are_a_record() {
     assert_eq!(word_emoji(&model, "আজ শুভ জন্মদিন"), (2, all(&["🎂", "🎉"])));
     assert_eq!(word_emoji(&model, "জন্মদিন। শুভ"), (1, all(&["✨"])));
     assert_eq!(word_emoji(&model, "xyz"), (0, vec![]));
-    assert_eq!(
-        status(model.word_emoji(s(&"a".repeat(4097)))),
-        ("InputTooLong".into(), 5)
-    );
+    assert_eq!(word_emoji(&model, "হ্যাঁ,শুভ কামনা"), (2, all(&["🍀"])));
+    assert_eq!(word_emoji(&model, "শুভ\nকামনা"), (0, vec![]));
+    assert_eq!(word_emoji(&model, "শুভ কামনা\n"), (0, vec![]));
+    // Any length is taken: the last 4,096 bytes are read.
+    let long = format!("{}শুভ কামনা ", "a ".repeat(4096));
+    assert_eq!(word_emoji(&model, &long), (2, all(&["🍀"])));
     let lexicon = bundle::lexicon();
     let bare = Model::open(files(&[("bn.fst", &lexicon)])).unwrap();
     assert_eq!(word_emoji(&bare, "আমি"), (0, vec![]));

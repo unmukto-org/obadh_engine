@@ -23,10 +23,13 @@ gives autocorrect sentence context for the first time.
   an inspector for every answer, served from a checkout by `make playground` and published at
   https://obadh.im.
 - `Makefile`: every build, test and check by one name; CI runs the same targets.
-- Word emoji for phrases: `bn_emoji.bin` keys may be phrases of two or three words, and
-  `obadh_model_word_emoji` takes the text before the caret (up to 4,096 bytes) and offers the
-  longest key among its last three words, stopping at punctuation and digits. Its record starts
-  with the number of words the match covers. In the web build and the `obadh` library,
+- Word emoji for phrases: `bn_emoji.bin` keys may be phrases of two or three Bangla words, and
+  `obadh_model_word_emoji` takes the text before the caret, of any length, and offers the longest
+  key among its last three words. Horizontal white space joins the words of a phrase; a line
+  break, punctuation, a symbol or a run that is not a Bangla word ends it. The lookup reads the
+  last 4,096 bytes and never a word that window cuts. Its record starts with the number of words
+  the match covers. Opening the file checks that every key is one to three Bangla words and
+  every value one to three distinct emoji. In the web build and the `obadh` library,
   `wordEmoji(text)` answers `{ words, emoji }`; the library's `emoji(word)` became `wordEmoji`.
 
 ## [0.12.0] - 2026-12-07
