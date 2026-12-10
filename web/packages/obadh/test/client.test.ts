@@ -87,8 +87,44 @@ describe('downloads', () => {
     const error = await obadh.ready(1).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(IntegrityError);
     expect(error).toMatchObject({ file: 'bn.fst', expected: '0'.repeat(64) });
-    await expect(obadh.ready(2)).rejects.toBe(error);
+    const tier2 = await obadh.ready(2).catch((e: unknown) => e);
+    expect(tier2).toBeInstanceOf(Error);
+    expect((tier2 as Error).cause).toBe(error);
     expect(obadh.tier).toBe(0);
+    await obadh.dispose();
+  });
+
+  it('stops the rest of a tier when one file fails, with no progress after the failure', async () => {
+    const files = bundle();
+    const served = serve(files, (name) => (name === 'bn.fst' ? new Response(null, { status: 404 }) : null));
+    let aborted = false;
+    const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).endsWith('/en_bn_loanwords.fst')) return served.fetch(input, init);
+      init?.signal?.addEventListener('abort', () => (aborted = true));
+      const bytes = files.get('en_bn_loanwords.fst')!;
+      let at = 0;
+      const body = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          await new Promise((r) => setTimeout(r, 2));
+          if (at >= bytes.length) return c.close();
+          c.enqueue(bytes.slice(at, at + 4));
+          at += 4;
+        },
+      });
+      return new Response(body, { status: 200 });
+    };
+    const events: string[] = [];
+    const obadh = await startTest({ fetch: fetcher as typeof fetch });
+    obadh.addEventListener('progress', (e) => events.push(`progress ${(e as CustomEvent<Progress>).detail.file}`));
+    obadh.addEventListener('parts', (e) => events.push(`parts ${(e as CustomEvent<PartsEvent>).detail.tier}`));
+    const error = await obadh.ready(1).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DownloadError);
+    expect(error).toMatchObject({ file: 'bn.fst', httpStatus: 404 });
+    const tier2 = await obadh.ready(2).catch((e: unknown) => e);
+    expect((tier2 as Error).cause).toBe(error);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(aborted).toBe(true);
+    expect(events.slice(events.indexOf('parts 1'))).toEqual(['parts 1', 'parts 2']);
     await obadh.dispose();
   });
 

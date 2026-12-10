@@ -34,7 +34,10 @@ works. The model files then load in two tiers:
 | 2 | `obadh-lm.obnlm`, `ranker.obrank` | learned ranking, next words, `score` |
 
 `await obadh.ready(1)` and `await obadh.ready(2)` resolve when a tier is in use and reject with
-the reason when it failed; a failed tier 2 leaves tier 1 in use. `obadh.tier`, `obadh.parts` and
+the reason when it failed; a failed tier 2 leaves tier 1 in use. When tier 1 fails, tier 2 rejects
+with an error whose `cause` is tier 1's error; a cancel rejects both with its reason. The first
+file of a tier that fails stops the tier's other downloads, and no `progress` follows it.
+`obadh.tier`, `obadh.parts` and
 `obadh.fingerprint` describe the model in use. Events:
 
 - `parts`: a tier was activated or failed (`{ tier, activated, error }`);

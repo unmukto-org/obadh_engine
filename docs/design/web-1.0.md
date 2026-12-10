@@ -192,7 +192,9 @@ With `navigator.connection.saveData` set, tier 2 waits until the app asks for it
   therefore the only cache, and a start needs no network once the files are cached. Hugging Face
   allows 3,000 anonymous resolver requests per 5 minutes per IP, so a start makes at most one
   request per file it lacks. Progress counts decoded bytes against the manifest's size.
-- Downloads stream with progress, retry with backoff, and stop on the caller's `AbortSignal`. A
+- Downloads stream with progress, retry with backoff, and stop on the caller's `AbortSignal`. The
+  first file of a tier that fails stops the tier's other downloads; no progress follows it, and
+  tier 2 then rejects with tier 1's error as its `cause`. A
   download that passes its declared size stops at once, before it is buffered, hashed or parsed.
 - Every file is hashed with SHA-256 (`crypto.subtle`, which needs a secure context; there is no
   streaming digest, so a file is hashed whole) before the engine sees it, including a file read

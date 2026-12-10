@@ -279,7 +279,9 @@ export class Obadh extends EventTarget {
       await this.activate(1, await load(first), first, second.length > 0);
     } catch (error) {
       this.tierFailed(1, error);
-      this.tierFailed(2, error);
+      // A cancel stops both tiers for the same reason; a failure in tier 1 is tier 2's cause.
+      const cancelled = this.downloads.signal.aborted && this.downloads.signal.reason === error;
+      this.tierFailed(2, cancelled ? error : new Error('tier 2 needs tier 1, which did not load', { cause: error }));
       return;
     }
     if (second.length === 0) {
@@ -299,18 +301,37 @@ export class Obadh extends EventTarget {
     if (cache && !this.stopped) await pruneModelCache(cache, manifest).catch(() => undefined);
   }
 
+  /** A tier's files. The first file that fails stops the others: no progress follows a failure. */
   private async loadFiles(files: ManifestFile[], cache: Cache | null, options: StartOptions) {
-    const loaded = await Promise.all(
-      files.map((file) =>
-        loadFile(file, {
-          cache,
-          signal: this.downloads.signal,
-          onProgress: (p: Progress) => this.dispatchEvent(new CustomEvent('progress', { detail: p })),
-          ...(options.fetch ? { fetch: options.fetch } : {}),
-        }).then((bytes) => [file.name, bytes] as const),
-      ),
-    );
-    return Object.fromEntries(loaded) as Partial<Record<FileName, Uint8Array>>;
+    const tier = new AbortController();
+    const stop = () => tier.abort(this.downloads.signal.reason);
+    if (this.downloads.signal.aborted) stop();
+    else this.downloads.signal.addEventListener('abort', stop, { once: true });
+    let failed = false;
+    try {
+      const loaded = await Promise.all(
+        files.map((file) =>
+          loadFile(file, {
+            cache,
+            signal: tier.signal,
+            onProgress: (p: Progress) => {
+              if (!failed) this.dispatchEvent(new CustomEvent('progress', { detail: p }));
+            },
+            ...(options.fetch ? { fetch: options.fetch } : {}),
+          }).then(
+            (bytes) => [file.name, bytes] as const,
+            (error: unknown) => {
+              failed = true;
+              tier.abort(error);
+              throw error;
+            },
+          ),
+        ),
+      );
+      return Object.fromEntries(loaded) as Partial<Record<FileName, Uint8Array>>;
+    } finally {
+      this.downloads.signal.removeEventListener('abort', stop);
+    }
   }
 
   private async activate(tier: 1 | 2, files: Partial<Record<FileName, Uint8Array>>, expected: ManifestFile[], keep: boolean) {
