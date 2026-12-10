@@ -1,0 +1,127 @@
+{
+  "about": "The automatic replacement decision of the Obadh iOS keyboard, stated as data. Paths are relative to the obadh-ios repository at commit 9d529f9. The decision is app policy: the engine supplies the gate list (the generator's ordered corrections with provenance) and the literal's frequency; the app decides.",
+  "inputs": {
+    "keys": "The raw keys of the open word, exactly as typed (khanda-ta escape not applied).",
+    "literal": "The engine's transliteration of the keys. It is always the first offered entry.",
+    "literalFrequency": "The engine's lexicon frequency of the literal; 0 when the literal is empty or not a lexicon word. Called the baseline below.",
+    "gate": "The generator's ordered corrections for the keys, at most slots + 1 records, each a Correction {text, source, editCost, romanRepairCost or null, frequency, confidence or null}.",
+    "offered": "The bar's list for the open word: the literal, then the gate texts in order with duplicates and empty texts dropped, cut to slots entries.",
+    "isProtected": "Whether a word is protected (personal store, engine design 5.3).",
+    "autoReplace": "The user's automatic replacement setting. iOS default: on (Shared/Sources/Settings/KeyboardPreferences.swift:83-88).",
+    "allowsCorrections": "The field policy flag (Shared/Sources/Keyboard/KeyboardFieldPolicy.swift:167-169)."
+  },
+  "constants": [
+    {
+      "name": "confidentSources",
+      "value": [1, 2, 3, 7, 8, 9],
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:57-64",
+      "meaning": "Sources whose top correction may replace without the confidence rule: 1 editDistance, 2 diacriticEdit, 3 orthographicVowelLength, 7 consonantConfusion, 8 romanRepairExact, 9 englishLoanwordExact. Every other code, including unknown codes, never replaces through this branch."
+    },
+    {
+      "name": "correctionFrequencyFloor",
+      "value": 40,
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:67",
+      "meaning": "Minimum lexicon frequency of a correction (inclusive)."
+    },
+    {
+      "name": "rareBaselineRatio",
+      "value": 50.0,
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:72",
+      "meaning": "A lexicon literal is replaced only when frequency >= 50.0 * literalFrequency, compared as double precision floating point."
+    },
+    {
+      "name": "maxEditCost",
+      "value": { "default": 1, "7": 3 },
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:79-86",
+      "meaning": "Inclusive ceiling on editCost: 3 for consonantConfusion (7), 1 for every other source."
+    },
+    {
+      "name": "romanRepairCostCeiling",
+      "value": 1,
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:129",
+      "meaning": "Inclusive ceiling on romanRepairCost; null counts as 0. Checked apart from editCost, not as a sum."
+    },
+    {
+      "name": "transliterationConfidenceFloor",
+      "value": 900,
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:93",
+      "meaning": "A transliteration record (source 12) with confidence >= 900 replaces outright. Confidence is in thousandths; null counts as 0 (line 118)."
+    },
+    {
+      "name": "transliterationRatioFloor",
+      "value": 500,
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:96",
+      "meaning": "Below 900, a transliteration record needs confidence >= 500 for the frequency ratio rule to apply."
+    },
+    {
+      "name": "minimumTypedLength",
+      "value": 3,
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:102",
+      "meaning": "The keys must hold at least 3 Unicode scalars that are not whitespace or newlines (line 107)."
+    },
+    {
+      "name": "capitalKeys",
+      "value": "A-Z",
+      "source": "Shared/Sources/Engine/AutoInsertGate.swift:104-109",
+      "meaning": "Keys containing any ASCII capital letter are never replaced by the gate."
+    },
+    {
+      "name": "exactLoanword",
+      "value": { "source": 9, "romanRepairCost": 0 },
+      "source": "Shared/Sources/Engine/KeyboardComposer.swift:162-168",
+      "meaning": "The first gate record with source 9, romanRepairCost exactly 0 (null does not match) and a non-empty text is an exact loanword. It is the default commit regardless of autoReplace, typed length, capitals, protection, costs and frequency."
+    },
+    {
+      "name": "gateListLength",
+      "value": "slots + 1",
+      "source": "Shared/Sources/Engine/KeyboardComposer.swift:110-114",
+      "meaning": "How many gate records the app asks for, so that the literal never crowds a correction out of the bar."
+    },
+    {
+      "name": "slots",
+      "value": { "iPhone": 3, "iPad": "min(6, max(3, round(layoutWidth / 165)))" },
+      "source": "Shared/Sources/Design/KeyboardTheme.swift:268-271",
+      "meaning": "Text entries the bar shows. Cases carry it in settings.slots."
+    }
+  ],
+  "decisionRule": {
+    "when": "Each time the engine's answer for the open word's current keys arrives (an answer for keys other than the current ones is dropped: KeyboardComposer.swift:313-314, KeyboardViewController.swift:1847). Editing the keys clears the decision until the next answer (KeyboardComposer.swift:279-290). Nothing is decided when the field does not allow corrections or the open word is a smiley token (KeyboardViewController.swift:1820).",
+    "steps": [
+      "1. No open word, a smiley token or a literal-mode token: no replacement (KeyboardComposer.swift:159-160).",
+      "2. The first offered entry must be the literal; on iOS it always is (KeyboardComposer.swift:161).",
+      "3. Exact loanword: take the first gate record with source 9, romanRepairCost 0 and non-empty text. If there is one, the replacement is its text when that text differs from the literal and nothing otherwise, and the decision ends here (KeyboardComposer.swift:162-168).",
+      "4. autoReplace must be on (KeyboardComposer.swift:169).",
+      "5. The keys must hold at least 3 non-whitespace scalars and no ASCII capital (AutoInsertGate.swift:106-109; KeyboardComposer.swift:170).",
+      "6. The literal must not be protected (KeyboardComposer.swift:171).",
+      "7. top = the first gate record whose text differs from the literal; if there is none, no replacement. Only this record is judged; later records are never tried (KeyboardComposer.swift:172).",
+      "8. top must not be protected (KeyboardComposer.swift:173-177; AutoInsertGate.swift:116).",
+      "9. If top.source is 12 (transliteration): let c = confidence, or 0 when null. Accept when c >= 900. Otherwise accept only when c >= 500 and literalFrequency > 0 and frequency >= 40 and frequency >= 50 * literalFrequency; refuse in every other case (AutoInsertGate.swift:117-126).",
+      "10. Otherwise: refuse unless top.source is in confidentSources; refuse when editCost > maxEditCost(source); refuse when (romanRepairCost or 0) > 1; refuse when frequency < 40; accept when literalFrequency is 0; else accept only when frequency >= 50 * literalFrequency (AutoInsertGate.swift:127-134).",
+      "11. top.text must be one of the offered entries; otherwise no replacement (KeyboardComposer.swift:178-180).",
+      "12. The replacement is top.text."
+    ],
+    "commitText": "At a commit (space, Return, Tab, ?, !, dari, or any other mark) the open word commits as: the exact loanword if step 3 set one, else the gate replacement, else the literal; with allowsCorrections false it always commits the literal (KeyboardComposer.swift:142-144, 249-254). A smiley token commits as typed (owner decision B; KeyboardComposer.swift:249-252 with replaceEmoticon false).",
+    "commitBeforeAnswer": "When a commit arrives before any answer for the current keys has been applied, iOS asks the engine synchronously and runs steps 1 to 3 only (autoReplace treated as off, literalFrequency 0, nothing protected), so only an exact loanword can replace (KeyboardComposer.swift:236-248). This query is skipped when the field does not allow corrections. The web input layer commits the literal in this situation (web design 2.6).",
+    "tapIsNotTheGate": "A tap on an offered entry commits that entry whatever the gate says (KeyboardViewController.swift:3948-3968)."
+  },
+  "nonBindingChecks": [
+    "In step 9 the frequency floor (40) cannot change the outcome: the ratio branch needs literalFrequency >= 1, so frequency >= 50 * literalFrequency already implies frequency >= 50.",
+    "Step 11 cannot fail on iOS: the controller passes the same gate list to the bar and to the decision (KeyboardViewController.swift:1836-1856), and the bar keeps the literal plus the first slots - 1 distinct texts, so a top record with non-empty text is always offered. The composer applies the check because its two inputs are separate (KeyboardComposerTests testNoTargetWhenTheCorrectionIsNotOffered)."
+  ],
+  "inputPolicyConstants": [
+    {
+      "name": "dariDoubleSpaceWindow",
+      "value": 0.35,
+      "unit": "seconds",
+      "source": "ObadhKeyboard/Sources/KeyboardViewController.swift:191",
+      "meaning": "A second space within this time after a space key, at the end of the text, after a letter or digit, turns the space into a dari and a space (prose fields other than search)."
+    },
+    {
+      "name": "undoContextTail",
+      "value": 128,
+      "unit": "characters",
+      "source": "ObadhKeyboard/Sources/KeyboardViewController.swift:2706-2710, 2622-2627",
+      "meaning": "Undo is offered only while the last 128 characters before the cursor are what they were right after the automatic commit."
+    }
+  ]
+}

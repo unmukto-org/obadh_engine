@@ -13,6 +13,7 @@ exclude = [
     "/data/autocorrect/**",
     "/data/autosuggest/**",
     "/docs/**",
+    "/tests/typing-cases/**",
     "/tools/**",
     "/web/**",
     "/.gitmodules",

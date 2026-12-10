@@ -260,6 +260,7 @@ fn cargo_package_excludes_non_runtime_audit_and_web_sources() {
         "/data/autocorrect/**",
         "/data/autosuggest/**",
         "/docs/**",
+        "/tests/typing-cases/**",
         "/tools/**",
         "/web/**",
         "/.gitmodules",
