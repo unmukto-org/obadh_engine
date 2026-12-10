@@ -10,6 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 obadh_engine = { path = "..", features = ["cabi"] }
+fst = "0.4.7"
 
 [[bin]]
 name = "neural_load"
@@ -35,6 +36,13 @@ bench = false
 [[bin]]
 name = "personal_import"
 path = "fuzz_targets/personal_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "c_abi"
+path = "fuzz_targets/c_abi.rs"
 test = false
 doc = false
 bench = false

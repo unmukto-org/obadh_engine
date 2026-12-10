@@ -438,8 +438,9 @@ cargo check --target wasm32-unknown-unknown --no-default-features --features was
 cargo bench --bench hot_path --no-run
 ```
 
-Fuzz targets (`cargo +nightly fuzz run <target>`) cover the model loader and
-cache, the ranker artifact and personal import.
+Fuzz targets (`cargo +nightly fuzz run <target>`) cover every C ABI entry point
+(`c_abi`, over a full bundle), the obadh-lm loader and cache, the ranker artifact
+and personal import.
 
 For a release: bump the Cargo and npm versions together, run the checks and
 `cargo publish --dry-run`, rebuild `docs/` with `./build.sh dist`, commit, publish
