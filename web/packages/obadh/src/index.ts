@@ -649,9 +649,16 @@ async function startHost(options: StartOptions, module: WebAssembly.Module, byte
   return { host: new LocalHost(), mode: 'main-thread' };
 }
 
+/**
+ * The worker file beside this module. Blob mode is for the library loaded unbundled from another
+ * origin, so its URL is built from a variable: a literal `new URL('./worker.js', import.meta.url)`
+ * there would make bundlers emit the worker a second time, as a raw asset.
+ */
+const WORKER_FILE = './worker.js';
+
 function makeWorker(options: StartOptions): Worker {
   if (options.worker === 'blob') {
-    const target = options.workerUrl ? new URL(options.workerUrl, globalThis.location?.href) : new URL('./worker.js', import.meta.url);
+    const target = options.workerUrl ? new URL(options.workerUrl, globalThis.location?.href) : new URL(WORKER_FILE, import.meta.url);
     const blob = new Blob([`import ${JSON.stringify(target.href)};`], { type: 'text/javascript' });
     return new Worker(URL.createObjectURL(blob), { type: 'module' });
   }
