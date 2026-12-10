@@ -134,7 +134,7 @@ function play(c: Case): Expect[] {
       open: composer.open,
       offered: composer.offered().map((o) => o.text),
       quoted: composer.quoted(),
-      committed: committed.at(-1) ?? null,
+      committed: committed.map(({ word, by }) => ({ word, by })).at(-1) ?? null,
       undo: undo.at(-1) ?? null,
       learn,
       unlearn: results.flatMap((r) => r.unlearn),

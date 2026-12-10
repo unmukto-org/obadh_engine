@@ -79,7 +79,8 @@ export type CommitBy = 'literal' | 'gate' | 'loanword' | 'tap' | 'tapLiteral' | 
 
 /** What an event did, besides the text. */
 export interface EventResult {
-  committed: { word: string; by: CommitBy } | null;
+  /** The committed word, how, and the keys typed for it (null for a word taken from the bar untyped). */
+  committed: { word: string; by: CommitBy; keys: string | null } | null;
   undo: { removed: string; restored: string } | null;
   learn: LearnCall[];
   /** Receipt labels to unlearn. */
@@ -609,6 +610,7 @@ export class Composer {
     const literalMode = this.literalInput;
     const start = this.cursor - this.composed.length;
     const before = this.text.slice(0, start);
+    const keys = this.keys;
     const [committed, by] = this.commitInput(this.p.allowsCorrections)!;
     if (committed && committed !== this.composed) this.setComposition(committed);
     if (trailing) this.insert(trailing);
@@ -620,7 +622,7 @@ export class Composer {
     }
     const receipt = !smiley && !literalMode ? this.learn(committed === literal ? 0 : 1, before, committed) : null;
     if (undo) undo.receipt = receipt;
-    this.result.committed = { word: committed, by };
+    this.result.committed = { word: committed, by, keys };
     return true;
   }
 
@@ -752,6 +754,7 @@ export class Composer {
       const entry = this.active()[index];
       if (!entry) return;
       const [text, keeps] = entry;
+      const keys = this.keys;
       const learns = !this.isSmiley() && !this.literalInput;
       const start = this.cursor - this.composed.length;
       const before = this.text.slice(0, start);
@@ -760,7 +763,7 @@ export class Composer {
       if (this.p.smartSpacing) this.insert(' ');
       this.clearInput();
       if (learns) this.learn(keeps ? 3 : 2, before, text);
-      this.result.committed = { word: text, by: keeps ? 'tapLiteral' : 'tap' };
+      this.result.committed = { word: text, by: keeps ? 'tapLiteral' : 'tap', keys };
       return;
     }
     const offer = this.offered()[index];
@@ -773,7 +776,7 @@ export class Composer {
       this.text = before + offer.text + this.text.slice(this.cursor);
       this.cursor = start + offer.text.length;
       this.learn(2, before, offer.text);
-      this.result.committed = { word: offer.text, by: 'alternative' };
+      this.result.committed = { word: offer.text, by: 'alternative', keys: null };
       return;
     }
     if (this.p.smartSpacing && this.before() !== '' && !isSpace(lastChar(this.before()))) this.insert(' ');
@@ -781,7 +784,7 @@ export class Composer {
     this.insert(offer.text);
     if (this.p.smartSpacing) this.insert(' ');
     this.learn(2, before, offer.text);
-    this.result.committed = { word: offer.text, by: 'nextWord' };
+    this.result.committed = { word: offer.text, by: 'nextWord', keys: null };
   }
 
   private resetBookkeeping(): void {

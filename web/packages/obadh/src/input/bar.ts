@@ -11,6 +11,8 @@ export interface BarItem {
   kind: 'literal' | 'correction' | 'next' | 'emoji';
   /** The literal shown as "keep my spelling": in quotes, with `data-quoted`. */
   quoted?: boolean;
+  /** A second line under the text (the Roman keys of the open word), in `[data-part=detail]`. */
+  detail?: string;
 }
 
 /** The `choose` event's detail. */
@@ -40,6 +42,7 @@ const STYLE = `
   display: flex;
   align-items: center;
 }
+::slotted([data-detail]) { flex-direction: column; justify-content: center; line-height: 1.15; }
 ::slotted([role="option"]:hover) { background: var(--obadh-bar-item-hover-background, rgb(127 127 127 / 0.12)); }
 ::slotted([role="option"][aria-selected="true"]) {
   background: var(--obadh-bar-item-active-background, rgb(127 127 127 / 0.24));
@@ -151,6 +154,15 @@ function defineClass(): CustomElementConstructor {
         el.lang = item.kind === 'emoji' ? '' : 'bn';
         if (item.quoted) el.setAttribute('data-quoted', '');
         el.textContent = item.quoted ? `\u201c${item.text}\u201d` : item.text;
+        if (item.detail) {
+          el.setAttribute('data-detail', '');
+          const detail = document.createElement('span');
+          detail.setAttribute('data-part', 'detail');
+          detail.lang = 'en';
+          detail.style.cssText = 'font-size: var(--obadh-bar-detail-size, 0.7em); opacity: var(--obadh-bar-detail-opacity, 0.7)';
+          detail.textContent = item.detail;
+          el.append(detail);
+        }
         this.append(el);
       });
     }

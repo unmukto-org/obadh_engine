@@ -30,6 +30,8 @@ export interface AttachOptions {
   learn?: boolean;
   /** Curly quotes, `--` to a dash, `...` to an ellipsis and a double space to a dari (default true). */
   smartPunctuation?: boolean;
+  /** Show the open word's Roman keys under its entry in the bar (default false). */
+  showKeys?: boolean;
 }
 
 /** A field Obadh types in. Events: `change` when the open word or the bar changes, `commit`, and `error`. */
@@ -56,6 +58,8 @@ export interface ObadhField extends EventTarget {
 export interface CommitDetail {
   word: string;
   by: CommitBy;
+  /** The Roman keys typed for the word; null for a word taken from the bar without typing. */
+  keys: string | null;
 }
 
 /** The engine reads at most this much committed text; longer text is cut to its end first. */
@@ -101,6 +105,7 @@ class Field extends EventTarget implements ObadhField {
   private readonly bar: ObadhBarElement | null;
   private readonly slots: number;
   private readonly learns: boolean;
+  private readonly showKeys: boolean;
   private readonly restore: (() => void)[] = [];
   private readonly receipts = new Map<string, Promise<bigint>>();
   /** Bumped by every change; an answer for an older revision is dropped. */
@@ -122,6 +127,7 @@ class Field extends EventTarget implements ObadhField {
     this.kind = options.kind ?? kindOf(element);
     this.slots = Math.min(7, Math.max(1, Math.trunc(options.slots ?? 3)));
     this.learns = options.learn ?? true;
+    this.showKeys = options.showKeys ?? false;
     const autoReplace = options.autoReplace ?? false;
     const smart = options.smartPunctuation ?? true;
     const fieldOptions: FieldOptions = smart ? {} : { smartQuotes: false, smartDashes: false, doubleSpacePeriod: false };
@@ -476,11 +482,13 @@ class Field extends EventTarget implements ObadhField {
   private render(): void {
     const offered = this.composer.offered();
     const quoted = this.composer.quoted();
+    const keys = this.showKeys ? this.composer.open?.keys : undefined;
     if (this.active >= offered.length) this.active = -1;
     const items: BarItem[] = offered.map((o) => ({
       text: o.text,
       kind: o.kind === 'alternative' ? 'correction' : o.kind,
       ...(o.kind === 'literal' && o.text === quoted ? { quoted: true } : {}),
+      ...(o.kind === 'literal' && keys ? { detail: keys } : {}),
     }));
     const shown = JSON.stringify([items, this.active, this.composer.open]);
     if (shown === this.shown) return;

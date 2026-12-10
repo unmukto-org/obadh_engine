@@ -101,6 +101,15 @@ test('a commit before the answer keeps the literal', async ({ page }) => {
   expect(await value(page)).toBe('আনি ');
 });
 
+test('shows the keys under the word and reports them with the commit', async ({ page }) => {
+  await setup(page, { showKeys: true });
+  await page.evaluate(() => window.field.addEventListener('commit', (e) => window.seen.push(JSON.stringify((e as CustomEvent).detail))));
+  await page.keyboard.type('ami');
+  expect(await page.$eval('#bar [data-kind=literal] [data-part=detail]', (e) => e.textContent)).toBe('ami');
+  await page.keyboard.type(' ');
+  expect(await page.evaluate(() => window.seen.at(-1))).toBe(JSON.stringify({ word: 'আমি', by: 'literal', keys: 'ami' }));
+});
+
 test('backspace in the open word deletes a key', async ({ page }) => {
   await setup(page);
   await page.keyboard.type('amii');

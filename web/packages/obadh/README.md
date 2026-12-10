@@ -105,6 +105,7 @@ frameworks that control a field's value see them.
 | `slots` | `3` | text entries the bar shows, 1 to 7 |
 | `learn` | `true` | teach the personal store what is committed and chosen |
 | `smartPunctuation` | `true` | curly quotes, `--` to a dash, `...` to an ellipsis, a double space to a dari |
+| `showKeys` | `false` | the open word's Roman keys on a second line of its entry (`[data-part=detail]`) |
 
 With `autoReplace` off the bar offers corrections and nothing is replaced. With it on, a word
 commits as the generator's top correction when the shared rule accepts it
@@ -117,7 +118,7 @@ never replace or learn. Search fields have no double-space dari.
 
 `field.open` is the word being typed, `field.offered` what the bar shows and `field.ranking` the
 engine's answer for the open word; the `change` event follows each of them, `commit` reports each
-committed word, and `error` an engine call that failed. What typing does is stated as data in
+committed word (`{ word, by, keys }`), and `error` an engine call that failed. What typing does is stated as data in
 [`tests/typing-cases`](https://github.com/unmukto-org/obadh_engine/tree/main/tests/typing-cases),
 shared with the Obadh iOS keyboard, and the library's tests run every case.
 
