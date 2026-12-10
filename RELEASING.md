@@ -76,6 +76,25 @@ without a complete pinned set.
 5. Move the website's `obadh` dependency to the new version; its own Pages
    workflow deploys the playground.
 
+### Publishing a model set
+
+The model files go to Hugging Face before the code release that pins them, in the
+order of docs/design/web-1.0.md, section 4.1:
+
+1. obadh-lm is published from the `obadh-lm` repository to `unmukto/obadh-lm`;
+   its line in `models.lock` takes the source `hf:unmukto/obadh-lm@COMMIT/obadh-lm.obnlm`.
+2. With the five files in `models/` (each matching `models.lock`),
+   `tools/models/publish.py stage` opens them as one bundle with every part loaded
+   and the ranker bound, runs the C-vs-web parity check on them, and writes the
+   repository's content to `target/models-release/`: the four engine files,
+   `manifest.json` (sizes, SHA-256, `tools/models/provenance.json` and the pinned
+   obadh-lm) and the card (`tools/models/card.md`, which the owner approves).
+3. `tools/models/publish.py upload --yes` uploads it to `unmukto/obadh_engine`
+   (after `hf auth login`) and records the commit in `models.lock`.
+4. `tools/models/publish.py verify` downloads every pinned file again and compares
+   it with `models.lock`. Commit `models.lock` through a PR; the next code release
+   pins the set.
+
 One-time setup, by the owner: crates.io and npm trusted publishers for this
 repository's `release.yml` in the `release` environment, and the `release`
 environment in the repository settings with the owner as its required reviewer.

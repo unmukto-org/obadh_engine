@@ -1,0 +1,63 @@
+{
+  "about": "What built each file of unmukto/obadh_engine, from which inputs. tools/models/publish.py copies it into the repository's manifest.json with every file's size and SHA-256.",
+  "files": {
+    "bn.fst": {
+      "what": "The Bangla lexicon: 845,461 words with corpus frequencies, as a finite-state map.",
+      "built_by": "obadh-autocorrect build-fst-lexicon --input lexicons/merged/bn.tsv",
+      "inputs": [
+        {
+          "repository": "https://github.com/nsssayom/obadh_autocorrect_dataset",
+          "commit": "4a8064080eb977677a127dbf8fba8dcdad1b55f8",
+          "path": "lexicons/merged/bn.tsv"
+        }
+      ],
+      "reproduced": "Rebuilt byte for byte from the input on 2026-12-10."
+    },
+    "en_bn_loanwords.fst": {
+      "what": "English loanwords in Bangla: 1,891 pairs under 1,852 English keys.",
+      "built_by": "obadh-autocorrect build-loanword-lexicon --input lexicons/loanwords/en_bn_loanwords.tsv",
+      "inputs": [
+        {
+          "repository": "https://github.com/nsssayom/obadh_autocorrect_dataset",
+          "commit": "4a8064080eb977677a127dbf8fba8dcdad1b55f8",
+          "path": "lexicons/loanwords/en_bn_loanwords.tsv"
+        }
+      ],
+      "reproduced": "Rebuilt byte for byte from the input on 2026-12-10."
+    },
+    "translit.bin": {
+      "what": "The learned Roman to Bangla transliteration channel.",
+      "built_by": "tools/autocorrect/translit/train.sh",
+      "inputs": [
+        {
+          "name": "AI4Bharat Aksharantar (ben, train)",
+          "license": "CC BY 4.0 (manual), CC0 (mined)",
+          "url": "https://huggingface.co/datasets/ai4bharat/Aksharantar",
+          "file": "ben_train.json",
+          "sha256": "fc3544e4484242aaffb5ad3f6301d1ddf76522825ddf181aec15e09889dfb92f",
+          "excluded": "rows with source == Dakshina (CC BY-SA 4.0)"
+        },
+        {
+          "name": "BanglaTLit (train)",
+          "license": "MIT",
+          "url": "https://github.com/farhanishmam/BanglaTLit",
+          "commit": "f780fcdd5176ddfe6364ffe7948acb6a1c2ea58e",
+          "file": "BanglaTLit_train.csv",
+          "sha256": "202fa1848d35956477204b42608eafafc50d027ea4e46df42424f1418c588cce",
+          "excluded": "sentences also present in its val or test files"
+        }
+      ],
+      "heldout_pairs_excluded": 20776
+    },
+    "ranker.obrank": {
+      "what": "The correction ranker: 200 gradient-boosted trees over the generator's evidence and obadh-lm, with a calibrated probability of none of the candidates. Bound to the exact files of this set and the pinned obadh-lm.",
+      "built_by": "tools/eval/rank/train.py --final 200, tools/eval/rank/export.py, obadh-rank-pack",
+      "inputs": [
+        {
+          "name": "The romanization benchmark's train and select parts (tools/eval/romanization), auto and gold contexts, 439,400 words; calibrated on its calib part (54,480 words). Its test part is not used for training."
+        }
+      ],
+      "checked": "obadh-rank-pack --check against 2 x 2,000 golden queries: 46,871 scores bit-exact, 4,000 probabilities of none within 1e-6."
+    }
+  }
+}
