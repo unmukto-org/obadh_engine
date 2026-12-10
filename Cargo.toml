@@ -10,13 +10,10 @@ license = "MIT"
 keywords = ["bengali", "transliteration", "linguistics", "i18n"]
 categories = ["text-processing", "internationalization"]
 exclude = [
-    "/data/autocorrect/**",
-    "/data/autosuggest/**",
     "/docs/**",
     "/tests/typing-cases/**",
     "/tools/**",
     "/web/**",
-    "/.gitmodules",
     "/Makefile",
     "/init.sh",
 ]

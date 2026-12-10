@@ -257,13 +257,10 @@ fn npm_package_names_the_crate_version() {
 #[test]
 fn cargo_package_excludes_non_runtime_audit_and_web_sources() {
     for excluded_path in [
-        "/data/autocorrect/**",
-        "/data/autosuggest/**",
         "/docs/**",
         "/tests/typing-cases/**",
         "/tools/**",
         "/web/**",
-        "/.gitmodules",
         "/Makefile",
         "/init.sh",
     ] {

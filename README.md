@@ -72,9 +72,8 @@ cd obadh_engine
 ./init.sh
 ```
 
-`init.sh` checks out the lexicon data and fetches the model files pinned in
-`models.lock`. `./init.sh --full-data` also fetches the source lexicons and the
-sentence corpus, which only dataset rebuilds and model training need. The Rust
+`init.sh` fetches the model files pinned in `models.lock` into `models/` and
+checks each against its SHA-256. The Rust
 toolchain (1.89.0) and the wasm32 target come from `rust-toolchain.toml`; the web
 library also needs `wasm-pack` and Node 22 ([Web](#web)).
 
@@ -303,22 +302,20 @@ Conventions:
 
 ## Runtime Data
 
-The crate carries code, tests and the small rule tables. Large data lives
-outside it:
-
-| Path | Holds |
-| --- | --- |
-| `data/autocorrect` | lexicon sources and artifacts; submodule [`nsssayom/obadh_autocorrect_dataset`](https://github.com/nsssayom/obadh_autocorrect_dataset) |
-| `data/autosuggest` | the sentence corpus; submodule [`nsssayom/obadh_autosuggest_dataset`](https://github.com/nsssayom/obadh_autosuggest_dataset) |
-| `models/` | model files listed in `models.lock` with their SHA-256, fetched by `tools/fetch-models.sh` |
+The crate carries code, tests and the small rule tables (`data/`). The model
+files are on Hugging Face: `models.lock` names each with its source and SHA-256,
+and `tools/fetch-models.sh` (run by `init.sh`) puts them in `models/`.
+`tools/models/provenance.json` records what built each file from which inputs.
 
 An app pins an engine version and the matching model files, and ships only the
 bundle files. Corpora, source lexicons and training outputs never ship in an app.
 
-The loanword data is audited in
-`data/autocorrect/lexicons/loanwords/verified_expansion_2026-10-09.json`
-(published Bangla usage, pinned localization message IDs, corpus counts and
-curation decisions). Check it against the shipped artifacts:
+The lexicon and loanword files are built from the word lists of
+[`unmukto-org/obadh_autocorrect_dataset`](https://github.com/unmukto-org/obadh_autocorrect_dataset).
+Its loanword audit, `lexicons/loanwords/verified_expansion_2026-10-09.json`,
+records published Bangla usage, pinned localization message IDs, corpus counts
+and curation decisions. Check it against the shipped files, with a checkout of
+the dataset at `OBADH_AUTOCORRECT_DATA` (default `~/Dev/obadh_autocorrect_dataset`):
 
 ```bash
 cargo build --features cli --bin obadh-autocorrect

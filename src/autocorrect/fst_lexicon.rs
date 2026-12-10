@@ -1988,7 +1988,7 @@ mod tests {
     }
 
     /// Isolated timing of the skeleton automaton walk on the real 845k-word bn.fst. Ignored
-    /// by default (needs resolved submodule data); run with:
+    /// by default (needs models/bn.fst, from tools/fetch-models.sh); run with:
     ///   cargo test --release --lib skeleton_walk_timing -- --ignored --nocapture
     #[test]
     #[ignore = "needs the resolved models/bn.fst; timing probe"]
@@ -2026,8 +2026,8 @@ mod tests {
     /// and treats `0` as "not a lexicon word". That is only unambiguous if no real
     /// entry is stored with frequency 0. Prove it against the shipped 845k-word
     /// artifact by streaming every entry, and pin the rare-baseline counts the
-    /// client ratio gate is designed around. Skips when the submodule is not
-    /// resolved (CI), runs locally.
+    /// client ratio gate is designed around. Skips when models/bn.fst is absent
+    /// (CI), runs locally.
     #[test]
     fn no_lexicon_entry_has_frequency_zero_on_real_bn_fst() {
         use fst::Streamer;

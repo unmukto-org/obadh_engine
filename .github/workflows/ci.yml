@@ -21,14 +21,9 @@ jobs:
     name: test
     runs-on: ubuntu-latest
     steps:
+      # The suite runs without the model files of models.lock: tests that need them report what
+      # is missing and pass unless OBADH_REQUIRE_ARTIFACTS is set.
       - uses: actions/checkout@v7
-        with:
-          # data/autocorrect and data/autosuggest are Git-LFS submodules holding
-          # the lexicon artifacts and the sentence corpus. The test suite must pass
-          # without them: it reads only the in-repo data/rules files, and the CLI
-          # tests write their own temp fixtures. Not checking them out keeps that
-          # honest.
-          submodules: false
 
       # The toolchain (1.89.0) and the wasm32 target both come from
       # rust-toolchain.toml; rustup installs them on the first cargo call.
@@ -86,8 +81,6 @@ jobs:
         working-directory: web/packages/obadh
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: false
 
       - uses: Swatinem/rust-cache@v2
 

@@ -18,9 +18,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 fn read_artifact(path: &Path) -> Option<Vec<u8>> {
-    let bytes = std::fs::read(path).ok()?;
-    let pointer = bytes.len() < 200 && bytes.starts_with(b"version https://git-lfs");
-    (!pointer).then_some(bytes)
+    std::fs::read(path).ok()
 }
 
 fn hex(bytes: &[u8]) -> String {

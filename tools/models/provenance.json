@@ -6,7 +6,7 @@
       "built_by": "obadh-autocorrect build-fst-lexicon --input lexicons/merged/bn.tsv",
       "inputs": [
         {
-          "repository": "https://github.com/nsssayom/obadh_autocorrect_dataset",
+          "repository": "https://github.com/unmukto-org/obadh_autocorrect_dataset",
           "commit": "4a8064080eb977677a127dbf8fba8dcdad1b55f8",
           "path": "lexicons/merged/bn.tsv"
         }
@@ -18,7 +18,7 @@
       "built_by": "obadh-autocorrect build-loanword-lexicon --input lexicons/loanwords/en_bn_loanwords.tsv",
       "inputs": [
         {
-          "repository": "https://github.com/nsssayom/obadh_autocorrect_dataset",
+          "repository": "https://github.com/unmukto-org/obadh_autocorrect_dataset",
           "commit": "4a8064080eb977677a127dbf8fba8dcdad1b55f8",
           "path": "lexicons/loanwords/en_bn_loanwords.tsv"
         }

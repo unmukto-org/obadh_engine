@@ -11,6 +11,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import re
 import sys
 import urllib.request
@@ -28,6 +29,10 @@ LOANWORDBANK_BENGALI_CSV_URL = (
     "bengali.csv"
 )
 CMUDICT_URL = "https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict"
+# A checkout of unmukto-org/obadh_autocorrect_dataset.
+DATASET = Path(
+    os.environ.get("OBADH_AUTOCORRECT_DATA", "~/Dev/obadh_autocorrect_dataset")
+).expanduser()
 
 BANGLA_RE = re.compile(r"[\u0980-\u09ff]")
 BANGLA_LETTER_RE = re.compile(r"[\u0985-\u09b9\u09dc-\u09df]")
@@ -106,13 +111,13 @@ def main() -> int:
     )
     parser.add_argument(
         "--bangla-lexicon",
-        default="data/autocorrect/lexicons/merged/bn.tsv",
+        default=DATASET / "lexicons/merged/bn.tsv",
         type=Path,
         help="Current Bengali word-frequency TSV used as the valid-word gate.",
     )
     parser.add_argument(
         "--workdir",
-        default="data/autocorrect/tmp/english_loanwords",
+        default="target/english_loanwords",
         type=Path,
         help="Ignored directory for downloaded sources and generated audits.",
     )

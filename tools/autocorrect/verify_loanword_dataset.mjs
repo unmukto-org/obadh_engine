@@ -1,20 +1,21 @@
-// Verify the reviewed loanword data through the native CLI.
-// Prerequisite: cargo build --features cli.
+// Verify the reviewed loanword data through the native CLI, against the shipped files in models/.
+// Prerequisite: cargo build --features cli, and a checkout of unmukto-org/obadh_autocorrect_dataset
+// at OBADH_AUTOCORRECT_DATA (default ~/Dev/obadh_autocorrect_dataset).
 // Add --verify-sources to fetch and check pinned localization snapshots.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createReadStream, mkdtempSync, readFileSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const dataset = join(root, 'data/autocorrect');
-const read = (path) => readFileSync(join(root, path));
+const dataset = process.env.OBADH_AUTOCORRECT_DATA || join(homedir(), 'Dev/obadh_autocorrect_dataset');
+const read = (path) => readFileSync(join(dataset, path));
 const normalize = (text) => text.normalize('NFC');
-const manifest = JSON.parse(read('data/autocorrect/lexicons/loanwords/verified_expansion_2026-10-09.json'));
+const manifest = JSON.parse(read('lexicons/loanwords/verified_expansion_2026-10-09.json'));
 assert(process.argv.slice(2).every((arg) => arg === '--verify-sources'), 'Usage: node tools/autocorrect/verify_loanword_dataset.mjs [--verify-sources]');
 const pairs = (file, columns) => {
   const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
@@ -31,7 +32,7 @@ const pairs = (file, columns) => {
 };
 const runtimePairs = pairs(join(dataset, 'lexicons/loanwords/en_bn_loanwords.tsv'), ['bangla', 'english']);
 const categorizedPairs = pairs(join(dataset, 'lexicons/loanwords/en_bn_loanwords_categorized.tsv'), ['bangla', 'english', 'category']);
-const categories = new Map(read('data/autocorrect/lexicons/loanwords/en_bn_loanwords_categorized.tsv').toString().trimEnd().split('\n').slice(1).map((line) => {
+const categories = new Map(read('lexicons/loanwords/en_bn_loanwords_categorized.tsv').toString().trimEnd().split('\n').slice(1).map((line) => {
   const [bangla, english, category] = line.split('\t');
   return [`${english}\t${normalize(bangla)}`, category];
 }));
@@ -84,15 +85,15 @@ assert.equal(corpusHash.digest('hex'), manifest.corpus.sha256, 'Corpus evidence 
 for (const entry of manifest.entries) assert.equal(corpusCounts.get(normalize(entry.bangla)), entry.corpus_frequency, `Incorrect corpus evidence for ${entry.bangla}`);
 
 const cli = join(root, 'target/debug/obadh-autocorrect');
-const nativeFst = join(dataset, 'models/bn.fst');
-const loanwords = join(dataset, 'models/en_bn_loanwords.fst');
+const nativeFst = join(root, 'models/bn.fst');
+const loanwords = join(root, 'models/en_bn_loanwords.fst');
 const temp = mkdtempSync(join(tmpdir(), 'obadh-verified-loanwords-'));
 try {
   const rebuilt = join(temp, 'loanwords.fst');
   const report = JSON.parse(execFileSync(cli, ['build-loanword-lexicon', '--input', join(dataset, 'lexicons/loanwords/en_bn_loanwords.tsv'), '--output', rebuilt], {encoding: 'utf8'}));
   assert.equal(report.entries, runtimePairs.size);
   for (const field of ['duplicate_rows', 'malformed_rows', 'empty_rows', 'non_bangla_rows', 'invalid_english_rows']) assert.equal(report[field], 0, field);
-  assert.deepEqual(readFileSync(rebuilt), readFileSync(loanwords), 'Dataset model does not reproduce from the runtime TSV');
+  assert.deepEqual(readFileSync(rebuilt), readFileSync(loanwords), 'The shipped loanword file does not rebuild from the dataset TSV');
   const nativeSuggest = (input) => JSON.parse(execFileSync(cli, ['suggest-fst', '--lexicon', nativeFst, '--loanwords', loanwords, '--input', input, '--response-candidates', '8'], {encoding: 'utf8'}));
   const verifySuggestion = (result, expected, input, surface, source) => {
     const expectedText = normalize(expected);

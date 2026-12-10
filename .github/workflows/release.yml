@@ -30,8 +30,6 @@ jobs:
       sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: false
 
       - name: One version everywhere
         id: version
@@ -116,8 +114,6 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: false
 
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
@@ -163,8 +159,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: false
 
       - uses: actions/download-artifact@v8
         with:

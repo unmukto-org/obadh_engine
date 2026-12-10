@@ -275,7 +275,7 @@ mod tests {
     /// defined as `transliterate(roman)` — never hand-asserted — and only romans that map to a
     /// sufficiently frequent lexicon word are kept, so the trial set is corpus-validated. For
     /// each such roman we inject every single adjacent-key slip and measure how often the full
-    /// pipeline recovers the intended word. Ignored by default (needs resolved submodule data):
+    /// pipeline recovers the intended word. Ignored by default (needs models/bn.fst):
     ///   cargo test --release --lib key_slip_recall_and_precision_probe -- --ignored --nocapture
     #[test]
     #[ignore = "needs the resolved models/bn.fst; QWERTY recall/precision probe"]
