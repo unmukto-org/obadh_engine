@@ -1,0 +1,357 @@
+//! Emoji for a typed Bangla word: the `bn_emoji.bin` file and its lookup (design emoji-1.0,
+//! section 3).
+//!
+//! Layout (`OBEMOJIBN1`, little-endian): a 30-byte header (the magic `OBEMOJIBN1`, the layout
+//! version 1 as u16, the Unicode emoji version times 100 as u16, then as u32 the record count, the
+//! offset of the records, the offset of the string blob and its length); one 8-byte record per
+//! word (the offsets of its key and its value in the blob), sorted by the key's UTF-8 bytes; then
+//! the blob of NUL-terminated strings, which records may share. A key is a word in [`normalize`]d
+//! form; a value is one to three emoji joined by U+001F, best first.
+//!
+//! [`WordEmoji::parse`] checks the whole file once, so a lookup can trust every offset.
+
+use std::borrow::Cow;
+
+use unicode_normalization::{is_nfc, UnicodeNormalization};
+
+use crate::generator::Bytes;
+
+pub const MAGIC: &[u8; 10] = b"OBEMOJIBN1";
+pub const LAYOUT_VERSION: u16 = 1;
+pub const HEADER_LEN: usize = 30;
+const RECORD_LEN: usize = 8;
+/// The most emoji a word maps to.
+pub const MAX_EMOJI: usize = 3;
+/// The longest emoji, in UTF-8 bytes: the C ABI writes each length as one byte.
+pub const MAX_EMOJI_BYTES: usize = 255;
+const SEPARATOR: char = '\u{1F}';
+
+/// Why a file is not a word emoji file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WordEmojiError {
+    /// Too short, another magic or another layout version.
+    Header,
+    /// Records or blob outside the file, or the parts not laid out end to end.
+    Bounds,
+    /// A record pointing outside the blob or at a string with no terminator.
+    Offset,
+    /// A string that is not UTF-8.
+    Utf8,
+    /// A key that is empty, not normalized, or not after the key before it.
+    Key,
+    /// A value with no emoji, an empty one, more than [`MAX_EMOJI`] or one too long.
+    Value,
+}
+
+impl std::fmt::Display for WordEmojiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Header => "not a word emoji file",
+            Self::Bounds => "word emoji file sections out of bounds",
+            Self::Offset => "word emoji record points outside its strings",
+            Self::Utf8 => "word emoji string is not UTF-8",
+            Self::Key => "word emoji keys are not normalized, sorted and unique",
+            Self::Value => "word emoji value is not one to three emoji",
+        })
+    }
+}
+
+impl std::error::Error for WordEmojiError {}
+
+fn is_joiner(c: char) -> bool {
+    c == '\u{200C}' || c == '\u{200D}'
+}
+
+/// A word as the file's keys spell it: ZWJ and ZWNJ removed, NFC, the ends trimmed of white
+/// space. A word already in that form comes back borrowed, with nothing allocated.
+pub fn normalize(word: &str) -> Cow<'_, str> {
+    let trimmed = word.trim();
+    if !trimmed.contains(is_joiner) && is_nfc(trimmed) {
+        return Cow::Borrowed(trimmed);
+    }
+    let composed: String = trimmed.chars().filter(|&c| !is_joiner(c)).nfc().collect();
+    Cow::Owned(composed.trim().to_owned())
+}
+
+fn u16_at(b: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([b[at], b[at + 1]])
+}
+
+fn u32_at(b: &[u8], at: usize) -> usize {
+    u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize
+}
+
+/// The NUL-terminated string at `at` in `blob`.
+fn c_str(blob: &[u8], at: usize) -> Option<&[u8]> {
+    let rest = blob.get(at..)?;
+    rest.iter().position(|&b| b == 0).map(|end| &rest[..end])
+}
+
+/// An opened, checked word emoji file.
+pub struct WordEmoji {
+    bytes: Bytes,
+    count: usize,
+    emoji_version: u16,
+}
+
+impl WordEmoji {
+    /// Check the whole file: header, bounds, every offset, UTF-8, keys normalized and strictly
+    /// increasing, and every value one to three emoji.
+    pub fn parse(bytes: Bytes) -> Result<Self, WordEmojiError> {
+        let b = bytes.as_ref();
+        if b.len() < HEADER_LEN || &b[..10] != MAGIC || u16_at(b, 10) != LAYOUT_VERSION {
+            return Err(WordEmojiError::Header);
+        }
+        let emoji_version = u16_at(b, 12);
+        let count = u32_at(b, 14);
+        let records = u32_at(b, 18);
+        let blob_at = u32_at(b, 22);
+        let blob_len = u32_at(b, 26);
+        let records_end = count
+            .checked_mul(RECORD_LEN)
+            .and_then(|n| n.checked_add(HEADER_LEN));
+        if records != HEADER_LEN
+            || records_end != Some(blob_at)
+            || blob_at.checked_add(blob_len) != Some(b.len())
+        {
+            return Err(WordEmojiError::Bounds);
+        }
+        let blob = &b[blob_at..];
+        let mut previous: Option<&[u8]> = None;
+        for i in 0..count {
+            let at = HEADER_LEN + i * RECORD_LEN;
+            let key = c_str(blob, u32_at(b, at)).ok_or(WordEmojiError::Offset)?;
+            let value = c_str(blob, u32_at(b, at + 4)).ok_or(WordEmojiError::Offset)?;
+            let key_text = std::str::from_utf8(key).map_err(|_| WordEmojiError::Utf8)?;
+            let value_text = std::str::from_utf8(value).map_err(|_| WordEmojiError::Utf8)?;
+            if key.is_empty()
+                || normalize(key_text) != key_text
+                || previous.is_some_and(|p| p >= key)
+            {
+                return Err(WordEmojiError::Key);
+            }
+            previous = Some(key);
+            let mut n = 0;
+            for emoji in value_text.split(SEPARATOR) {
+                n += 1;
+                if emoji.is_empty() || emoji.len() > MAX_EMOJI_BYTES || n > MAX_EMOJI {
+                    return Err(WordEmojiError::Value);
+                }
+            }
+        }
+        Ok(Self {
+            bytes,
+            count,
+            emoji_version,
+        })
+    }
+
+    /// Words in the file.
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// The Unicode emoji version the file was built for, times 100 (1700 for Emoji 17.0).
+    pub fn emoji_version(&self) -> u16 {
+        self.emoji_version
+    }
+
+    fn record(&self, i: usize) -> (&[u8], &[u8]) {
+        let b = self.bytes.as_ref();
+        let blob = &b[HEADER_LEN + self.count * RECORD_LEN..];
+        let at = HEADER_LEN + i * RECORD_LEN;
+        // `parse` checked every offset and terminator.
+        let key = c_str(blob, u32_at(b, at)).unwrap_or_default();
+        let value = c_str(blob, u32_at(b, at + 4)).unwrap_or_default();
+        (key, value)
+    }
+
+    /// The emoji for a word after [`normalize`], best first; none when the word has no entry.
+    pub fn lookup<'a>(&'a self, word: &str) -> impl Iterator<Item = &'a str> + 'a {
+        let word = normalize(word);
+        let needle = word.as_bytes();
+        let (mut lo, mut hi) = (0, self.count);
+        let mut found: &str = "";
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let (key, value) = self.record(mid);
+            match key.cmp(needle) {
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Greater => hi = mid,
+                std::cmp::Ordering::Equal => {
+                    // `parse` checked the value is UTF-8.
+                    found = std::str::from_utf8(value).unwrap_or_default();
+                    break;
+                }
+            }
+        }
+        found.split(SEPARATOR).filter(|e| !e.is_empty())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A file in the layout, from (key, emoji) pairs in any order.
+    pub(crate) fn file(entries: &[(&str, &[&str])]) -> Vec<u8> {
+        let mut entries = entries.to_vec();
+        entries.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        let mut blob = Vec::new();
+        let mut records = Vec::new();
+        for (key, emoji) in &entries {
+            let k = blob.len() as u32;
+            blob.extend_from_slice(key.as_bytes());
+            blob.push(0);
+            let v = blob.len() as u32;
+            blob.extend_from_slice(emoji.join("\u{1F}").as_bytes());
+            blob.push(0);
+            records.extend_from_slice(&k.to_le_bytes());
+            records.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&LAYOUT_VERSION.to_le_bytes());
+        out.extend_from_slice(&1700u16.to_le_bytes());
+        for v in [
+            entries.len(),
+            HEADER_LEN,
+            HEADER_LEN + records.len(),
+            blob.len(),
+        ] {
+            out.extend_from_slice(&(v as u32).to_le_bytes());
+        }
+        out.extend_from_slice(&records);
+        out.extend_from_slice(&blob);
+        out
+    }
+
+    fn open(bytes: Vec<u8>) -> Result<WordEmoji, WordEmojiError> {
+        WordEmoji::parse(Bytes::new(bytes))
+    }
+
+    fn emoji<'a>(m: &'a WordEmoji, word: &str) -> Vec<&'a str> {
+        m.lookup(word).collect()
+    }
+
+    #[test]
+    fn words_are_found_after_normalization() {
+        let m = open(file(&[
+            ("রাগ", &["😠"]),
+            ("ভালোবাসা", &["❤️"]),
+            ("হাসি", &["😄", "😊", "😁"]),
+            ("চোখ", &["👀"]),
+        ]))
+        .unwrap();
+        assert_eq!(m.len(), 4);
+        assert_eq!(m.emoji_version(), 1700);
+        assert_eq!(emoji(&m, "রাগ"), ["😠"]);
+        assert_eq!(emoji(&m, "হাসি"), ["😄", "😊", "😁"]);
+        assert_eq!(emoji(&m, " রাগ\n"), ["😠"]);
+        assert_eq!(emoji(&m, "রা\u{200D}গ"), ["😠"]);
+        // ো decomposed (ে + া) is the same word.
+        assert_eq!(emoji(&m, "ভালে\u{9BE}বাসা"), ["❤️"]);
+        for miss in ["", " ", "রা", "রাগে", "\u{200C}", "rag", "😠"] {
+            assert!(emoji(&m, miss).is_empty(), "{miss}");
+        }
+        // Every key is found, first to last.
+        for word in ["চোখ", "ভালোবাসা", "রাগ", "হাসি"] {
+            assert!(!emoji(&m, word).is_empty(), "{word}");
+        }
+    }
+
+    #[test]
+    fn a_normalized_word_is_borrowed() {
+        assert!(matches!(normalize("রাগ"), Cow::Borrowed("রাগ")));
+        assert!(matches!(normalize(" রাগ "), Cow::Borrowed("রাগ")));
+        assert_eq!(normalize("\u{200D} রাগ"), "রাগ");
+        assert_eq!(normalize("ভালে\u{9BE}বাসা"), "ভালোবাসা");
+    }
+
+    #[test]
+    fn an_empty_file_opens_and_answers_nothing() {
+        let m = open(file(&[])).unwrap();
+        assert!(m.is_empty());
+        assert!(emoji(&m, "রাগ").is_empty());
+    }
+
+    #[test]
+    fn damaged_files_are_refused() {
+        let good = file(&[("রাগ", &["😠"]), ("হাসি", &["😄"])]);
+        assert!(open(good.clone()).is_ok());
+        let cases: Vec<(Vec<u8>, WordEmojiError)> = vec![
+            (good[..20].to_vec(), WordEmojiError::Header),
+            (
+                [b"OBEMOJI1\0\0".as_slice(), &good[10..]].concat(),
+                WordEmojiError::Header,
+            ),
+            (
+                {
+                    let mut b = good.clone();
+                    b[10] = 2;
+                    b
+                },
+                WordEmojiError::Header,
+            ),
+            ([good.as_slice(), &[0]].concat(), WordEmojiError::Bounds),
+            (good[..good.len() - 1].to_vec(), WordEmojiError::Bounds),
+            (
+                {
+                    let mut b = good.clone();
+                    b[14] = 3;
+                    b
+                },
+                WordEmojiError::Bounds,
+            ),
+            (
+                {
+                    let mut b = good.clone();
+                    b[HEADER_LEN..HEADER_LEN + 4].copy_from_slice(&999u32.to_le_bytes());
+                    b
+                },
+                WordEmojiError::Offset,
+            ),
+            (
+                {
+                    let mut b = good.clone();
+                    let n = b.len();
+                    b[n - 1] = b'x';
+                    b
+                },
+                WordEmojiError::Offset,
+            ),
+            (file(&[("রা\u{200D}গ", &["😠"])]), WordEmojiError::Key),
+            (file(&[(" রাগ", &["😠"])]), WordEmojiError::Key),
+            (file(&[("", &["😠"])]), WordEmojiError::Key),
+            (
+                file(&[("রাগ", &["😠"]), ("রাগ", &["😡"])]),
+                WordEmojiError::Key,
+            ),
+            (file(&[("রাগ", &[""])]), WordEmojiError::Value),
+            (
+                file(&[("রাগ", &["😠", "😡", "🤬", "👿"])]),
+                WordEmojiError::Value,
+            ),
+            (file(&[("রাগ", &["😠", ""])]), WordEmojiError::Value),
+        ];
+        for (i, (bytes, want)) in cases.into_iter().enumerate() {
+            assert_eq!(open(bytes).err(), Some(want), "case {i}");
+        }
+        // Keys out of order.
+        let mut swapped = good.clone();
+        let (a, b) = (HEADER_LEN, HEADER_LEN + RECORD_LEN);
+        let first: Vec<u8> = swapped[a..b].to_vec();
+        swapped.copy_within(b..b + RECORD_LEN, a);
+        swapped[b..b + RECORD_LEN].copy_from_slice(&first);
+        assert_eq!(open(swapped).err(), Some(WordEmojiError::Key));
+        // Invalid UTF-8 in a key.
+        let mut bad = file(&[("ab", &["😠"])]);
+        let at = HEADER_LEN + RECORD_LEN;
+        bad[at] = 0xFF;
+        assert_eq!(open(bad).err(), Some(WordEmojiError::Utf8));
+    }
+}

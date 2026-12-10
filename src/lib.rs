@@ -23,6 +23,7 @@ pub mod bundle;
 #[cfg(all(feature = "cabi", not(target_arch = "wasm32")))]
 pub mod cabi;
 pub mod definitions;
+pub mod emoji;
 pub mod engine;
 pub mod fingerprint;
 pub mod generator;

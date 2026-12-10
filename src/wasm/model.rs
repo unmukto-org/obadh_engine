@@ -17,12 +17,13 @@ pub struct Model {
     pub(crate) bundle: Rc<Bundle>,
 }
 
-const NAMES: [&str; 5] = [
+const NAMES: [&str; 6] = [
     bundle::LEXICON,
     bundle::LOANWORDS,
     bundle::TRANSLITERATION,
     bundle::LANGUAGE_MODEL,
     bundle::RANKER,
+    bundle::WORD_EMOJI,
 ];
 
 #[wasm_bindgen]
@@ -61,6 +62,7 @@ impl Model {
             transliteration: input(bundle::TRANSLITERATION)?,
             language_model: input(bundle::LANGUAGE_MODEL)?,
             ranker: input(bundle::RANKER)?,
+            word_emoji: input(bundle::WORD_EMOJI)?,
         };
         let bundle = Bundle::load(inputs).or_throw()?;
         Ok(Model {

@@ -1,5 +1,6 @@
 //! Every artifact the engine reads, opened together as one immutable set (design 10.1): the
-//! generator (lexicon, loanwords, transliteration channel), obadh-lm and the ranker.
+//! generator (lexicon, loanwords, transliteration channel), obadh-lm, the ranker and the word
+//! emoji file.
 //!
 //! Native callers open a directory of fixed names ([`Bundle::open_dir`]); the web build passes the
 //! same files as named bytes ([`Bundle::load`]); both reach the same loader. The lexicon is
@@ -12,6 +13,7 @@
 
 use std::sync::Arc;
 
+use crate::emoji::WordEmoji;
 use crate::fingerprint::artifact_fingerprint;
 use crate::generator::{parse_lexicon, parse_loanwords, parse_transliteration, Bytes, Generator};
 use crate::rank::{Ranker, RankerError};
@@ -23,6 +25,7 @@ pub const LOANWORDS: &str = "en_bn_loanwords.fst";
 pub const TRANSLITERATION: &str = "translit.bin";
 pub const LANGUAGE_MODEL: &str = "obadh-lm.obnlm";
 pub const RANKER: &str = "ranker.obrank";
+pub const WORD_EMOJI: &str = "bn_emoji.bin";
 
 /// Outcomes shared with the C ABI's status codes (design 10.1).
 #[repr(u32)]
@@ -136,6 +139,7 @@ pub struct Inputs {
     pub transliteration: Input,
     pub language_model: Input,
     pub ranker: Input,
+    pub word_emoji: Input,
 }
 
 /// What happened to each optional part: [`Status::Ok`] (loaded), `NotSupplied`, `UnreadableFile`,
@@ -146,17 +150,19 @@ pub struct Parts {
     pub transliteration: Status,
     pub language_model: Status,
     pub ranker: Status,
+    pub word_emoji: Status,
 }
 
 impl Parts {
-    /// The C ABI's `parts`: bit 0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker loaded;
-    /// bits 8 to 15 the ranker's outcome.
+    /// The C ABI's `parts`: bit 0 loanwords, 1 transliteration, 2 obadh-lm, 3 ranker, 4 word
+    /// emoji loaded; bits 8 to 15 the ranker's outcome.
     pub fn mask(&self) -> u32 {
         let bit = |s: Status, b: u32| u32::from(s == Status::Ok) << b;
         bit(self.loanwords, 0)
             | bit(self.transliteration, 1)
             | bit(self.language_model, 2)
             | bit(self.ranker, 3)
+            | bit(self.word_emoji, 4)
             | (self.ranker as u32) << 8
     }
 }
@@ -165,6 +171,7 @@ pub struct Bundle {
     generator: Generator,
     language_model: Option<Arc<Model>>,
     ranker: Option<Ranker<Bytes>>,
+    word_emoji: Option<WordEmoji>,
     parts: Parts,
     fingerprint: u64,
 }
@@ -226,11 +233,20 @@ impl Bundle {
                 }
             }
         };
+        // The word emoji file stands apart from the ranker's binding.
+        let mut word_emoji_fingerprint = 0;
+        let (word_emoji, word_emoji_status) = optional(inputs.word_emoji, |b| {
+            let fingerprint = artifact_fingerprint(b.as_ref());
+            let file = WordEmoji::parse(b).ok()?;
+            word_emoji_fingerprint = fingerprint;
+            Some(file)
+        });
         let parts = Parts {
             loanwords: loanwords_status,
             transliteration: translit_status,
             language_model: lm_status,
             ranker: ranker_status,
+            word_emoji: word_emoji_status,
         };
         let set: Vec<u8> = [
             generator.lexicon_fingerprint(),
@@ -238,6 +254,7 @@ impl Bundle {
             generator.transliteration_fingerprint(),
             lm_fingerprint,
             ranker_fingerprint,
+            word_emoji_fingerprint,
             u64::from(parts.mask()),
         ]
         .iter()
@@ -247,6 +264,7 @@ impl Bundle {
             generator,
             language_model,
             ranker,
+            word_emoji,
             parts,
             fingerprint: artifact_fingerprint(&set),
         })
@@ -276,6 +294,7 @@ impl Bundle {
             transliteration: input(TRANSLITERATION),
             language_model: input(LANGUAGE_MODEL),
             ranker: input(RANKER),
+            word_emoji: input(WORD_EMOJI),
         })
     }
 
@@ -291,6 +310,11 @@ impl Bundle {
     /// The ranker, present only when it is bound to exactly this bundle's other parts.
     pub fn ranker(&self) -> Option<&Ranker<Bytes>> {
         self.ranker.as_ref()
+    }
+
+    /// The word emoji file, when it loaded.
+    pub fn word_emoji(&self) -> Option<&WordEmoji> {
+        self.word_emoji.as_ref()
     }
 
     pub fn parts(&self) -> Parts {
@@ -350,6 +374,7 @@ mod tests {
             transliteration: Input::Missing,
             language_model: lm,
             ranker,
+            word_emoji: Input::Missing,
         }
     }
 
@@ -370,6 +395,7 @@ mod tests {
             transliteration: Input::Missing,
             language_model: Input::Missing,
             ranker: Input::Missing,
+            word_emoji: Input::Missing,
         };
         assert_eq!(
             Bundle::load(none(Input::Missing)).err(),
@@ -434,6 +460,7 @@ mod tests {
             transliteration: Input::Unreadable,
             language_model: bytes(b"junk"),
             ranker: bytes(b"junk"),
+            word_emoji: bytes(b"OBEMOJIBN1 and then junk"),
         })
         .unwrap();
         assert_eq!(
@@ -443,6 +470,7 @@ mod tests {
                 transliteration: Status::UnreadableFile,
                 language_model: Status::InvalidArtifact,
                 ranker: Status::InvalidArtifact,
+                word_emoji: Status::InvalidArtifact,
             }
         );
         assert_eq!(b.parts().mask(), 9 << 8);
@@ -466,6 +494,33 @@ mod tests {
         assert_ne!(full.fingerprint(), no_ranker.fingerprint());
         // A rejected ranker counts as absent, but its outcome is part of the identity.
         assert_ne!(no_ranker.fingerprint(), other_ranker.fingerprint());
+    }
+
+    #[test]
+    fn the_word_emoji_file_is_its_own_part() {
+        let emoji = crate::emoji::tests::file(&[("রাগ", &["😠"])]);
+        let with = |word_emoji| Inputs {
+            word_emoji,
+            ..inputs(bytes(&tiny_lm()), bytes(&ranker(bound())))
+        };
+        let b = Bundle::load(with(bytes(&emoji))).unwrap();
+        assert_eq!(b.parts().mask(), 0b1_1100);
+        assert_eq!(
+            b.word_emoji().unwrap().lookup("রাগ").collect::<Vec<_>>(),
+            ["😠"]
+        );
+        // Not part of the ranker's binding; part of the set's identity.
+        let without = Bundle::load(with(Input::Missing)).unwrap();
+        assert!(without.ranker().is_some() && without.word_emoji().is_none());
+        assert_ne!(b.fingerprint(), without.fingerprint());
+        let other = crate::emoji::tests::file(&[("রাগ", &["😡"])]);
+        let b2 = Bundle::load(with(bytes(&other))).unwrap();
+        assert_ne!(b.fingerprint(), b2.fingerprint());
+        // Four emoji for a word: the emoji panel's search file, not this one.
+        let search = crate::emoji::tests::file(&[("রাগ", &["😠", "😡", "🤬", "👿"])]);
+        let b3 = Bundle::load(with(bytes(&search))).unwrap();
+        assert_eq!(b3.parts().word_emoji, Status::InvalidArtifact);
+        assert!(b3.word_emoji().is_none() && b3.ranker().is_some());
     }
 
     #[cfg(not(target_arch = "wasm32"))]

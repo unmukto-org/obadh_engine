@@ -144,6 +144,7 @@ fn main() {
         transliteration: file(arg(&args, "--translit")),
         language_model: Input::Missing,
         ranker: Input::Missing,
+        word_emoji: Input::Missing,
     })
     .expect("the generator's artifacts load");
     let parts = bundle.parts();

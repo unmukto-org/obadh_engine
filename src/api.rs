@@ -4,6 +4,7 @@
 
 use std::sync::OnceLock;
 
+use crate::autocorrect::{Smiley, SMILEY_BANGLA_DIGITS};
 use crate::bundle::{Bundle, Status};
 use crate::generator::{engine_keys, DEPTH};
 use crate::neural_text;
@@ -44,6 +45,15 @@ pub const SUGGEST_MODEL: u8 = 1 << 1;
 /// `score` word flags.
 pub const SCORE_KNOWN: u8 = 1;
 pub const SCORE_SUPPRESSED: u8 = 1 << 1;
+
+pub const SMILEY_EXACT: u8 = 1;
+pub const SMILEY_LONGER: u8 = 1 << 1;
+/// The longest smiley record: flags, length and the longest emoji in the table (6 bytes).
+pub const MAX_SMILEY_BYTES: usize = 8;
+/// The longest word emoji record: a count and three emoji of at most 255 bytes, each after its
+/// length byte.
+pub const MAX_WORD_EMOJI_BYTES: usize =
+    1 + crate::emoji::MAX_EMOJI * (1 + crate::emoji::MAX_EMOJI_BYTES);
 
 /// The committed text the engine reads: at most the last [`MAX_COMMITTED_BYTES`]. A start inside
 /// a UTF-8 sequence moves to the next character; a start right after whitespace keeps the first
@@ -90,6 +100,25 @@ pub fn default_engine() -> &'static ObadhEngine {
 /// model, so it works before one is open.
 pub fn transliterate_keys(keys: &str) -> Result<String, Status> {
     Ok(default_engine().transliterate(&engine_keys(preedit(keys)?)))
+}
+
+/// The smiley probe for a whole token as typed (design emoji-1.0, section 2). `mode` is 0, or 1
+/// for a Bangla digit to match the ASCII digit in its place.
+pub fn smiley(keys: &str, mode: u32) -> Result<Smiley, Status> {
+    if mode & !SMILEY_BANGLA_DIGITS != 0 {
+        return Err(Status::InvalidArgument);
+    }
+    Ok(crate::autocorrect::smiley(keys, mode))
+}
+
+/// The emoji for a typed Bangla word, best first; empty for a word with none or a model without
+/// the word emoji file.
+pub fn word_emoji<'b>(bundle: &'b Bundle, word: &str) -> Result<Vec<&'b str>, Status> {
+    let word = preedit(word)?;
+    Ok(bundle
+        .word_emoji()
+        .map(|file| file.lookup(word).collect())
+        .unwrap_or_default())
 }
 
 /// The generator's corrections for raw keys in its own order, cut to `limit` (1 to 8) after
@@ -379,6 +408,35 @@ pub fn pack_strings(list: &[String]) -> Vec<u8> {
     out
 }
 
+/// `[u8 flags]` (bit 0 exact, bit 1 longer), `[u8 length]`, then the emoji in UTF-8 when exact.
+pub fn pack_smiley(s: &Smiley) -> Vec<u8> {
+    let emoji = s.emoji.unwrap_or("");
+    let flags =
+        if s.emoji.is_some() { SMILEY_EXACT } else { 0 } | if s.longer { SMILEY_LONGER } else { 0 };
+    let mut out = Vec::with_capacity(2 + emoji.len());
+    out.push(flags);
+    out.push(emoji.len() as u8);
+    out.extend_from_slice(emoji.as_bytes());
+    out
+}
+
+/// Neither a smiley nor the start of one.
+pub const EMPTY_SMILEY: [u8; 2] = [0; 2];
+
+/// `[u8 count]` (0 to 3), then per emoji `[u8 length]` and its UTF-8.
+pub fn pack_word_emoji(list: &[&str]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + list.iter().map(|e| 1 + e.len()).sum::<usize>());
+    out.push(list.len() as u8);
+    for e in list {
+        out.push(e.len() as u8);
+        out.extend_from_slice(e.as_bytes());
+    }
+    out
+}
+
+/// No emoji.
+pub const EMPTY_WORD_EMOJI: [u8; 1] = [0];
+
 /// The empty `rank` result: the header with no items.
 pub const EMPTY_RANK: [u8; 12] = [0; 12];
 
@@ -546,5 +604,35 @@ mod tests {
             transliterate_keys(&"a".repeat(65)),
             Err(Status::InputTooLong)
         );
+    }
+
+    #[test]
+    fn smiley_records() {
+        assert_eq!(smiley(":)", 2), Err(Status::InvalidArgument));
+        assert_eq!(pack_smiley(&smiley("", 1).unwrap()), EMPTY_SMILEY);
+        assert_eq!(pack_smiley(&smiley(":", 0).unwrap()), [SMILEY_LONGER, 0]);
+        let heart = pack_smiley(&smiley("<৩", 1).unwrap());
+        assert_eq!(heart[..2], [SMILEY_EXACT, 6]);
+        assert_eq!(&heart[2..], "❤️".as_bytes());
+        assert_eq!(
+            pack_smiley(&smiley(":-", 0).unwrap())[0],
+            SMILEY_EXACT | SMILEY_LONGER
+        );
+        // The documented bound holds for every smiley, and is reached.
+        let longest = crate::autocorrect::emoticon_rules()
+            .iter()
+            .map(|&(alias, _)| pack_smiley(&smiley(alias, 0).unwrap()).len())
+            .max();
+        assert_eq!(longest, Some(MAX_SMILEY_BYTES));
+    }
+
+    #[test]
+    fn word_emoji_records() {
+        assert_eq!(pack_word_emoji(&[]), EMPTY_WORD_EMOJI);
+        assert_eq!(
+            pack_word_emoji(&["😠", "❤️"]),
+            [&[2u8, 4][..], "😠".as_bytes(), &[6], "❤️".as_bytes()].concat()
+        );
+        assert_eq!(MAX_WORD_EMOJI_BYTES, 769);
     }
 }
