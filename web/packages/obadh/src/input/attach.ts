@@ -261,21 +261,26 @@ class Field extends EventTarget implements ObadhField {
   private keyDown(e: KeyboardEvent): void {
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     const count = this.composer.offered().length;
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && this.composer.open && count > 0 && !e.shiftKey) {
-      // While a word is open the arrows move through its candidates; otherwise they move the caret.
-      e.preventDefault();
-      const step = e.key === 'ArrowDown' ? 1 : -1;
-      this.active = this.active < 0 ? (step > 0 ? 0 : count - 1) : (this.active + step + count) % count;
-      this.render();
-      return;
-    }
-    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && this.active >= 0 && count > 0 && !e.shiftKey) {
-      // Once the list is active, the arrows along a bar laid out in a row move through it too;
-      // before that they move the caret.
-      e.preventDefault();
-      this.active = (this.active + (e.key === 'ArrowRight' ? 1 : -1) + count) % count;
-      this.render();
-      return;
+    if (this.composer.open && count > 0 && !e.shiftKey) {
+      // The list sits under the open word: down enters it on the entry a commit would take by
+      // choice (the first that is not the word as typed), left and right move along it and stop at
+      // its ends, up leaves it. Outside the list every arrow moves the caret.
+      const along = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (this.active < 0) {
+          const first = this.composer.offered().findIndex((o) => o.kind !== 'literal');
+          this.active = first >= 0 ? first : 0;
+          this.render();
+        }
+        return;
+      }
+      if (this.active >= 0 && (e.key === 'ArrowUp' || along !== 0)) {
+        e.preventDefault();
+        this.active = e.key === 'ArrowUp' ? -1 : Math.min(count - 1, Math.max(0, this.active + along));
+        this.render();
+        return;
+      }
     }
     if (this.active >= 0) {
       if (e.key === 'Escape') {

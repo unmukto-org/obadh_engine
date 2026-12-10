@@ -118,44 +118,55 @@ test('backspace in the open word deletes a key', async ({ page }) => {
   expect(await page.evaluate(() => window.field.open?.keys)).toBe('ami');
 });
 
-test('arrows choose while a word is open; Enter takes the entry', async ({ page }) => {
+test('down enters the list on the first correction; Enter takes the entry', async ({ page }) => {
   await setup(page);
   await page.keyboard.type('ami');
   await answered(page);
   const offered = await options(page);
-  await page.keyboard.press('ArrowDown');
+  const kinds = await page.$$eval('#bar [role=option]', (els) => els.map((el) => el.getAttribute('data-kind')));
+  const first = Math.max(0, kinds.findIndex((k) => k !== 'literal'));
   await page.keyboard.press('ArrowDown');
   const active = await page.$eval('#field', (el) => el.getAttribute('aria-activedescendant'));
-  expect(await page.evaluate((id) => document.getElementById(id!)?.textContent, active)).toBe(offered[1]);
+  expect(await page.evaluate((id) => document.getElementById(id!)?.textContent, active)).toBe(offered[first]);
   await page.keyboard.press('Enter');
-  expect(await value(page)).toBe(`${offered[1]} `);
+  expect(await value(page)).toBe(`${offered[first]} `);
   expect(await page.evaluate(() => document.activeElement?.id)).toBe('field');
 });
 
-test('left and right move through an active list and move the caret otherwise', async ({ page }) => {
+test('down enters the list, left and right move along it, up leaves it', async ({ page }) => {
   await setup(page);
   await page.keyboard.type('ami');
   await answered(page);
-  const offered = await options(page);
   const activeText = () =>
     page.$eval('#field', (el) => {
       const id = el.getAttribute('aria-activedescendant');
       return id ? document.getElementById(id)?.textContent ?? null : null;
     });
+  const caret = () => page.$eval('#field', (el) => (el as HTMLTextAreaElement).selectionStart);
+  // Outside the list the arrows move the caret.
   await page.keyboard.press('ArrowLeft');
   expect(await activeText()).toBe(null);
-  expect(await page.$eval('#field', (el) => (el as HTMLTextAreaElement).selectionStart)).toBeLessThan(3);
+  expect(await caret()).toBeLessThan(3);
   await page.keyboard.press('End');
   await page.keyboard.type('i');
   await answered(page);
-  const again = await options(page);
+  const offered = await options(page);
+  const kinds = await page.$$eval('#bar [role=option]', (els) => els.map((el) => el.getAttribute('data-kind')));
+  const first = Math.max(0, kinds.findIndex((k) => k !== 'literal'));
   await page.keyboard.press('ArrowDown');
+  expect(await activeText()).toBe(offered[first]);
+  await page.keyboard.press('ArrowDown');
+  expect(await activeText()).toBe(offered[first]);
   await page.keyboard.press('ArrowRight');
-  expect(await activeText()).toBe(again[1]);
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
-  expect(await activeText()).toBe(again[again.length - 1]);
-  expect(offered.length).toBeGreaterThan(1);
+  expect(await activeText()).toBe(offered[Math.min(first + 1, offered.length - 1)]);
+  for (let i = 0; i < offered.length; i++) await page.keyboard.press('ArrowLeft');
+  expect(await activeText()).toBe(offered[0]);
+  for (let i = 0; i < offered.length + 1; i++) await page.keyboard.press('ArrowRight');
+  expect(await activeText()).toBe(offered[offered.length - 1]);
+  const at = await caret();
+  await page.keyboard.press('ArrowUp');
+  expect(await activeText()).toBe(null);
+  expect(await caret()).toBe(at);
 });
 
 test('digits type digits unless the list is active, and Escape closes it', async ({ page }) => {

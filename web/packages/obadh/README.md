@@ -101,8 +101,8 @@ field.detach();                            // restores the field
 Bangla at once; space, Return and punctuation commit it. Backspace inside the open word removes
 one key (`qq`, the chandrabindu, is one key). The bar shows the word as typed first, then the
 engine's candidates, and after a committed word its alternatives or the next words. While a word
-is open, the up and down arrows move through its candidates, and once one is active the left and
-right arrows do too; Enter or a digit takes one and Escape closes the list; a click or a tap takes one without moving the focus. Tab is never taken.
+is open, the down arrow enters its list on the first entry that is not the word as typed, the left
+and right arrows move along it, and the up arrow or Escape leaves it; Enter or a digit takes one; a click or a tap takes one without moving the focus. Tab is never taken.
 
 The field's own attributes: `autocomplete` (unless the page set one), `autocorrect`,
 `autocapitalize` and `spellcheck` are turned off, so the Roman keys arrive as typed. With a bar,
