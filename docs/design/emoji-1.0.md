@@ -8,7 +8,8 @@ source for every client. Status: reviewed by Codex and approved by the owner (20
 - A. A recognised smiley stays as typed; its emoji is offered in the bar.
 - B. No automatic swap: a tap picks the emoji. iOS's shipped automatic swap changes to this.
 - C. Smileys on Android come later.
-- D. Word emoji on macOS and the web come later, after the engine part.
+- D. Word emoji on macOS come after engine 1.0. The web offers them with engine 1.0, in the
+  `obadh/input` bar (owner, 2026-12-10).
 - The engine is the one data source for smileys and word emoji. The apps keep the behaviour:
   when a token is a smiley, when the bar shows an emoji, what a tap does.
 - `<৩` stays `<৩` in the field, with ❤️ offered; the field never gets an ASCII digit the user
@@ -148,8 +149,8 @@ covers more than that word. What a tap does for a phrase stays the client's deci
 each app's adoption of engine 1.0.
 
 Web: `obadh.wordEmoji(text): { words: number, emoji: string[] }`, answering when the app asks for
-the file (it is an optional tier 1 file). The playground's bar shows no word emoji in 1.0
-(decision D).
+the file (it is an optional tier 1 file). The `obadh/input` bar offers them, with the pick rules
+of web design 2.6, and the playground loads the file.
 
 **Policy stays with the apps.** Which text to ask about (iOS: the literal of the open word with
 the words before it; Android: also the last committed words), where the emoji shows, the carry
@@ -225,7 +226,7 @@ The generator holds no smiley items: neither `rank` nor the detailed list carrie
    leave the app; the panel's files stay.
 4. Android reads the inline index through the engine. Its smileys (C) need intact punctuation and
    digit runs routed to the probe before HeliBoard splits them.
-5. Web: `obadh.smiley` with engine 1.0; `obadh.wordEmoji` on request, no word emoji in the
-   playground bar (D).
+5. Web, with engine 1.0: `obadh.smiley`, `obadh.wordEmoji`, and word emoji in the `obadh/input`
+   bar and the playground (D).
 6. macOS word emoji later (D). macOS keeps its leading-mark preview safeguard for input that is
    not a smiley.

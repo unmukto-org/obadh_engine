@@ -31,6 +31,11 @@ gives autocorrect sentence context for the first time.
   the match covers. Opening the file checks that every key is one to three Bangla words and
   every value one to three distinct emoji. In the web build and the `obadh` library,
   `wordEmoji(text)` answers `{ words, emoji }`; the library's `emoji(word)` became `wordEmoji`.
+- Word emoji in the `obadh/input` bar (`wordEmoji`, default on when the file is loaded): up to
+  three emoji for the word or phrase before the caret, in the last text slot. Before the space a
+  word's emoji replaces the word and a phrase's emoji follows the phrase; after a commit the
+  committed word's emoji stay beside the next words until the next letter. Eight shared typing
+  cases state it. The playground loads the word emoji file.
 
 ## [0.12.0] - 2026-12-07
 

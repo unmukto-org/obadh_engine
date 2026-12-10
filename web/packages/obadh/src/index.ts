@@ -246,9 +246,11 @@ export class Obadh extends EventTarget {
   /**
    * The emoji for the words that end `text`, the text before the caret or its last words: of the
    * last three words the longest phrase with emoji wins, so `'আজ শুভ জন্মদিন'` answers for শুভ
-   * জন্মদিন before জন্মদিন. Punctuation and digits end a phrase. `words` is how many words the
-   * match covers (0 when nothing matched or the word emoji file is not loaded, `wordEmoji` in the
-   * start options); `emoji` is best first, at most three. At most 4,096 UTF-8 bytes.
+   * জন্মদিন before জন্মদিন. White space joins the words of a phrase; a line break, punctuation, a
+   * symbol or a word that is not Bangla ends it. `text` ends where a word ends, and may be of any
+   * length: the engine reads its last 4,096 UTF-8 bytes, never a word that window cuts. `words` is
+   * how many words the match covers (0 when nothing matched or the word emoji file is not loaded,
+   * `wordEmoji` in the start options); `emoji` is best first, at most three.
    */
   async wordEmoji(text: string): Promise<WordEmoji> {
     return (await this.call({ op: 'wordEmoji', text })).value as WordEmoji;

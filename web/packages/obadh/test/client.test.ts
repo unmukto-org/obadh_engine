@@ -56,7 +56,13 @@ describe('start and tiers', () => {
     expect(await obadh.wordEmoji('আজ শুভ জন্মদিন')).toEqual({ words: 2, emoji: ['🎂', '🎉'] });
     expect(await obadh.wordEmoji('জন্মদিন। শুভ')).toEqual({ words: 1, emoji: ['✨'] });
     expect(await obadh.wordEmoji('xyz')).toEqual({ words: 0, emoji: [] });
-    await expect(obadh.wordEmoji('a'.repeat(4097))).rejects.toMatchObject({ name: 'InputTooLong' });
+    // Text of any length: the end is read, and a word the 4,096-byte window cuts is not.
+    expect(await obadh.wordEmoji(`${'a'.repeat(5000)} শুভ কামনা`)).toEqual({ words: 2, emoji: ['🍀'] });
+    // The window starts exactly at শুভ (25 bytes of শুভ কামনা, then spaces to 4,096): inside a
+    // longer word it is not read, after a space it is.
+    const tail = `শুভ কামনা${' '.repeat(4096 - 25)}`;
+    expect(await obadh.wordEmoji(`${'ক'.repeat(100)}${tail}`)).toEqual({ words: 0, emoji: [] });
+    expect(await obadh.wordEmoji(`${'ক'.repeat(100)} ${tail}`)).toEqual({ words: 2, emoji: ['🍀'] });
     await obadh.dispose();
   });
 

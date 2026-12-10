@@ -82,10 +82,12 @@ await obadh.wordEmoji('আমার রাগ');          // { words: 1, emoji: 
 
 `smiley` answers for a whole token as typed, before any model loads: its emoji when it is a
 smiley, and whether a longer smiley starts with it. It never trims, repairs or matches part of a
-token. `wordEmoji` takes the text before the caret and answers for the words that end it: of the
-last three words, the longest phrase with emoji wins (শুভ জন্মদিন before জন্মদিন), and
-punctuation or a digit ends a phrase. `words` is how many words the match covers, so an app that
-replaces the typed word with a tapped emoji can insert after a phrase instead; `emoji` is best
+token. `wordEmoji` takes the text before the caret, ending where a word ends, and answers for the words
+that end it: of the last three words, the longest phrase with emoji wins (শুভ জন্মদিন before
+জন্মদিন). White space joins the words of a phrase; a line break, punctuation, a symbol or a word
+that is not Bangla ends it. Text of any length is taken, and its last 4,096 UTF-8 bytes are read.
+`words` is how many words the match covers, so an app that replaces the typed word with a tapped
+emoji can insert after a phrase instead; `emoji` is best
 first, at most three. Before the word emoji file loads, or with no match, `words` is 0 and `emoji`
 is empty. The engine learns from neither; [typing in a field](#typing-in-a-field) offers them in
 the bar.
