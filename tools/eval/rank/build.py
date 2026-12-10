@@ -46,7 +46,7 @@ def main():
     ap.add_argument("--diag", action="store_true", help="trace where the intended word stands (slower)")
     ap.add_argument("--tool", help="obadh-rank-features binary (default: this checkout's release build)")
     ap.add_argument("--model", default=os.path.join(repo, "models", "obadh-lm.obnlm"))
-    ap.add_argument("--translit", default=os.path.join(repo, "data", "autocorrect", "models", "translit.bin"),
+    ap.add_argument("--translit", default=os.path.join(repo, "models", "translit.bin"),
                     help="transliteration channel ('' to rank without it)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

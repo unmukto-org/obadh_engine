@@ -9,12 +9,13 @@ Each comparison changes one thing:
     evidence only | + typing match (channel) | + obadh-lm | + both
   augmented pool (obadh-lm proposals added): with vs without obadh-lm inputs (conditioned on
     the model's retrieval)
-  end to end: today's bar vs the best base ranker vs the best augmented ranker
+  end to end: the client bar (the apps' order over the generator's list) vs the best base
+    ranker vs the best augmented ranker
 
 Metrics: the literal is always shown, so "bar k" is the literal plus the first k-1 alternatives
 (k=2 iPhone with an emoji slot, 3 iPhone, 5 desktop and iPad); raw top-k ranks the literal like
 any other item; an intended word missing from the items is a miss. Paired differences against
-today come with 95% intervals from a bootstrap over sentences.
+the client bar come with 95% intervals from a bootstrap over sentences.
 
   train.py --feat DIR [--out DIR]
   train.py --feat DIR --final ROUNDS --out DIR   # the release ranker: augmented pool, every
@@ -76,7 +77,7 @@ def ranked_by(words, scores):
     return [[w["texts"][i] for i in np.argsort(-s, kind="stable")] for w, s in zip(words, scores)]
 
 
-def today(words):
+def client(words):
     return [w["current_bar"] for w in words]
 
 
@@ -328,7 +329,7 @@ def main():
                 base = [w for w in data[(v, s, c, "base")] if w["part"] == "select"]
                 aug = [w for w in data[(v, s, c, "aug")] if w["part"] == "select"]
                 assert [w["id"] for w in base] == [w["id"] for w in aug]
-                outs = {"today": [outcome(w, r) for w, r in zip(base, today(base))]}
+                outs = {"client": [outcome(w, r) for w, r in zip(base, client(base))]}
                 for name, (pool, m) in specs.items():
                     ws = base if pool == "base" else aug
                     outs[name] = [outcome(w, r) for w, r in zip(ws, ranked_by(ws, predict(models[name], m, ws)))]
@@ -340,11 +341,11 @@ def main():
                 deltas = {}
                 for name in ["base: + both", "aug: + both"]:
                     for k in ("bar2", "bar5"):
-                        deltas[f"{name}|{k}"] = paired_ci(base, outs["today"], outs[name], k)
+                        deltas[f"{name}|{k}"] = paired_ci(base, outs["client"], outs[name], k)
                 for name, k in [("base: + both", "bar2"), ("aug: + both", "bar2")]:
                     deltas[f"{name} vs base: + typing match|{k}"] = paired_ci(base, outs["base: + typing match"], outs[name], k)
                 report[key]["deltas"] = deltas
-                print("paired vs today (points, 95% CI by sentence): " + "; ".join(
+                print("paired vs the client bar (points, 95% CI by sentence): " + "; ".join(
                     f"{n} {d:+.2f} [{lo:+.2f}, {hi:+.2f}]" for n, (d, lo, hi) in deltas.items()))
                 b, g = outs["base: + both"], outs["aug: + both"]
                 rescued = sum((not x["bar2"]) and y["bar2"] for x, y in zip(b, g))
@@ -358,10 +359,10 @@ def main():
             print(f"\n## by words before, context {c}, {v}: bar2 / bar5 over words needing a fix (all words in brackets)")
             for s in SETS:
                 r = report[f"{s}|{v}|{c}"]["systems"]
-                for name in ["today", "base: + typing match", "base: + both", "aug: + both"]:
+                for name in ["client", "base: + typing match", "base: + both", "aug: + both"]:
                     print(f"{s:14} {name:24} " + "  ".join(
                         f"{k}: {x['fix2']:5.1f}/{x['fix5']:5.1f} ({x['bar2']:5.1f})" for k, x in r[name]["ctx"].items()))
-                print(f"{'':14} {'n (needing a fix)':24} " + "  ".join(f"{k}: {x['n']} ({x['fix_n']})" for k, x in r["today"]["ctx"].items()))
+                print(f"{'':14} {'n (needing a fix)':24} " + "  ".join(f"{k}: {x['n']} ({x['fix_n']})" for k, x in r["client"]["ctx"].items()))
             for s in SETS:
                 base, outs = outcomes[f"{s}|{v}|{c}"]
                 line = []
