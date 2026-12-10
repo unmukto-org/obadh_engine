@@ -6,9 +6,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 fn main() {
-    let t =
-        TranslitModel::from_data(std::fs::read("data/autocorrect/models/translit.bin").unwrap())
-            .unwrap();
+    let t = TranslitModel::from_data(std::fs::read("models/translit.bin").unwrap()).unwrap();
     let m = Arc::new(Model::open(std::path::Path::new("models/obadh-lm.obnlm")).unwrap());
     let mut s = Session::new(Some(m));
     let contexts = ["", "আমি ", "আমার ফোনে ", "তুমি কি আজকে ", "বাংলাদেশের মানুষ "];

@@ -343,11 +343,11 @@ All need the `cli` feature.
 
 ```bash
 cargo run --release --features cli --bin obadh-autocorrect -- inspect-fst-lexicon \
-  --input data/autocorrect/models/bn.fst --pretty
+  --input models/bn.fst --pretty
 
 cargo run --release --features cli --bin obadh-autocorrect -- suggest-fst \
-  --lexicon data/autocorrect/models/bn.fst \
-  --loanwords data/autocorrect/models/en_bn_loanwords.fst \
+  --lexicon models/bn.fst \
+  --loanwords models/en_bn_loanwords.fst \
   --input sushil --response-candidates 8 --pretty
 ```
 

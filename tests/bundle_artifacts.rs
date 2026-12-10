@@ -1,7 +1,7 @@
 //! The release artifacts open as one bundle with every part loaded: the ranker's recorded binding
-//! (written by obadh-rank-pack) matches the files beside it. Needs data/autocorrect/models and
-//! models/{obadh-lm.obnlm, obadh-rank.obrank}; without them the test reports what is missing and
-//! passes, unless OBADH_REQUIRE_ARTIFACTS is set.
+//! (written by obadh-rank-pack) matches the files beside it. Needs the five files of models.lock
+//! in models/ (tools/fetch-models.sh); without them the test reports what is missing and passes,
+//! unless OBADH_REQUIRE_ARTIFACTS is set.
 
 #![cfg(unix)]
 
@@ -12,13 +12,13 @@ use obadh_engine::bundle::{self, Bundle, Status};
 #[test]
 fn release_artifacts_open_as_one_bound_bundle() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let m = root.join("data/autocorrect/models");
+    let m = root.join("models");
     let files = [
         (bundle::LEXICON, m.join("bn.fst")),
         (bundle::LOANWORDS, m.join("en_bn_loanwords.fst")),
         (bundle::TRANSLITERATION, m.join("translit.bin")),
         (bundle::LANGUAGE_MODEL, root.join("models/obadh-lm.obnlm")),
-        (bundle::RANKER, root.join("models/obadh-rank.obrank")),
+        (bundle::RANKER, root.join("models/ranker.obrank")),
     ];
     for (_, path) in &files {
         let real = std::fs::metadata(path).is_ok_and(|m| m.len() > 200);

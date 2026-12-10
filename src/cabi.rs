@@ -798,11 +798,11 @@ mod tests {
             Self { model, dir }
         }
 
-        /// A model of the release artifacts in data/autocorrect/models named by `parts`, or
+        /// A model of the release artifacts in models/ named by `parts`, or
         /// `None` (with a note) when they are not checked out.
         #[cfg(unix)]
         fn release(name: &str, parts: &[&str]) -> Option<Self> {
-            let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/autocorrect/models");
+            let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("models");
             if !parts
                 .iter()
                 .all(|p| std::fs::metadata(models.join(p)).is_ok_and(|m| m.len() > 4096))

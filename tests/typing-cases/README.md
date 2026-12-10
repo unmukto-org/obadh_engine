@@ -229,7 +229,7 @@ words of committed text.
 ## Provenance
 
 The `"engine"` fixtures were read from the engine in this repository (C ABI 4) with the models in
-`data/autocorrect/models` (model fingerprint `0xb540f19efc4ac4fb`):
+`models/`, as `models.lock` pins them (model fingerprint `0xb540f19efc4ac4fb`):
 
 | file | SHA-256 |
 |---|---|

@@ -46,9 +46,9 @@ tools/eval/romanization/run.sh dev       # tune against this split only
 `run.sh` prepares the TSVs, builds the harness, runs every set and writes
 `report.md`, `report.json` and `failures.tsv` to
 `$OBADH_EVAL_DATA/runs/<commit>-<split>/`. It reads `bn.fst`,
-`en_bn_loanwords.fst` and `translit.bin` from this checkout's `data/` and
-`obadh-lm.obnlm` from `models/` (`tools/fetch-models.sh`). Set `OBADH_DATA` to
-use another checkout's data, `OBADH_LM` for another model, and
+`en_bn_loanwords.fst`, `translit.bin` and `obadh-lm.obnlm` from this checkout's
+`models/` (`tools/fetch-models.sh`). Set `OBADH_MODELS` to read another
+directory, `OBADH_LM` for another model, and
 `OBADH_TRANSLIT=` (empty) to measure without the transliteration channel.
 
 ## What is measured

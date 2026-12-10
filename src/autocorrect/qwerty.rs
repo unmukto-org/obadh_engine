@@ -278,14 +278,14 @@ mod tests {
     /// pipeline recovers the intended word. Ignored by default (needs resolved submodule data):
     ///   cargo test --release --lib key_slip_recall_and_precision_probe -- --ignored --nocapture
     #[test]
-    #[ignore = "needs the resolved data/autocorrect/models/bn.fst; QWERTY recall/precision probe"]
+    #[ignore = "needs the resolved models/bn.fst; QWERTY recall/precision probe"]
     fn key_slip_recall_and_precision_probe() {
         use crate::{
             roman_repaired_outputs, FstLexicon, FstRepairedBaseline, FstSuggestOptions,
             ObadhEngine, RomanRepairOptions, DEFAULT_ROMAN_REPAIR_BEAM_SIZE,
         };
 
-        let Ok(bytes) = std::fs::read("data/autocorrect/models/bn.fst") else {
+        let Ok(bytes) = std::fs::read("models/bn.fst") else {
             eprintln!("skip: bn.fst not resolved");
             return;
         };

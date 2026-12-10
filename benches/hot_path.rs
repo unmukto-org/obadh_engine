@@ -11,10 +11,7 @@ const CONJUNCT_STRESS_WORD: &str = "rrkShkShmyntrngghya";
 const MIXED_RULE_TEXT: &str =
     "kA khA gA. rrkSh rrT``sa; k,,y k,,w m,,w,,ra\nngga ngghAt jNG jn 123.45";
 const LENIENT_MIXED_TEXT: &str = "ami😀 12.34 Taka. rZyab🔥 rrkSh 1.a2 songskrriti🚫";
-const SHIPPED_FST_PATHS: &[&str] = &[
-    "www/assets/autocorrect/bn.fst",
-    "data/autocorrect/models/bn.fst",
-];
+const SHIPPED_FST_PATHS: &[&str] = &["models/bn.fst"];
 
 fn bench_tokenizer(c: &mut Criterion) {
     let tokenizer = Tokenizer::new();
@@ -102,10 +99,7 @@ fn bench_fst_lexicon(c: &mut Criterion) {
 }
 
 fn bench_loanword_lookup(c: &mut Criterion) {
-    let Some(bytes) = read_first_existing(&[
-        "www/assets/autocorrect/en_bn_loanwords.fst",
-        "data/autocorrect/models/en_bn_loanwords.fst",
-    ]) else {
+    let Some(bytes) = read_first_existing(&["models/en_bn_loanwords.fst"]) else {
         return;
     };
     let lexicon = LoanwordLexicon::from_bytes(bytes).expect("shipped loanwords should load");

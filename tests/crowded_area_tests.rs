@@ -98,8 +98,8 @@ fn deliberate_signals_are_recognised() {
     }
 }
 
-/// The same inputs through the engine's calls on the release artifacts (data/autocorrect/models
-/// and models/): the literal is always ranked, no listed word is offered, a deliberate spelling
+/// The same inputs through the engine's calls on the release artifacts (models/, from
+/// models.lock): the literal is always ranked, no listed word is offered, a deliberate spelling
 /// keeps the transliteration channel out and is only ever extended, and no next word after the
 /// typed output is listed. Skips when an artifact is missing, unless OBADH_REQUIRE_ARTIFACTS is set.
 #[cfg(unix)]
@@ -111,13 +111,13 @@ fn suggestions_respect_deliberate_crowded_area_spellings() {
     use obadh_engine::session::Session;
 
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let m = root.join("data/autocorrect/models");
+    let m = root.join("models");
     let files = [
         (bundle::LEXICON, m.join("bn.fst")),
         (bundle::LOANWORDS, m.join("en_bn_loanwords.fst")),
         (bundle::TRANSLITERATION, m.join("translit.bin")),
         (bundle::LANGUAGE_MODEL, root.join("models/obadh-lm.obnlm")),
-        (bundle::RANKER, root.join("models/obadh-rank.obrank")),
+        (bundle::RANKER, root.join("models/ranker.obrank")),
     ];
     let real = |p: &std::path::Path| std::fs::metadata(p).is_ok_and(|m| m.len() > 200);
     if let Some((_, missing)) = files.iter().find(|(_, p)| !real(p)) {

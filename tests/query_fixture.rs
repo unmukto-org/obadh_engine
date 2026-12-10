@@ -3,8 +3,8 @@
 //! ranked items with their inputs must equal what the measurement tools record (the romanization
 //! harness, then `obadh-rank-features`), on the artifacts the fixture names by SHA-256.
 //!
-//! Needs data/autocorrect/models/{bn.fst, en_bn_loanwords.fst, translit.bin} and
-//! models/obadh-lm.obnlm. Without them the test reports what is missing and passes, unless
+//! Needs models/{bn.fst, en_bn_loanwords.fst, translit.bin, obadh-lm.obnlm} (tools/fetch-models.sh).
+//! Without them the test reports what is missing and passes, unless
 //! OBADH_REQUIRE_ARTIFACTS is set. Artifacts that differ from the fixture's fail it: regenerate
 //! the fixture with tests/fixtures/query/make.py and review the difference.
 
@@ -34,7 +34,7 @@ fn shared_builder_reproduces_the_harness() {
     let mut lines = text.lines();
     let header: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
 
-    let models = root.join("data/autocorrect/models");
+    let models = root.join("models");
     let names = [
         ("bn.fst", models.join("bn.fst")),
         ("en_bn_loanwords.fst", models.join("en_bn_loanwords.fst")),

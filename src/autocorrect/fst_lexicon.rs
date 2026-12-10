@@ -1991,10 +1991,10 @@ mod tests {
     /// by default (needs resolved submodule data); run with:
     ///   cargo test --release --lib skeleton_walk_timing -- --ignored --nocapture
     #[test]
-    #[ignore = "needs the resolved data/autocorrect/models/bn.fst; timing probe"]
+    #[ignore = "needs the resolved models/bn.fst; timing probe"]
     fn skeleton_walk_timing() {
         use std::time::Instant;
-        let path = "data/autocorrect/models/bn.fst";
+        let path = "models/bn.fst";
         let Ok(bytes) = std::fs::read(path) else {
             eprintln!("skip: {path} not resolved");
             return;
@@ -2031,7 +2031,7 @@ mod tests {
     #[test]
     fn no_lexicon_entry_has_frequency_zero_on_real_bn_fst() {
         use fst::Streamer;
-        let path = "data/autocorrect/models/bn.fst";
+        let path = "models/bn.fst";
         let Ok(bytes) = std::fs::read(path) else {
             eprintln!("skip: {path} not resolved");
             return;

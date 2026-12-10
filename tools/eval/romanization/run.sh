@@ -5,13 +5,12 @@
 #
 # Environment:
 #   OBADH_EVAL_DATA  dataset root (default ~/Dev/obadh-romanization-data)
-#   OBADH_DATA       engine data root holding autocorrect/
-#                    (default: this checkout's data/, which needs ./init.sh)
-#   OBADH_LM         obadh-lm (default: this checkout's models/obadh-lm.obnlm,
-#                    from tools/fetch-models.sh)
+#   OBADH_MODELS     the model files (default: this checkout's models/, from
+#                    tools/fetch-models.sh)
+#   OBADH_LM         obadh-lm (default: obadh-lm.obnlm under OBADH_MODELS)
 #   OBADH_EVAL_OUT   output directory (default $OBADH_EVAL_DATA/runs/<commit>-<split>)
 #   OBADH_TRANSLIT   transliteration artifact (default: translit.bin under
-#                    OBADH_DATA; set it empty to measure without the channel)
+#                    OBADH_MODELS; set it empty to measure without the channel)
 #
 # Raw and prepared datasets stay outside the repository; see README.md.
 set -euo pipefail
@@ -20,17 +19,17 @@ split="${1:-test}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 data_root="${OBADH_EVAL_DATA:-$HOME/Dev/obadh-romanization-data}"
-engine_data="${OBADH_DATA:-$repo/data}"
+models="${OBADH_MODELS:-$repo/models}"
 commit="$(git -C "$repo" rev-parse --short HEAD)"
 out="${OBADH_EVAL_OUT:-$data_root/runs/$commit-$split}"
 
-fst="$engine_data/autocorrect/models/bn.fst"
-loanwords="$engine_data/autocorrect/models/en_bn_loanwords.fst"
-lm="${OBADH_LM:-$repo/models/obadh-lm.obnlm}"
-translit="${OBADH_TRANSLIT-$engine_data/autocorrect/models/translit.bin}"
+fst="$models/bn.fst"
+loanwords="$models/en_bn_loanwords.fst"
+lm="${OBADH_LM:-$models/obadh-lm.obnlm}"
+translit="${OBADH_TRANSLIT-$models/translit.bin}"
 for f in "$fst" "$loanwords" "$lm" ${translit:+"$translit"}; do
     if [ ! -s "$f" ]; then
-        echo "missing artifact: $f (run ./init.sh and tools/fetch-models.sh, or set OBADH_DATA)" >&2
+        echo "missing artifact: $f (run tools/fetch-models.sh, or set OBADH_MODELS)" >&2
         exit 1
     fi
 done

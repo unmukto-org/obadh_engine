@@ -5,12 +5,12 @@
 #
 # OBADH_EVAL_DATA points at the downloaded datasets (default
 # ~/Dev/obadh-romanization-data; see tools/eval/romanization/README.md).
-# OUT defaults to data/autocorrect/models/translit.bin.
+# OUT defaults to models/translit.bin.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 data="${OBADH_EVAL_DATA:-$HOME/Dev/obadh-romanization-data}"
-out="${1:-$repo/data/autocorrect/models/translit.bin}"
+out="${1:-$repo/models/translit.bin}"
 work="$data/translit-train"
 
 python3 -I "$here/prepare_training.py" --data-root "$data" --out "$work" >/dev/null
