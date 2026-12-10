@@ -169,6 +169,20 @@ test('down enters the list, left and right move along it, up leaves it', async (
   expect(await caret()).toBe(at);
 });
 
+test('the space bar takes the highlighted entry, and the word as typed otherwise', async ({ page }) => {
+  await setup(page);
+  await page.keyboard.type('ami');
+  await answered(page);
+  const offered = await options(page);
+  const kinds = await page.$$eval('#bar [role=option]', (els) => els.map((el) => el.getAttribute('data-kind')));
+  const first = Math.max(0, kinds.findIndex((k) => k !== 'literal'));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press(' ');
+  expect(await value(page)).toBe(`${offered[first]} `);
+  await page.keyboard.type('ami ');
+  expect(await value(page)).toBe(`${offered[first]} আমি `);
+});
+
 test('digits type digits unless the list is active, and Escape closes it', async ({ page }) => {
   await setup(page);
   await page.keyboard.type('ami');

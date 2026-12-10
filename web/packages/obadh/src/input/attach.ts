@@ -287,7 +287,8 @@ class Field extends EventTarget implements ObadhField {
         e.preventDefault();
         this.active = -1;
         this.render();
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        // In the list, Return and the space bar both take the highlighted entry.
         e.preventDefault();
         this.choose(this.active);
       } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= count) {
