@@ -269,6 +269,14 @@ class Field extends EventTarget implements ObadhField {
       this.render();
       return;
     }
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && this.active >= 0 && count > 0 && !e.shiftKey) {
+      // Once the list is active, the arrows along a bar laid out in a row move through it too;
+      // before that they move the caret.
+      e.preventDefault();
+      this.active = (this.active + (e.key === 'ArrowRight' ? 1 : -1) + count) % count;
+      this.render();
+      return;
+    }
     if (this.active >= 0) {
       if (e.key === 'Escape') {
         e.preventDefault();

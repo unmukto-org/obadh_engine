@@ -132,6 +132,32 @@ test('arrows choose while a word is open; Enter takes the entry', async ({ page 
   expect(await page.evaluate(() => document.activeElement?.id)).toBe('field');
 });
 
+test('left and right move through an active list and move the caret otherwise', async ({ page }) => {
+  await setup(page);
+  await page.keyboard.type('ami');
+  await answered(page);
+  const offered = await options(page);
+  const activeText = () =>
+    page.$eval('#field', (el) => {
+      const id = el.getAttribute('aria-activedescendant');
+      return id ? document.getElementById(id)?.textContent ?? null : null;
+    });
+  await page.keyboard.press('ArrowLeft');
+  expect(await activeText()).toBe(null);
+  expect(await page.$eval('#field', (el) => (el as HTMLTextAreaElement).selectionStart)).toBeLessThan(3);
+  await page.keyboard.press('End');
+  await page.keyboard.type('i');
+  await answered(page);
+  const again = await options(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  expect(await activeText()).toBe(again[1]);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  expect(await activeText()).toBe(again[again.length - 1]);
+  expect(offered.length).toBeGreaterThan(1);
+});
+
 test('digits type digits unless the list is active, and Escape closes it', async ({ page }) => {
   await setup(page);
   await page.keyboard.type('ami');
