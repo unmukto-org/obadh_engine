@@ -96,36 +96,49 @@ composer, so the smiley typing cases run against the engine.
 **The file.** `bn_emoji.bin`, an optional file of the model set (`models.lock`, Hugging Face
 `unmukto/obadh_engine`), in the `OBEMOJIBN1` layout the apps read: a header (magic, layout version,
 Unicode emoji version, record count, offsets), key records sorted by the UTF-8 bytes of the key,
-and a string blob. A key is a Bangla word normalized as NFC with ZWJ and ZWNJ removed and the ends
-trimmed (not `safety::canonical_word`); a value is up to three emoji joined by U+001F, best first.
+and a string blob. A key is a Bangla word, or a phrase of two or three words joined by single
+spaces (শুভ জন্মদিন), normalized as NFC with ZWJ and ZWNJ removed and the ends trimmed (not
+`safety::canonical_word`); a value is up to three emoji joined by U+001F, best first.
 Emoji keep their variation selectors and ZWJ sequences. Identity comes from the manifest's
 SHA-256 and the opened part's fingerprint; the file stores none of its own.
 
 **Loading.** `obadh_model_open` loads it from the directory like the other optional files: a bit
 in `parts`, a status in `obadh_model_part_status`, and a part of the set's fingerprint. Open
-checks it whole: record and offset bounds, UTF-8, sorted unique keys, terminated strings, at most
-three emoji per word (the panel's search file shares the magic and fails this check). A missing or
+checks it whole: record and offset bounds, UTF-8, sorted unique keys of at most three words with
+single spaces, terminated strings, at most three emoji per key (the panel's search file shares
+the magic and fails this check). A missing or
 invalid file is never fatal. The ranker's binding does not include it.
 
 **The call.**
 
 ```c
-size_t obadh_model_word_emoji(const ObadhModel *m, const uint8_t *word, size_t wlen,
+size_t obadh_model_word_emoji(const ObadhModel *m, const uint8_t *text, size_t tlen,
                               uint8_t *out, size_t cap, uint32_t *status);
 ```
 
-The emoji for the word after normalization, best first: a count byte (0 to 3), then each emoji as
-one byte of length and its UTF-8. A word with no emoji, or a model without the file, is a
-successful empty list; which of the two it is shows in `parts`. The full ordered list comes back,
-so a client can drop emoji its platform cannot draw. A word already normalized is looked up by
-binary search without allocating; it runs on every keystroke.
+The emoji for the words that end `text`, best first. A word is a run of letters, combining marks
+and joiners; white space separates words, and any other character ends the phrase, so a phrase
+never reaches back across punctuation such as । or a digit. Of the last three words, the longest
+key wins: the last three, then the last two, then the last word. The answer is a byte with the
+number of words the key covers (0 when nothing matched, otherwise 1 to 3), a count byte (0 to 3),
+then each emoji as one byte of length and its UTF-8. Text with no emoji, or a model without the
+file, is a successful empty answer; which of the two it is shows in `parts`. The full ordered
+list comes back, so a client can drop emoji its platform cannot draw. `text` is at most 4,096
+bytes: the text before the caret, or its last words. Each lookup is a binary search, at most
+three per call; it runs on every keystroke.
 
-Web: `obadh.emoji(word): string[]`, answering when the app asks for the file (it is an optional
-tier 1 file). The playground's bar shows no word emoji in 1.0 (decision D).
+The word count tells a client what the emoji stands for, so its tap policy can treat a phrase as
+a whole: a client that replaces the open word with the tapped emoji (iOS) learns that the match
+covers more than that word. What a tap does for a phrase stays the client's decision, made with
+each app's adoption of engine 1.0.
 
-**Policy stays with the apps.** Which word to ask about (iOS: the literal of the open word;
-Android: also the last committed word), where the emoji shows, the carry after a commit, what a
-tap does, recents and skin tones.
+Web: `obadh.wordEmoji(text): { words: number, emoji: string[] }`, answering when the app asks for
+the file (it is an optional tier 1 file). The playground's bar shows no word emoji in 1.0
+(decision D).
+
+**Policy stays with the apps.** Which text to ask about (iOS: the literal of the open word with
+the words before it; Android: also the last committed words), where the emoji shows, the carry
+after a commit, what a tap does, recents and skin tones.
 
 ## 4. Learning
 
@@ -149,20 +162,30 @@ inputs are pinned in one lock that the apps' panel builders read too:
   word lists.
 
 A pinned input that fails to load stops the build. `tools/emoji/build.py --check` rebuilds the
-file and compares it with `models.lock`. The first build is compared word by word with the file
-the apps ship, and every difference goes to the owner before it replaces that file.
+file from the reviewed map and compares it with `models.lock`.
 
 **Map quality.** Each questionable word is reviewed with its whole list and the evidence for each
 emoji (curated, CLDR name, CLDR keyword), so a wrong emoji, a right one in the wrong place, and a
-word that should map to nothing are told apart. The builder exports that evidence. Changes are
-data changes, reviewed by the owner.
+word that should map to nothing are told apart. The builder exports that evidence for the
+candidate pipeline.
+
+**The reviewed map.** The file is built from `data/emoji/map.tsv`, a complete map reviewed and
+edited as a whole by Codex, the owner's delegated editor, against everyday Bangladeshi Bangla:
+every key, single words and phrases alike, with a note giving its reason. The builder checks
+every key (NFC, letters and combining marks only, one to three words with single spaces) and
+every emoji (fully-qualified in the pinned emoji list, one to three per key, no repeats); any
+problem stops the build. `data/emoji/review/flags.tsv` keeps the review's judgments (harmful,
+wrong, odd, misordered, lost) as evidence. The rules above are the candidate pipeline:
+`--candidates` writes every key where they differ from the reviewed map, the input of the next
+review, for example after a CLDR release.
 
 ## 6. Tests
 
 - Engine: every alias and every proper prefix in both modes; a token that is both exact and
   longer; held continuation against a completed alias; a standalone Bangla digit; non-smileys and
   invalid UTF-8. The word lookup on fixture files: normalization, misses, the search file's
-  rejection, a damaged file, a missing part.
+  rejection, a damaged file, a missing part; a phrase key winning over its last word, a phrase
+  stopped by punctuation, more than three words before the caret.
 - C ABI and web: both calls join the parity script (`tools/parity`) and the C ABI fuzz target.
 - `tests/emoji-cases/`: one shared list on the real file, words with their expected emoji and
   words that must map to nothing; the engine and each app run it.
@@ -182,7 +205,7 @@ The generator holds no smiley items: neither `rank` nor the detailed list carrie
    leave the app; the panel's files stay.
 4. Android reads the inline index through the engine. Its smileys (C) need intact punctuation and
    digit runs routed to the probe before HeliBoard splits them.
-5. Web: `obadh.smiley` with engine 1.0; `obadh.emoji` on request, no word emoji in the playground
-   bar (D).
+5. Web: `obadh.smiley` with engine 1.0; `obadh.wordEmoji` on request, no word emoji in the
+   playground bar (D).
 6. macOS word emoji later (D). macOS keeps its leading-mark preview safeguard for input that is
    not a smiley.

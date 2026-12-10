@@ -53,7 +53,7 @@ Options:
 | `worker` | `true` | `false` runs the engine on the main thread; `'blob'` starts the worker from a `blob:` module, for pages that load the library from another origin |
 | `personal` | `'indexeddb'` | where the personal store is kept: IndexedDB, a `PersonalStorage` of your own, or `null` |
 | `fullModel` | `'auto'` | `'later'` waits for `obadh.loadFullModel()` before tier 2; `'auto'` waits only when the browser asks to save data |
-| `wordEmoji` | `false` | `true` loads the word emoji file with tier 1, for `obadh.emoji()` |
+| `wordEmoji` | `false` | `true` loads the word emoji file with tier 1, for `obadh.wordEmoji()` |
 | `signal` | | aborts the downloads |
 | `cache` | `true` | keep verified model files in the Cache API |
 | `wasmUrl`, `wasmBytes`, `workerUrl` | | for bundlers that do not resolve `new URL(..., import.meta.url)`; see below |
@@ -77,14 +77,17 @@ ranked.gate;     // with gate: the generator's own list, for an auto-insert deci
 obadh.smiley(':)');                         // { emoji: '😃', longer: false }, synchronously
 obadh.smiley(':');                          // { emoji: null, longer: true }
 obadh.smiley('<৩', { banglaDigits: true }); // { emoji: '❤️', longer: false }
-await obadh.emoji('রাগ');                   // ['😠'], with wordEmoji: true
+await obadh.wordEmoji('আমার রাগ');          // { words: 1, emoji: ['😠', ...] }, with wordEmoji: true
 ```
 
 `smiley` answers for a whole token as typed, before any model loads: its emoji when it is a
 smiley, and whether a longer smiley starts with it. It never trims, repairs or matches part of a
-token. `emoji` gives up to three emoji for a Bangla word, best first, and an empty list for a word
-with none or before the word emoji file loads. What to offer and when is the app's choice; the
-engine learns from neither.
+token. `wordEmoji` takes the text before the caret and answers for the words that end it: of the
+last three words, the longest phrase with emoji wins (শুভ জন্মদিন before জন্মদিন), and
+punctuation or a digit ends a phrase. `words` is how many words the match covers, so an app that
+replaces the typed word with a tapped emoji can insert after a phrase instead; `emoji` is best
+first, at most three. Before the word emoji file loads, or with no match, `words` is 0 and `emoji`
+is empty. What to offer and when is the app's choice; the engine learns from neither.
 
 ## Typing in a field
 

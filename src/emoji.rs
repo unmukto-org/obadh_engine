@@ -1,17 +1,19 @@
-//! Emoji for a typed Bangla word: the `bn_emoji.bin` file and its lookup (design emoji-1.0,
-//! section 3).
+//! Emoji for a typed Bangla word or phrase: the `bn_emoji.bin` file and its lookup (design
+//! emoji-1.0, section 3).
 //!
 //! Layout (`OBEMOJIBN1`, little-endian): a 30-byte header (the magic `OBEMOJIBN1`, the layout
 //! version 1 as u16, the Unicode emoji version times 100 as u16, then as u32 the record count, the
 //! offset of the records, the offset of the string blob and its length); one 8-byte record per
-//! word (the offsets of its key and its value in the blob), sorted by the key's UTF-8 bytes; then
-//! the blob of NUL-terminated strings, which records may share. A key is a word in [`normalize`]d
-//! form; a value is one to three emoji joined by U+001F, best first.
+//! key (the offsets of the key and its value in the blob), sorted by the key's UTF-8 bytes; then
+//! the blob of NUL-terminated strings, which records may share. A key is a word, or a phrase of up
+//! to [`MAX_PHRASE_WORDS`] words joined by single spaces, in [`normalize`]d form; a value is one to
+//! three emoji joined by U+001F, best first.
 //!
 //! [`WordEmoji::parse`] checks the whole file once, so a lookup can trust every offset.
 
 use std::borrow::Cow;
 
+use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::{is_nfc, UnicodeNormalization};
 
 use crate::generator::Bytes;
@@ -20,8 +22,10 @@ pub const MAGIC: &[u8; 10] = b"OBEMOJIBN1";
 pub const LAYOUT_VERSION: u16 = 1;
 pub const HEADER_LEN: usize = 30;
 const RECORD_LEN: usize = 8;
-/// The most emoji a word maps to.
+/// The most emoji a key maps to.
 pub const MAX_EMOJI: usize = 3;
+/// The most words a key holds: a word, or a phrase of two or three.
+pub const MAX_PHRASE_WORDS: usize = 3;
 /// The longest emoji, in UTF-8 bytes: the C ABI writes each length as one byte.
 pub const MAX_EMOJI_BYTES: usize = 255;
 const SEPARATOR: char = '\u{1F}';
@@ -37,7 +41,8 @@ pub enum WordEmojiError {
     Offset,
     /// A string that is not UTF-8.
     Utf8,
-    /// A key that is empty, not normalized, or not after the key before it.
+    /// A key that is empty, not normalized, not one to [`MAX_PHRASE_WORDS`] words joined by
+    /// single spaces, or not after the key before it.
     Key,
     /// A value with no emoji, an empty one, more than [`MAX_EMOJI`] or one too long.
     Value,
@@ -50,7 +55,7 @@ impl std::fmt::Display for WordEmojiError {
             Self::Bounds => "word emoji file sections out of bounds",
             Self::Offset => "word emoji record points outside its strings",
             Self::Utf8 => "word emoji string is not UTF-8",
-            Self::Key => "word emoji keys are not normalized, sorted and unique",
+            Self::Key => "word emoji keys are not normalized words or phrases, sorted and unique",
             Self::Value => "word emoji value is not one to three emoji",
         })
     }
@@ -60,6 +65,28 @@ impl std::error::Error for WordEmojiError {}
 
 fn is_joiner(c: char) -> bool {
     c == '\u{200C}' || c == '\u{200D}'
+}
+
+/// A character of a word: a letter, a combining mark or a joiner.
+fn is_word_char(c: char) -> bool {
+    c.is_alphabetic() || is_combining_mark(c) || is_joiner(c)
+}
+
+/// One to [`MAX_PHRASE_WORDS`] words, each joined to the next by a single space.
+fn is_key_shape(key: &str) -> bool {
+    let mut words = 0;
+    for word in key.split(' ') {
+        words += 1;
+        if word.is_empty() || word.contains(char::is_whitespace) || words > MAX_PHRASE_WORDS {
+            return false;
+        }
+    }
+    true
+}
+
+/// The emoji of a value, best first.
+fn emoji_of(value: &str) -> impl Iterator<Item = &str> {
+    value.split(SEPARATOR).filter(|e| !e.is_empty())
 }
 
 /// A word as the file's keys spell it: ZWJ and ZWNJ removed, NFC, the ends trimmed of white
@@ -95,8 +122,8 @@ pub struct WordEmoji {
 }
 
 impl WordEmoji {
-    /// Check the whole file: header, bounds, every offset, UTF-8, keys normalized and strictly
-    /// increasing, and every value one to three emoji.
+    /// Check the whole file: header, bounds, every offset, UTF-8, keys normalized, one to three
+    /// words joined by single spaces and strictly increasing, and every value one to three emoji.
     pub fn parse(bytes: Bytes) -> Result<Self, WordEmojiError> {
         let b = bytes.as_ref();
         if b.len() < HEADER_LEN || &b[..10] != MAGIC || u16_at(b, 10) != LAYOUT_VERSION {
@@ -126,6 +153,7 @@ impl WordEmoji {
             let value_text = std::str::from_utf8(value).map_err(|_| WordEmojiError::Utf8)?;
             if key.is_empty()
                 || normalize(key_text) != key_text
+                || !is_key_shape(key_text)
                 || previous.is_some_and(|p| p >= key)
             {
                 return Err(WordEmojiError::Key);
@@ -146,7 +174,7 @@ impl WordEmoji {
         })
     }
 
-    /// Words in the file.
+    /// Keys in the file.
     pub fn len(&self) -> usize {
         self.count
     }
@@ -170,26 +198,68 @@ impl WordEmoji {
         (key, value)
     }
 
-    /// The emoji for a word after [`normalize`], best first; none when the word has no entry.
-    pub fn lookup<'a>(&'a self, word: &str) -> impl Iterator<Item = &'a str> + 'a {
-        let word = normalize(word);
-        let needle = word.as_bytes();
+    /// The value of a key as the file spells it, by binary search.
+    fn value(&self, key: &str) -> Option<&str> {
+        let needle = key.as_bytes();
         let (mut lo, mut hi) = (0, self.count);
-        let mut found: &str = "";
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
             let (key, value) = self.record(mid);
             match key.cmp(needle) {
                 std::cmp::Ordering::Less => lo = mid + 1,
                 std::cmp::Ordering::Greater => hi = mid,
-                std::cmp::Ordering::Equal => {
-                    // `parse` checked the value is UTF-8.
-                    found = std::str::from_utf8(value).unwrap_or_default();
-                    break;
-                }
+                // `parse` checked the value is UTF-8.
+                std::cmp::Ordering::Equal => return std::str::from_utf8(value).ok(),
             }
         }
-        found.split(SEPARATOR).filter(|e| !e.is_empty())
+        None
+    }
+
+    /// The emoji for a key after [`normalize`], best first; none when the key has no entry.
+    pub fn lookup<'a>(&'a self, key: &str) -> impl Iterator<Item = &'a str> + 'a {
+        emoji_of(self.value(&normalize(key)).unwrap_or_default())
+    }
+
+    /// The emoji for the words that end `text` (design emoji-1.0, section 3). White space
+    /// separates words, and a token with a character that is not a letter, a combining mark or a
+    /// joiner ends the phrase. Of the last [`MAX_PHRASE_WORDS`] words the longest key wins: the
+    /// last three, then the last two, then the last word. The answer is the number of words the
+    /// key covers (0 when none matched) and its emoji, best first. A single normalized word is
+    /// looked up without allocating.
+    pub fn lookup_phrase<'a>(&'a self, text: &str) -> (usize, impl Iterator<Item = &'a str> + 'a) {
+        // The words before the caret, last first.
+        let mut words: [Cow<'_, str>; MAX_PHRASE_WORDS] = Default::default();
+        let mut n = 0;
+        for token in text.split_whitespace().rev() {
+            if n == MAX_PHRASE_WORDS || !token.chars().all(is_word_char) {
+                break;
+            }
+            let word = normalize(token);
+            if word.is_empty() {
+                break;
+            }
+            words[n] = word;
+            n += 1;
+        }
+        let mut key = String::new();
+        for len in (1..=n).rev() {
+            let value = if len == 1 {
+                self.value(&words[0])
+            } else {
+                key.clear();
+                for (i, word) in words[..len].iter().rev().enumerate() {
+                    if i > 0 {
+                        key.push(' ');
+                    }
+                    key.push_str(word);
+                }
+                self.value(&key)
+            };
+            if let Some(value) = value {
+                return (len, emoji_of(value));
+            }
+        }
+        (0, emoji_of(""))
     }
 }
 
@@ -270,6 +340,54 @@ mod tests {
         }
     }
 
+    fn phrase<'a>(m: &'a WordEmoji, text: &str) -> (usize, Vec<&'a str>) {
+        let (words, list) = m.lookup_phrase(text);
+        (words, list.collect())
+    }
+
+    #[test]
+    fn the_longest_phrase_before_the_caret_wins() {
+        let m = open(layout(&[
+            ("শুভ", &["✨"]),
+            ("কামনা", &["🙏"]),
+            ("শুভ কামনা", &["🍀"]),
+            ("শুভ জন্মদিন", &["🎂", "🎉"]),
+            ("ভালো", &["👍"]),
+            ("তোমাকে অনেক ভালো", &["🥰"]),
+        ]))
+        .unwrap();
+        // The phrase wins over its last word, with or without words before it.
+        assert_eq!(phrase(&m, "শুভ কামনা"), (2, vec!["🍀"]));
+        assert_eq!(phrase(&m, "আজ শুভ কামনা"), (2, vec!["🍀"]));
+        assert_eq!(phrase(&m, "শুভ জন্মদিন"), (2, vec!["🎂", "🎉"]));
+        // A three-word key, and the words before the last three are not read.
+        assert_eq!(phrase(&m, "তোমাকে অনেক ভালো"), (3, vec!["🥰"]));
+        assert_eq!(phrase(&m, "আমি তোমাকে অনেক ভালো"), (3, vec!["🥰"]));
+        assert_eq!(phrase(&m, "তোমাকে আমি অনেক ভালো"), (1, vec!["👍"]));
+        // No phrase: the last word alone.
+        assert_eq!(phrase(&m, "কাল কামনা"), (1, vec!["🙏"]));
+        assert_eq!(phrase(&m, "শুভ"), (1, vec!["✨"]));
+        // Punctuation or a digit ends the phrase; on the last word it ends the lookup.
+        assert_eq!(phrase(&m, "শুভ। কামনা"), (1, vec!["🙏"]));
+        assert_eq!(phrase(&m, "শুভ, কামনা"), (1, vec!["🙏"]));
+        assert_eq!(phrase(&m, "৩ শুভ কামনা"), (2, vec!["🍀"]));
+        assert_eq!(phrase(&m, "শুভ কামনা।"), (0, vec![]));
+        assert_eq!(phrase(&m, "শুভ কামনা!"), (0, vec![]));
+        // White space of any kind separates words; the ends are trimmed.
+        assert_eq!(phrase(&m, "শুভ  কামনা \n"), (2, vec!["🍀"]));
+        assert_eq!(phrase(&m, "শুভ\tকামনা"), (2, vec!["🍀"]));
+        // A token of joiners alone ends the phrase; joiners inside a word are removed.
+        assert_eq!(phrase(&m, "শুভ \u{200C} কামনা"), (1, vec!["🙏"]));
+        assert_eq!(phrase(&m, "শু\u{200D}ভ কামনা"), (2, vec!["🍀"]));
+        // Decomposed input matches its NFC key.
+        assert_eq!(phrase(&m, "আমি ভালে\u{9BE}"), (1, vec!["👍"]));
+        // Nothing to match.
+        for miss in ["", " ", "।", "হাসি", "শুভ হাসি", "lucky charm", "😠"]
+        {
+            assert_eq!(phrase(&m, miss), (0, vec![]), "{miss}");
+        }
+    }
+
     #[test]
     fn a_normalized_word_is_borrowed() {
         assert!(matches!(normalize("রাগ"), Cow::Borrowed("রাগ")));
@@ -289,6 +407,7 @@ mod tests {
     fn damaged_files_are_refused() {
         let good = layout(&[("রাগ", &["😠"]), ("হাসি", &["😄"])]);
         assert!(open(good.clone()).is_ok());
+        assert!(open(layout(&[("এক দুই তিন", &["🔢"]), ("শুভ কামনা", &["🍀"])])).is_ok());
         let cases: Vec<(Vec<u8>, WordEmojiError)> = vec![
             (good[..20].to_vec(), WordEmojiError::Header),
             (
@@ -332,6 +451,9 @@ mod tests {
             ),
             (layout(&[("রা\u{200D}গ", &["😠"])]), WordEmojiError::Key),
             (layout(&[(" রাগ", &["😠"])]), WordEmojiError::Key),
+            (layout(&[("শুভ  কামনা", &["🍀"])]), WordEmojiError::Key),
+            (layout(&[("শুভ\tকামনা", &["🍀"])]), WordEmojiError::Key),
+            (layout(&[("এক দুই তিন চার", &["🔢"])]), WordEmojiError::Key),
             (layout(&[("", &["😠"])]), WordEmojiError::Key),
             (
                 layout(&[("রাগ", &["😠"]), ("রাগ", &["😡"])]),

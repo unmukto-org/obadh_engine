@@ -491,7 +491,7 @@ size_t         obadh_model_detailed(const ObadhModel *m, const uint8_t *keys, si
 size_t         obadh_model_alternatives(const ObadhModel *m, const uint8_t *word, size_t wlen,
                                         uint32_t limit, uint8_t *out, size_t cap);
 uint64_t       obadh_model_frequency(const ObadhModel *m, const uint8_t *word, size_t wlen);
-size_t         obadh_model_word_emoji(const ObadhModel *m, const uint8_t *word, size_t wlen,
+size_t         obadh_model_word_emoji(const ObadhModel *m, const uint8_t *text, size_t tlen,
                                       uint8_t *out, size_t cap, uint32_t *status);
 size_t         obadh_smiley(const uint8_t *keys, size_t klen, uint32_t mode,
                             uint8_t *out, size_t cap, uint32_t *status);  /* emoji-1.0.md */

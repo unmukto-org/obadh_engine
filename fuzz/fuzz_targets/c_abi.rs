@@ -194,12 +194,16 @@ fn smiley_record(bytes: &[u8]) {
     r.end();
 }
 
-/// `[u8 count]` then `[u8 len][emoji]` per emoji, at most three, within the documented bound.
+/// `[u8 words]`, `[u8 count]`, then `[u8 len][emoji]` per emoji, at most three, within the
+/// documented bound; a match covers one to three words and has emoji.
 fn word_emoji_record(bytes: &[u8]) {
-    assert!(!bytes.is_empty() && bytes.len() <= OBADH_WORD_EMOJI_MAX_BYTES);
+    assert!(bytes.len() >= 2 && bytes.len() <= OBADH_WORD_EMOJI_MAX_BYTES);
     let mut r = Reader(bytes);
+    let words = r.u8();
     let count = r.u8();
+    assert!(words <= 3, "word emoji words {words}");
     assert!(count <= 3, "word emoji count {count}");
+    assert_eq!(words == 0, count == 0);
     for _ in 0..count {
         let len = usize::from(r.u8());
         assert!(len > 0);
@@ -209,7 +213,7 @@ fn word_emoji_record(bytes: &[u8]) {
 }
 
 const OBADH_SMILEY_MAX_BYTES: usize = 8;
-const OBADH_WORD_EMOJI_MAX_BYTES: usize = 769;
+const OBADH_WORD_EMOJI_MAX_BYTES: usize = 770;
 
 fn empty_or(bytes: &[u8], parse: impl FnOnce(&mut Reader)) {
     if bytes.is_empty() {
@@ -608,7 +612,7 @@ fuzz_target!(|data: &[u8]| {
                     );
                     empty(
                         &mut |o, c, s| obadh_model_word_emoji(ptr::null(), a, 1, o, c, s),
-                        &[0],
+                        &[0, 0],
                         true,
                     );
                     assert_eq!(obadh_model_frequency(ptr::null(), a, 1), 0);
@@ -676,7 +680,7 @@ fuzz_target!(|data: &[u8]| {
                     let (p, n) = span(&word, choice);
                     let (out, status) =
                         write(|o, c, s| obadh_model_word_emoji(model, p, n, o, c, s));
-                    if ok_or_empty(&out, status, &[0]) {
+                    if ok_or_empty(&out, status, &[0, 0]) {
                         word_emoji_record(&out);
                     }
                 }
@@ -700,7 +704,7 @@ fuzz_target!(|data: &[u8]| {
                     let part = obadh_model_part_status(m, 4);
                     assert!(part == 0 || part == 9, "word emoji part {part}");
                     assert_eq!(parts >> 4 & 1 == 1, part == 0);
-                    for word in ["বাংলা", "ভালো", "আমি", "বা", "x"] {
+                    for word in ["বাংলা", "ভালো", "আমি", "বা", "x", "আজ শুভ কামনা", "শুভ জন্মদিন।"] {
                         let (out, status) = write(|o, c, s| {
                             obadh_model_word_emoji(m, word.as_ptr(), word.len(), o, c, s)
                         });

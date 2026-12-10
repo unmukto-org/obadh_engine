@@ -260,12 +260,13 @@ def main():
         elif op == "frequency":
             res = str(model_frequency(models[o["model"]], *utf8(o["word"])))
         elif op == "word_emoji":
-            b, st = call(model_word_emoji, models[o["model"]], *utf8(text(o["word"])))
+            b, st = call(model_word_emoji, models[o["model"]], *utf8(text(o["text"])))
             if st == "Ok":
-                r, res = Reader(b), []
+                r = Reader(b)
+                res = {"words": r.take("B"), "emoji": []}
                 for _ in range(r.take("B")):
                     n = r.take("B")
-                    res.append(b[r.at:r.at + n].decode("utf-8"))
+                    res["emoji"].append(b[r.at:r.at + n].decode("utf-8"))
                     r.at += n
                 r.end()
             else:

@@ -94,13 +94,17 @@ pub fn ranker(binding: Binding) -> Vec<u8> {
     pack(&trees, binding, &calibration).unwrap()
 }
 
-/// Emoji for a few typeable words: one, two and three emoji, a ZWJ sequence, a flag.
+/// Emoji for a few typeable words and phrases: one, two and three emoji, a ZWJ sequence, a flag,
+/// and two phrases beside the word they start with.
 pub fn word_emoji() -> Vec<u8> {
     obadh_engine::emoji::layout(&[
         ("বাংলা", &["🇧🇩"]),
         ("ভালো", &["👍", "😊"]),
         ("আমি", &["🙋", "🙋‍♂️", "🙋‍♀️"]),
         ("বা", &["❤️"]),
+        ("শুভ", &["✨"]),
+        ("শুভ কামনা", &["🍀"]),
+        ("শুভ জন্মদিন", &["🎂", "🎉"]),
     ])
 }
 

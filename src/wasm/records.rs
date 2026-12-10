@@ -6,7 +6,7 @@ use js_sys::{Array, Object, Reflect};
 use wasm_bindgen::prelude::*;
 
 use crate::api::RANK_RANKER_BOUND_ELSEWHERE;
-use crate::api::{RankResponse, RANK_NO_MODEL, RANK_NO_RANKER, RANK_PROBABILITIES};
+use crate::api::{RankResponse, WordEmojiMatch, RANK_NO_MODEL, RANK_NO_RANKER, RANK_PROBABILITIES};
 use crate::autocorrect::Smiley;
 use crate::bundle::Parts;
 use crate::rank::Evidence;
@@ -50,6 +50,14 @@ export interface Smiley {
   emoji: string | null;
   /** A longer smiley starts with the token. */
   longer: boolean;
+}
+
+/** The emoji for the words before the caret. */
+export interface WordEmoji {
+  /** The words the matched key covers: 0 when nothing matched, otherwise 1 to 3. */
+  words: number;
+  /** Best first, at most three. */
+  emoji: string[];
 }
 
 /** One correction from the generator, with its evidence. */
@@ -175,6 +183,11 @@ pub(crate) fn smiley(s: &Smiley) -> JsValue {
         ("emoji", s.emoji.map_or(JsValue::NULL, JsValue::from_str)),
         ("longer", s.longer.into()),
     ])
+}
+
+pub(crate) fn word_emoji(m: &WordEmojiMatch) -> JsValue {
+    let emoji: Array = m.emoji.iter().map(|e| JsValue::from_str(e)).collect();
+    object(&[("words", (m.words as u32).into()), ("emoji", emoji.into())])
 }
 
 pub(crate) fn ranking(r: &RankResponse) -> JsValue {

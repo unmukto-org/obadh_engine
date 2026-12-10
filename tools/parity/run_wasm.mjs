@@ -187,7 +187,7 @@ ops.forEach((o, i) => {
       res = attempt(() => models[o.model].frequency(o.word).toString(), "0");
       break;
     case "word_emoji":
-      res = attempt(() => models[o.model].wordEmoji(text(o.word)));
+      res = attempt(() => models[o.model].wordEmoji(text(o.text)));
       break;
     case "smiley":
       res = attempt(() => m.smiley(o.keys, o.mode));

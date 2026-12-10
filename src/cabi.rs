@@ -343,14 +343,17 @@ pub unsafe extern "C" fn obadh_model_frequency(
     })
 }
 
-/// The emoji for a typed Bangla word, best first: `[u8 count]` (0 to 3), then per emoji `[u8
-/// length]` and its UTF-8; at most 769 bytes. A word with none, or a model without the word emoji
-/// file, is an empty list with status 0.
+/// The emoji for the words that end `text`, the text before the caret or its last words, best
+/// first: `[u8 words]` (the words the matched key covers, 0 when none matched), `[u8 count]` (0 to
+/// 3), then per emoji `[u8 length]` and its UTF-8; at most 770 bytes. Of the last three words the
+/// longest key wins; a word is a run of letters, combining marks and joiners, and any other
+/// character ends the phrase. No match, or a model without the word emoji file, is the empty
+/// answer with status 0. `text` is at most 4,096 bytes.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_model_word_emoji(
     model: *const ObadhModel,
-    word: *const u8,
-    word_len: usize,
+    text_ptr: *const u8,
+    text_len: usize,
     out: *mut u8,
     cap: usize,
     status: *mut u32,
@@ -358,8 +361,8 @@ pub unsafe extern "C" fn obadh_model_word_emoji(
     guard(0, || {
         let result = (|| {
             let m = model.as_ref().ok_or(Status::NullHandle)?;
-            let list = api::word_emoji(&m.bundle, text(word, word_len)?)?;
-            Ok(api::pack_word_emoji(&list))
+            let found = api::word_emoji(&m.bundle, text(text_ptr, text_len)?)?;
+            Ok(api::pack_word_emoji(&found))
         })();
         reply(result, &api::EMPTY_WORD_EMOJI, out, cap, status)
     })
@@ -1012,7 +1015,7 @@ mod tests {
         std::fs::write(dir.join(bundle::LEXICON), fst_bytes(&[("রাগ", 10)])).unwrap();
         std::fs::write(
             dir.join(bundle::WORD_EMOJI),
-            crate::emoji::layout(&[("রাগ", &["😠", "😡"])]),
+            crate::emoji::layout(&[("রাগ", &["😠", "😡"]), ("শুভ", &["✨"]), ("শুভ কামনা", &["🍀"])]),
         )
         .unwrap();
         let path = dir.to_str().unwrap();
@@ -1021,13 +1024,26 @@ mod tests {
         assert!(!model.is_null());
         assert_eq!(parts & (1 << 4), 1 << 4);
         assert_eq!(unsafe { obadh_model_part_status(model, 4) }, 0);
-        let both = [&[2u8, 4][..], "😠".as_bytes(), &[4], "😡".as_bytes()].concat();
+        let both = [&[1u8, 2, 4][..], "😠".as_bytes(), &[4], "😡".as_bytes()].concat();
+        let none = api::EMPTY_WORD_EMOJI.to_vec();
         assert_eq!(lookup(model, "রাগ".as_bytes()), (both.clone(), 0));
-        assert_eq!(lookup(model, " রা\u{200D}গ ".as_bytes()), (both, 0));
-        assert_eq!(lookup(model, "হাসি".as_bytes()), (vec![0], 0));
-        assert_eq!(lookup(model, &[0xFF]), (vec![0], 3));
-        assert_eq!(lookup(model, "a".repeat(65).as_bytes()), (vec![0], 5));
-        assert_eq!(lookup(ptr::null(), "রাগ".as_bytes()), (vec![0], 1));
+        assert_eq!(lookup(model, " রা\u{200D}গ ".as_bytes()), (both.clone(), 0));
+        assert_eq!(lookup(model, "আমার রাগ".as_bytes()), (both, 0));
+        let clover = [&[2u8, 1, 4][..], "🍀".as_bytes()].concat();
+        assert_eq!(lookup(model, "আজ শুভ কামনা".as_bytes()), (clover, 0));
+        let sparkle = [&[1u8, 1, 3][..], "✨".as_bytes()].concat();
+        assert_eq!(lookup(model, "কামনা। শুভ".as_bytes()), (sparkle, 0));
+        assert_eq!(lookup(model, "হাসি".as_bytes()), (none.clone(), 0));
+        assert_eq!(lookup(model, &[0xFF]), (none.clone(), 3));
+        assert_eq!(
+            lookup(model, "a".repeat(4096).as_bytes()),
+            (none.clone(), 0)
+        );
+        assert_eq!(
+            lookup(model, "a".repeat(4097).as_bytes()),
+            (none.clone(), 5)
+        );
+        assert_eq!(lookup(ptr::null(), "রাগ".as_bytes()), (none.clone(), 1));
         unsafe { obadh_model_free(model) };
 
         // Without the file: a successful empty list, and the part reports why.
@@ -1035,7 +1051,7 @@ mod tests {
         let model = unsafe { obadh_model_open(path.as_ptr(), path.len(), &mut status, &mut parts) };
         assert_eq!(parts & (1 << 4), 0);
         assert_eq!(unsafe { obadh_model_part_status(model, 4) }, 17);
-        assert_eq!(lookup(model, "রাগ".as_bytes()), (vec![0], 0));
+        assert_eq!(lookup(model, "রাগ".as_bytes()), (none, 0));
         unsafe { obadh_model_free(model) };
         std::fs::remove_dir_all(&dir).unwrap();
     }

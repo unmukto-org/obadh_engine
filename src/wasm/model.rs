@@ -105,15 +105,16 @@ impl Model {
         Ok(records::strings(&list))
     }
 
-    /// The emoji for a typed Bangla word, best first; empty when it has none or the model has no
-    /// word emoji file.
-    #[wasm_bindgen(js_name = wordEmoji, unchecked_return_type = "string[]")]
+    /// The emoji for the words that end `before`, the text before the caret or its last words: of
+    /// the last three words the longest key wins. `words` is 0 when nothing matched or the model
+    /// has no word emoji file.
+    #[wasm_bindgen(js_name = wordEmoji, unchecked_return_type = "WordEmoji")]
     pub fn word_emoji(
         &self,
-        #[wasm_bindgen(unchecked_param_type = "string")] word: JsValue,
-    ) -> Result<js_sys::Array> {
-        let list = api::word_emoji(&self.bundle, &text(&word)?).or_throw()?;
-        Ok(list.into_iter().map(JsValue::from_str).collect())
+        #[wasm_bindgen(unchecked_param_type = "string")] before: JsValue,
+    ) -> Result<JsValue> {
+        let found = api::word_emoji(&self.bundle, &text(&before)?).or_throw()?;
+        Ok(records::word_emoji(&found))
     }
 
     /// The lexicon frequency of a word in host spelling; `0n` when it is not a lexicon word.

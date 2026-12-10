@@ -50,10 +50,10 @@ pub const SMILEY_EXACT: u8 = 1;
 pub const SMILEY_LONGER: u8 = 1 << 1;
 /// The longest smiley record: flags, length and the longest emoji in the table (6 bytes).
 pub const MAX_SMILEY_BYTES: usize = 8;
-/// The longest word emoji record: a count and three emoji of at most 255 bytes, each after its
-/// length byte.
+/// The longest word emoji record: the words matched, a count, and three emoji of at most 255
+/// bytes, each after its length byte.
 pub const MAX_WORD_EMOJI_BYTES: usize =
-    1 + crate::emoji::MAX_EMOJI * (1 + crate::emoji::MAX_EMOJI_BYTES);
+    2 + crate::emoji::MAX_EMOJI * (1 + crate::emoji::MAX_EMOJI_BYTES);
 
 /// The committed text the engine reads: at most the last [`MAX_COMMITTED_BYTES`]. A start inside
 /// a UTF-8 sequence moves to the next character; a start right after whitespace keeps the first
@@ -111,13 +111,30 @@ pub fn smiley(keys: &str, mode: u32) -> Result<Smiley, Status> {
     Ok(crate::autocorrect::smiley(keys, mode))
 }
 
-/// The emoji for a typed Bangla word, best first; empty for a word with none or a model without
-/// the word emoji file.
-pub fn word_emoji<'b>(bundle: &'b Bundle, word: &str) -> Result<Vec<&'b str>, Status> {
-    let word = preedit(word)?;
+/// The emoji for the words that end a text: how many words the matched key covers (0 when none
+/// matched) and its emoji, best first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WordEmojiMatch<'b> {
+    pub words: usize,
+    pub emoji: Vec<&'b str>,
+}
+
+/// The emoji for the words that end `text`, the text before the caret or its last words (design
+/// emoji-1.0, section 3): of the last three words the longest key wins. No match, or a model
+/// without the word emoji file, is the empty answer. `text` is at most [`MAX_COMMITTED_BYTES`].
+pub fn word_emoji<'b>(bundle: &'b Bundle, text: &str) -> Result<WordEmojiMatch<'b>, Status> {
+    if text.len() > MAX_COMMITTED_BYTES {
+        return Err(Status::InputTooLong);
+    }
     Ok(bundle
         .word_emoji()
-        .map(|file| file.lookup(word).collect())
+        .map(|file| {
+            let (words, emoji) = file.lookup_phrase(text);
+            WordEmojiMatch {
+                words,
+                emoji: emoji.collect(),
+            }
+        })
         .unwrap_or_default())
 }
 
@@ -428,19 +445,21 @@ pub fn pack_smiley(s: &Smiley) -> Vec<u8> {
 /// Neither a smiley nor the start of one.
 pub const EMPTY_SMILEY: [u8; 2] = [0; 2];
 
-/// `[u8 count]` (0 to 3), then per emoji `[u8 length]` and its UTF-8.
-pub fn pack_word_emoji(list: &[&str]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(1 + list.iter().map(|e| 1 + e.len()).sum::<usize>());
-    out.push(list.len() as u8);
-    for e in list {
+/// `[u8 words]` (the words the matched key covers, 0 when none matched), `[u8 count]` (0 to 3),
+/// then per emoji `[u8 length]` and its UTF-8.
+pub fn pack_word_emoji(m: &WordEmojiMatch) -> Vec<u8> {
+    let mut out = Vec::with_capacity(2 + m.emoji.iter().map(|e| 1 + e.len()).sum::<usize>());
+    out.push(m.words as u8);
+    out.push(m.emoji.len() as u8);
+    for e in &m.emoji {
         out.push(e.len() as u8);
         out.extend_from_slice(e.as_bytes());
     }
     out
 }
 
-/// No emoji.
-pub const EMPTY_WORD_EMOJI: [u8; 1] = [0];
+/// No match.
+pub const EMPTY_WORD_EMOJI: [u8; 2] = [0; 2];
 
 /// The empty `rank` result: the header with no items.
 pub const EMPTY_RANK: [u8; 12] = [0; 12];
@@ -633,11 +652,56 @@ mod tests {
 
     #[test]
     fn word_emoji_records() {
-        assert_eq!(pack_word_emoji(&[]), EMPTY_WORD_EMOJI);
         assert_eq!(
-            pack_word_emoji(&["😠", "❤️"]),
-            [&[2u8, 4][..], "😠".as_bytes(), &[6], "❤️".as_bytes()].concat()
+            pack_word_emoji(&WordEmojiMatch::default()),
+            EMPTY_WORD_EMOJI
         );
-        assert_eq!(MAX_WORD_EMOJI_BYTES, 769);
+        let m = WordEmojiMatch {
+            words: 2,
+            emoji: vec!["😠", "❤️"],
+        };
+        assert_eq!(
+            pack_word_emoji(&m),
+            [&[2u8, 2, 4][..], "😠".as_bytes(), &[6], "❤️".as_bytes()].concat()
+        );
+        assert_eq!(MAX_WORD_EMOJI_BYTES, 770);
+    }
+
+    fn emoji_bundle(file: Option<Vec<u8>>) -> Bundle {
+        use crate::bundle::{Input, Inputs};
+        use crate::generator::Bytes;
+        let mut lexicon = fst::MapBuilder::memory();
+        lexicon.insert("শুভ", 10).unwrap();
+        let input = |b: Option<Vec<u8>>| b.map_or(Input::Missing, |b| Input::Bytes(Bytes::new(b)));
+        Bundle::load(Inputs {
+            lexicon: input(Some(lexicon.into_inner().unwrap())),
+            loanwords: Input::Missing,
+            transliteration: Input::Missing,
+            language_model: Input::Missing,
+            ranker: Input::Missing,
+            word_emoji: input(file),
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn word_emoji_answers_for_the_words_before_the_caret() {
+        let file = crate::emoji::layout(&[("শুভ", &["✨"]), ("শুভ কামনা", &["🍀"])]);
+        let bundle = emoji_bundle(Some(file));
+        let found = |text: &str| word_emoji(&bundle, text).map(|m| (m.words, m.emoji));
+        assert_eq!(found("আজ শুভ কামনা"), Ok((2, vec!["🍀"])));
+        assert_eq!(found("কামনা। শুভ"), Ok((1, vec!["✨"])));
+        assert_eq!(found("শুভ কামনা।"), Ok((0, vec![])));
+        // The bound is the committed text's: 4,096 bytes, the last words read.
+        let long = format!("{}শুভ কামনা", "ক ".repeat((MAX_COMMITTED_BYTES - 25) / 4));
+        assert!(long.len() <= MAX_COMMITTED_BYTES);
+        assert_eq!(found(&long), Ok((2, vec!["🍀"])));
+        assert_eq!(
+            found(&"ক".repeat(MAX_COMMITTED_BYTES / 3 + 1)),
+            Err(Status::InputTooLong)
+        );
+        // A model without the file answers nothing.
+        let bare = emoji_bundle(None);
+        assert_eq!(word_emoji(&bare, "শুভ"), Ok(WordEmojiMatch::default()));
     }
 }

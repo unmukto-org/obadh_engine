@@ -164,7 +164,8 @@ def main() -> None:
             op("rank", s=session, committed=typing, keys=word[:k],
                mode=1 if rng.random() < 0.5 else 0, gate=rng.choice([1, 3, 8]))
         op("commit", keys=word)
-        op("word_emoji", model=rng.choice(["m0", "m1", "m4"]), word=literal)
+        op("word_emoji", model=rng.choice(["m0", "m1", "m4"]), text=literal)
+        op("word_emoji", model="m0", text=typing)
         op("suggest", s=session, committed=typing, keys="", limit=rng.choice([0, 1, 5, 8, 20]),
            now=1_000 + i)
         if rng.random() < 0.6:
@@ -218,9 +219,15 @@ def main() -> None:
     for word in ["বাংলা", "আমি", "ভালো", "বাংলাদেশ", "xyz", "", "ক", "আ" * 86]:
         op("alternatives", model="m0", word=word, limit=4)
         op("frequency", model="m0", word=word)
-        op("word_emoji", model="m0", word=word)
+        op("word_emoji", model="m0", text=word)
     for word in [" বাংলা\n", "আ\u200dমি", "\u200c", "ভালে\u09be"]:
-        op("word_emoji", model="m0", word=word)
+        op("word_emoji", model="m0", text=word)
+    # Phrases: the longest key of the last three words, stopped by punctuation and digits.
+    for text in ["শুভ কামনা", "আজ শুভ জন্মদিন", "শুভ", "শুভ। জন্মদিন", "শুভ জন্মদিন।",
+                 "৩ শুভ কামনা", "এক দুই তিন চার শুভ কামনা", "শুভ  কামনা\n", "শুভ \u200c কামনা",
+                 "শু\u200dভ জন্মদিন", "আমি " * 408 + "শুভ", "আমি " * 410 + "শুভ"]:
+        for m in ["m0", "m1", "m4"]:
+            op("word_emoji", model=m, text=text)
 
     # The personal store: protection, export, import, clear, receipts across a clear.
     for w in ["ভালো", "আমি", "কম্পিউটার", "xyz"]:

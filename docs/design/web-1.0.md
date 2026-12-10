@@ -45,7 +45,7 @@ A transport over `api`, as `cabi.rs` is. It adds no behaviour of its own.
   optional), each a `Uint8Array`, copied in. It calls `Bundle::load`, the loader the native
   directory open uses. An unknown name or a value that is not a `Uint8Array` is
   `InvalidArgument`. Also `parts()` (each part's status name), `fingerprint()`,
-  `detailed(keys, limit)`, `alternatives(word, limit)`, `frequency(word)`, `wordEmoji(word)`.
+  `detailed(keys, limit)`, `alternatives(word, limit)`, `frequency(word)`, `wordEmoji(text)`.
   The free function `smiley(keys, mode)` answers the smiley probe (docs/design/emoji-1.0.md).
 - `Personal`: `import(bytes, clearMarker, now)`, `export()`, `generation`, `clear(generation)`,
   `learn(model, committed, word, event, now)` returning the receipt, `learnWithoutModel(committed,
@@ -124,7 +124,7 @@ const obadh = await start({
 
 obadh.preview('bhalo');       // synchronous: exactly the literal rank returns
 obadh.smiley(':)');           // synchronous: { emoji, longer }
-await obadh.emoji('রাগ');     // word emoji, with the start option wordEmoji: true
+await obadh.wordEmoji('রাগ'); // word emoji, with the start option wordEmoji: true
 obadh.parts;                  // { lexicon, loanwords, transliteration, languageModel, ranker, wordEmoji }
 obadh.addEventListener('parts', ...);     // a part loaded or failed
 obadh.addEventListener('progress', ...);  // { file, loaded, total }

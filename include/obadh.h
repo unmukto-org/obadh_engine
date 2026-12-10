@@ -58,7 +58,7 @@ extern "C" {
 #define OBADH_ABI_VERSION 4
 /* The largest results of obadh_smiley and obadh_model_word_emoji. */
 #define OBADH_SMILEY_MAX_BYTES 8
-#define OBADH_WORD_EMOJI_MAX_BYTES 769
+#define OBADH_WORD_EMOJI_MAX_BYTES 770
 
 /* Opaque handles. */
 typedef struct ObadhEngine ObadhEngine;
@@ -108,10 +108,14 @@ size_t obadh_model_detailed(const ObadhModel *model, const uint8_t *keys, size_t
 size_t obadh_model_alternatives(const ObadhModel *model, const uint8_t *word, size_t word_len,
                                 uint32_t limit, uint8_t *out, size_t cap);
 uint64_t obadh_model_frequency(const ObadhModel *model, const uint8_t *word, size_t word_len);
-/* The emoji for a typed Bangla word (normalized: ZWJ and ZWNJ removed, NFC,
- * trimmed), best first: [u8 count] (0-3), then per emoji [u8 len][utf8].
- * No emoji, or no bn_emoji.bin: an empty list with status 0. */
-size_t obadh_model_word_emoji(const ObadhModel *model, const uint8_t *word, size_t word_len,
+/* The emoji for the words that end text (the text before the caret, or its
+ * last words; at most 4096 bytes). A word is a run of letters, combining marks
+ * and joiners; other characters end the phrase. Of the last three words the
+ * longest key wins (three, then two, then one), after normalization (ZWJ and
+ * ZWNJ removed, NFC). [u8 words] (the words the key covers, 0 when none
+ * matched), [u8 count] (0-3), then per emoji [u8 len][utf8], best first. No
+ * match, or no bn_emoji.bin: the empty answer with status 0. */
+size_t obadh_model_word_emoji(const ObadhModel *model, const uint8_t *text, size_t text_len,
                               uint8_t *out, size_t cap, uint32_t *status);
 /* Is this whole token, as typed, a smiley, and does a longer smiley start
  * with it? [u8 flags] (bit 0 exact, bit 1 longer), [u8 len], then the emoji

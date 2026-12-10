@@ -10,6 +10,7 @@ import {
   type NextWord,
   type Parts,
   type Ranking,
+  type WordEmoji,
   type WordScore,
 } from '../wasm/obadh.js';
 import { DEFAULT_MANIFEST } from './generated/manifest.js';
@@ -36,6 +37,7 @@ export type {
   Ranking,
   Smiley,
   StatusName,
+  WordEmoji,
   WordScore,
 } from '../wasm/obadh.js';
 
@@ -242,11 +244,14 @@ export class Obadh extends EventTarget {
   }
 
   /**
-   * The emoji for a typed Bangla word, best first (at most three); empty when it has none or the
-   * word emoji file is not loaded (`wordEmoji` in the start options).
+   * The emoji for the words that end `text`, the text before the caret or its last words: of the
+   * last three words the longest phrase with emoji wins, so `'আজ শুভ জন্মদিন'` answers for শুভ
+   * জন্মদিন before জন্মদিন. Punctuation and digits end a phrase. `words` is how many words the
+   * match covers (0 when nothing matched or the word emoji file is not loaded, `wordEmoji` in the
+   * start options); `emoji` is best first, at most three. At most 4,096 UTF-8 bytes.
    */
-  async emoji(word: string): Promise<string[]> {
-    return (await this.call({ op: 'wordEmoji', word })).value as string[];
+  async wordEmoji(text: string): Promise<WordEmoji> {
+    return (await this.call({ op: 'wordEmoji', text })).value as WordEmoji;
   }
 
   /** A word's lexicon frequency; `0n` when it is not a lexicon word. */

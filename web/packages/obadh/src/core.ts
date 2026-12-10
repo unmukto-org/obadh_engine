@@ -85,7 +85,7 @@ export class Core {
       case 'frequency':
         return { value: this.model ? this.model.frequency(r.word) : 0n };
       case 'wordEmoji':
-        return { value: this.model ? this.model.wordEmoji(r.word) : [] };
+        return { value: this.model ? this.model.wordEmoji(r.text) : { words: 0, emoji: [] } };
     }
   }
 

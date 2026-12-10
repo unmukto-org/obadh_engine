@@ -164,20 +164,32 @@ fn smileys_are_plain_objects() {
     );
 }
 
+/// A word emoji record as (words, emoji).
+fn word_emoji(model: &Model, text: &str) -> (u32, Vec<String>) {
+    let record = model.word_emoji(s(text)).unwrap();
+    let emoji = Array::from(&get(&record, "emoji"));
+    let emoji = emoji.iter().map(|v| v.as_string().unwrap()).collect();
+    (get(&record, "words").as_f64().unwrap() as u32, emoji)
+}
+
 #[wasm_bindgen_test]
-fn word_emoji_are_a_string_array() {
+fn word_emoji_are_a_record() {
     let model = full();
-    let list = model.word_emoji(s(" আ\u{200D}মি ")).unwrap();
-    let list: Vec<String> = list.iter().map(|v| v.as_string().unwrap()).collect();
-    assert_eq!(list, ["🙋", "🙋‍♂️", "🙋‍♀️"]);
-    assert_eq!(model.word_emoji(s("xyz")).unwrap().length(), 0);
+    let all = |list: &[&str]| list.iter().map(|e| e.to_string()).collect::<Vec<_>>();
     assert_eq!(
-        status(model.word_emoji(s(&"a".repeat(65)))),
+        word_emoji(&model, " আ\u{200D}মি "),
+        (1, all(&["🙋", "🙋‍♂️", "🙋‍♀️"]))
+    );
+    assert_eq!(word_emoji(&model, "আজ শুভ জন্মদিন"), (2, all(&["🎂", "🎉"])));
+    assert_eq!(word_emoji(&model, "জন্মদিন। শুভ"), (1, all(&["✨"])));
+    assert_eq!(word_emoji(&model, "xyz"), (0, vec![]));
+    assert_eq!(
+        status(model.word_emoji(s(&"a".repeat(4097)))),
         ("InputTooLong".into(), 5)
     );
     let lexicon = bundle::lexicon();
     let bare = Model::open(files(&[("bn.fst", &lexicon)])).unwrap();
-    assert_eq!(bare.word_emoji(s("আমি")).unwrap().length(), 0);
+    assert_eq!(word_emoji(&bare, "আমি"), (0, vec![]));
     assert_eq!(
         get(&bare.parts(), "wordEmoji").as_string().unwrap(),
         "NotSupplied"

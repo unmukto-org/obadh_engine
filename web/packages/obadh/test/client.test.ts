@@ -44,7 +44,7 @@ describe('start and tiers', () => {
     await plain.ready(1);
     expect(without.requests).not.toContain('bn_emoji.bin');
     expect(plain.parts?.wordEmoji).toBe('NotSupplied');
-    expect(await plain.emoji('আমি')).toEqual([]);
+    expect(await plain.wordEmoji('আমি')).toEqual({ words: 0, emoji: [] });
     await plain.dispose();
 
     const asked = serve(files);
@@ -52,9 +52,11 @@ describe('start and tiers', () => {
     await obadh.ready(1);
     expect(asked.requests).toContain('bn_emoji.bin');
     expect(obadh.parts?.wordEmoji).toBe('Ok');
-    expect(await obadh.emoji(' আমি ')).toEqual(['🙋', '🙋‍♂️', '🙋‍♀️']);
-    expect(await obadh.emoji('xyz')).toEqual([]);
-    await expect(obadh.emoji('a'.repeat(65))).rejects.toMatchObject({ name: 'InputTooLong' });
+    expect(await obadh.wordEmoji(' আমি ')).toEqual({ words: 1, emoji: ['🙋', '🙋‍♂️', '🙋‍♀️'] });
+    expect(await obadh.wordEmoji('আজ শুভ জন্মদিন')).toEqual({ words: 2, emoji: ['🎂', '🎉'] });
+    expect(await obadh.wordEmoji('জন্মদিন। শুভ')).toEqual({ words: 1, emoji: ['✨'] });
+    expect(await obadh.wordEmoji('xyz')).toEqual({ words: 0, emoji: [] });
+    await expect(obadh.wordEmoji('a'.repeat(4097))).rejects.toMatchObject({ name: 'InputTooLong' });
     await obadh.dispose();
   });
 
