@@ -190,10 +190,11 @@ fn signal_soup_never_leaks_roman_or_emits_a_malformed_sign() {
 #[test]
 fn explicit_hasant_extends_the_implicit_cluster_before_it() {
     check(&[
-        // kry / k,,ry / k,,r,,y all give ক্র্য today; kr,,y gives ক্র্য় (ya-phola on য়).
+        // kry, k,,ry and k,,r,,y give ক্র্য, and so does kr,,y: not ক্র্য় (a ya-phola on য়).
         ("kr,,y", "ক্র্য"),
         ("x,,y", "ক্স্য"),
-        // cchw / c,,chw give চ্ছ্ব; cch,,w gives চ্ছ্ওয় (hasant before an independent vowel).
+        // cchw and c,,chw give চ্ছ্ব, and so does cch,,w: not চ্ছ্ওয় (a hasant before an
+        // independent vowel).
         ("cch,,w", "চ্ছ্ব"),
         // kk,, gives ক্ক্, so one more k must give ক্ক্ক, not কক্ক.
         ("kk,,k", "ক্ক্ক"),
