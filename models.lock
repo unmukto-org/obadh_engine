@@ -8,8 +8,8 @@
 # file has one.
 #
 # name               source  sha256                                                            bytes
-bn.fst               -       8d38937763ed96ea8ed291fa6097899a324620f58bd89625d1f6609f1b634766  8847897
-en_bn_loanwords.fst  -       2d92cda223dfa405ff9f1e8e3f72051cf99be510b94fee5702395f0dfd20bf4a  93324
-translit.bin         -       f6eedb2621cc65946474e45c4497d0a3a092bacd879a95c614529beb09723a9f  3616795
-ranker.obrank        -       90ebbd8d91d8cbce807a73a7b26767cda18b207c749cb0cf5a172ac8f01dd112  93720
+bn.fst               hf:unmukto/obadh_engine@9c79819bec061a249ae9923dca904aa02df77e74/bn.fst 8d38937763ed96ea8ed291fa6097899a324620f58bd89625d1f6609f1b634766  8847897
+en_bn_loanwords.fst  hf:unmukto/obadh_engine@9c79819bec061a249ae9923dca904aa02df77e74/en_bn_loanwords.fst 2d92cda223dfa405ff9f1e8e3f72051cf99be510b94fee5702395f0dfd20bf4a  93324
+translit.bin         hf:unmukto/obadh_engine@9c79819bec061a249ae9923dca904aa02df77e74/translit.bin f6eedb2621cc65946474e45c4497d0a3a092bacd879a95c614529beb09723a9f  3616795
+ranker.obrank        hf:unmukto/obadh_engine@9c79819bec061a249ae9923dca904aa02df77e74/ranker.obrank 90ebbd8d91d8cbce807a73a7b26767cda18b207c749cb0cf5a172ac8f01dd112  93720
 obadh-lm.obnlm       hf:unmukto/obadh-lm@925e6a98c2a4cfff4963b929962a05a04b0b0051/obadh-lm.obnlm c810529fe6f5c462ff5e45da19d5ca972492cd427162a095f2ade0455fec1b44  31072704
