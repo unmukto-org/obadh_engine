@@ -465,8 +465,8 @@ storage only when the user chooses to keep Obadh offline.
 - Retire, each only after its replacement works: archive `obadh_autosuggest_dataset` (the engine
   reads no n-gram files; the lab can still read its sentences from the archive) and
   `obadh_autocorrect_dataset` (once its built files are on Hugging Face; the sources of the shipped
-  lexicon stay readable there as its provenance). Archiving ends their Git LFS use. The owner
-  deletes `obadh-stickers`, which no app uses.
+  lexicon stay readable there as its provenance). Archiving ends their Git LFS use. `obadh-stickers`,
+  which no app used, is deleted.
 - New: the GitHub repository `obadh-lm` (its code is ready) and the Hugging Face repositories
   `unmukto/obadh_engine`, `unmukto/obadh-lm` and `unmukto/obadh-speech`. The voice model's GitHub
   release stays until no app in use downloads from it.
@@ -488,4 +488,4 @@ Made by the owner on 2026-12-10:
    trusted publisher, the Hugging Face repositories, the engine's Pages redirect.
 7. The live playground stays as it is until the website page replaces it.
 8. Archive `obadh_autosuggest_dataset` and `obadh_autocorrect_dataset`, retire the engine's Pages
-   playground, and delete `obadh-stickers` (the owner does the deletion).
+   playground, and delete `obadh-stickers` (done 2026-12-10).
