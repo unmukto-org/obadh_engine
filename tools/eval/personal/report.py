@@ -5,6 +5,9 @@
   report.py counts.jsonl [--top 15] [--sort bar2]          one schedule, best configurations
   report.py --select steady.jsonl daily.jsonl weekly.jsonl  the selection rule over schedules
 
+Configuration names end in -s1 (sentence starts read their evidence) or -s0 (the twin that keeps
+them cold), so every configuration has its prespecified comparator for the sentence-start slice.
+
 Deltas are against cold over the same positions, token-weighted (every position counts once) and
 writer-weighted (every writer counts once), with 95% intervals from a bootstrap over writers.
 """
@@ -32,9 +35,12 @@ class Run:
             for s, c in d["slices"].items():
                 g[s] = g[s] + np.array(c, dtype=float)
             for k in ("rescued", "displaced", "new_slots", "new_hits", "stale_slots", "new_positions",
-                      "topic_stale", "oracle"):
+                      "topic_stale", "echo_slots", "echo_fields", "wrong_repeat", "wrong_repeat_fields",
+                      "top_new"):
                 v = np.array(d.get(k, []), dtype=float)
                 g[k] = g[k] + np.pad(v, (0, 5 - len(v)))
+            for s, v in d.get("diag", {}).items():  # [wrong top_new, echo at 2, 5, wrong repeat at 2, 5]
+                g["diag:" + s] = g["diag:" + s] + np.array(v, dtype=float)
             g["stale_first"] = g["stale_first"] + np.array([d.get("stale_first", 0), 0, 0, 0, 0], dtype=float)
             for s, m in d.get("moves", {}).items():  # [rescued at 2, displaced at 2, at 5, at 5]
                 g["moves:" + s] = g["moves:" + s] + np.pad(np.array(m, dtype=float), (0, 1))
@@ -105,10 +111,7 @@ def describe(r, c):
     print(f"  stale first slot {r.pct(c, 'stale_first', 0):.2f} per 100 positions; after a topic change "
           f"{100 * r.t(c, 'topic_stale')[:, 0].sum() / max(nt, 1):.2f} stale slots at 2 per 100 positions "
           f"(n={int(nt)})")
-    o = r.t(c, "oracle").sum(0)
-    if o[0]:
-        print(f"  exact reference ({int(o[0])} sampled): top-5 order differs {100 * o[1] / o[0]:.2f}%, set "
-              f"differs {100 * o[2] / o[0]:.2f}%, next word lost at 2: {int(o[3])}, at 5: {int(o[4])}")
+    diagnostics(r, c)
     for s in GUARDS:
         t = r.t("cold", s)
         if t[:, 0].sum():
@@ -132,6 +135,57 @@ def describe(r, c):
             print(f"    {kind:9} writers={len(k.groups):4} n={int(k.n()):7}  bar2 {fmt(k.delta(c, 'all', 'bar2'))}  "
                   f"bar5 {fmt(k.delta(c, 'all', 'bar5'))}  displaced at 2 {k.pct(c, 'displaced', 0):.2f}% "
                   f"at 5 {k.pct(c, 'displaced', 1):.2f}%")
+
+
+DIAG = ["all", "ctx0", "ctx_once", "early", "ctx_heavy", "after_topic", "after_gap"]
+
+
+def diagnostics(r, c):
+    """Wrong exposure (fixed before evaluation): first slots the cold five did not hold that were not
+    the next word; new slots whose word is not in the actual continuation (echo); slots holding a
+    word typed earlier that is not in the continuation (wrong repeats, against cold's own); fields
+    with any, per 100 fields. Per 1,000 positions of each slice."""
+    fields = r.n("ctx0")
+    tn = r.t(c, "top_new").sum(0)
+    ef, wf, cf = r.t(c, "echo_fields").sum(0), r.t(c, "wrong_repeat_fields").sum(0), \
+        r.t("cold", "wrong_repeat_fields").sum(0)
+    print(f"  first slot outside the cold five {100 * tn[0] / max(r.n(), 1):.2f} per 100 positions, wrong "
+          f"{100 * tn[1] / max(r.n(), 1):.2f}; fields with an echo at 2 {100 * ef[0] / max(fields, 1):.1f}%, "
+          f"at 5 {100 * ef[1] / max(fields, 1):.1f}%; with a wrong repeat at 2 {100 * wf[0] / max(fields, 1):.1f}% "
+          f"(cold {100 * cf[0] / max(fields, 1):.1f}%), at 5 {100 * wf[1] / max(fields, 1):.1f}% "
+          f"(cold {100 * cf[1] / max(fields, 1):.1f}%)")
+    per = r.t(c, "echo_slots")[:, 0]
+    top = np.sort(per)[::-1][: max(1, len(per) // 10)].sum()
+    print(f"  echo at 2 by writer: {int((per > 0).sum())} of {len(per)} writers have one; the tenth with the "
+          f"most hold {100 * top / max(per.sum(), 1):.0f}% of them")
+    print("  per 1,000 positions: wrong new first slot, echo at 2/5, wrong repeat at 2/5 (cold's)")
+    for s in DIAG:
+        ns = r.n(s)
+        if not ns:
+            continue
+        d, k = r.t(c, "diag:" + s).sum(0), r.t("cold", "diag:" + s).sum(0)
+        print(f"    {s:12} n={int(ns):7}  {1000 * d[0] / ns:5.1f}  {1000 * d[1] / ns:5.1f}/{1000 * d[2] / ns:5.1f}  "
+              f"{1000 * d[3] / ns:6.1f}/{1000 * d[4] / ns:6.1f} ({1000 * k[3] / ns:6.1f}/{1000 * k[4] / ns:6.1f})")
+
+
+def openers(runs, c):
+    """The sentence start as its own slice: the configuration, and its twin that keeps sentence
+    starts cold (the prespecified comparator), against cold and against each other."""
+    twin = {"-s1": c[:-3] + "-s0", "-s0": c[:-3] + "-s1"}.get(c[-3:])
+    print(f"\nsentence starts (ctx0) for {c}" + (f", against its twin {twin}" if twin else ""))
+    for i, r in enumerate(runs):
+        n = r.n("ctx0")
+        moves = r.t(c, "moves:ctx0").sum(0)
+        line = (f"  schedule {i}: n={int(n)}  bar2 {fmt(r.delta(c, 'ctx0', 'bar2'))}  bar5 "
+                f"{fmt(r.delta(c, 'ctx0', 'bar5'))}  displaced at 2 {100 * moves[1] / max(n, 1):.2f}% "
+                f"at 5 {100 * moves[3] / max(n, 1):.2f}%")
+        if twin and twin in r.rows:
+            t, u = r.t(c, "ctx0"), r.t(twin, "ctx0")
+            d = t[:, 2] - u[:, 2]
+            b = d[r.boot].sum(1) / np.maximum(u[:, 0][r.boot].sum(1), 1)
+            line += (f"; bar2 against the twin {100 * d.sum() / max(u[:, 0].sum(), 1):+.2f} "
+                     f"[{100 * np.percentile(b, 2.5):+.2f},{100 * np.percentile(b, 97.5):+.2f}]")
+        print(line)
 
 
 def frontier(runs):
@@ -205,6 +259,7 @@ def main():
     print(f"{len(ties)} not resolved worse than the best; selected (fewest new slots at 2): {pick}")
     for r in runs:
         describe(r, pick)
+    openers(runs, pick)
 
 
 if __name__ == "__main__":

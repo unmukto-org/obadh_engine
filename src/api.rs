@@ -8,7 +8,7 @@ use crate::autocorrect::{Smiley, SMILEY_BANGLA_DIGITS};
 use crate::bundle::{Bundle, Status};
 use crate::generator::{engine_keys, DEPTH};
 use crate::neural_text;
-use crate::personal::{Event, ImportError, Personal, Unlearn};
+use crate::personal::{self, Event, ImportError, Personal, Unlearn};
 use crate::rank::{self, Evidence, Proposals};
 use crate::safety;
 use crate::session::Session;
@@ -254,10 +254,13 @@ pub fn next_words(
         return Err(Status::UnsupportedMode);
     }
     let limit = (limit as usize).min(MAX_SLOTS);
-    Ok(suggest::next_words(
+    let window = committed_window(committed);
+    let context = personal::context_key(window, window.len() == committed.len());
+    Ok(suggest::next_words_in(
         session,
         personal,
-        committed_window(committed),
+        window,
+        context.as_deref(),
         now,
         limit,
     ))
@@ -345,8 +348,10 @@ pub fn learn(
 ) -> Result<u64, Status> {
     let event = Event::from_code(event).ok_or(Status::UnknownEvent)?;
     let in_lexicon = bundle.is_none_or(|b| b.generator().frequency(word) > 0);
+    let window = committed_window(committed);
+    let context = personal::context_key(window, window.len() == committed.len());
     Ok(personal
-        .learn(committed_window(committed), word, event, in_lexicon, now)
+        .learn_in(context.as_deref(), word, event, in_lexicon, now)
         .unwrap_or(0))
 }
 

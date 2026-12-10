@@ -175,6 +175,18 @@ def main() -> None:
         if rng.random() < 0.2:
             op("sync", s=session, committed=typing)
 
+    # Next words with personal evidence after the context (design 5.2): words used often enough
+    # after one context, a word the model does not know, two spellings of one word, a sentence
+    # start, then the lists at several widths.
+    for k in range(40):
+        for committed, word in [("আমি ", "ভালো"), ("আমি ", "মিতুলরানি"), ("", "আমি"),
+                                ("আমি ভালো। ", "তুমি"), ("তুমি ", "র\u200dযাব" if k % 2 else "রযাব")]:
+            op("learn", p="p0", model="m0", committed=committed, word=word, event=k % 3,
+               now=40_000 + k)
+    for committed in ["আমি ", "", "আমি ভালো। ", "তুমি ", "আমি ভালো আমি "]:
+        for limit in [2, 3, 5, 8]:
+            op("suggest", s="s0", committed=committed, keys="", limit=limit, now=40_100)
+
     # Fixed contexts: ranks, next words and scores, including the window cut.
     contexts = SENTENCES_BN + [long_committed(rng), long_committed(rng)]
     for ctx in contexts:

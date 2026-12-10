@@ -2,12 +2,11 @@
 //!
 //! Two separate things are kept per user:
 //!
-//! - **ranking evidence**: decayed counts of the words the user commits, alone and after the
-//!   previous word, forming a cache model `Q(w | previous)` (a bigram cache backed off to a unigram
-//!   cache with shrinkage) that is mixed with obadh-lm's probability:
-//!   `P(w | c) = (1 - a) P_LM(w | c) + a Q(w | previous)`, where the weight `a` grows with the
-//!   amount of recent evidence, so an empty or long-unused store leaves the model alone. A word
-//!   obadh-lm does not know gets probability from `Q` alone, never the model's unknown-word mass.
+//! - **ranking evidence**: decayed counts of the words the user commits, and of each word after
+//!   its context: the previous word of the sentence, or [`START`] for a sentence's first word.
+//!   Next-word suggestions merge a context's counts with obadh-lm's distribution for the same
+//!   sentence ([`ContextEvidence`], design 5.2); a context the user never typed leaves the model's
+//!   list exactly as it is.
 //! - **protection**: a user-control contract, separate from ranking. An explicit keep or an undo
 //!   protects a word at once; weak evidence accumulates only from typed-literal commits of words
 //!   the built-in lexicon lacks (three close uses cross the threshold). Evidence halves every 30
@@ -18,9 +17,9 @@
 //! decays anything nor breaks an undo. Reads at an earlier `now` read at the effective time.
 //!
 //! Words. Stored words keep their canonical spelling ([`safety::canonical_word`], invariant I7),
-//! joiners included, and must be Bangla words; the previous word of a pair is in the model's form
-//! ([`neural_text`]), since it is context, never shown. No word the safety list hides is learned
-//! or offered.
+//! joiners included, and must be Bangla words; a context is a previous word in the model's form
+//! ([`neural_text`]), since it is never shown, or [`START`]. No word the safety list hides is
+//! learned or offered.
 //!
 //! Undo. Every word, protection and pair entry has an identity (an incarnation number); a receipt
 //! removes what its event still contributes to the entries it changed, and nothing from an entry
@@ -114,56 +113,60 @@ const MAX_COUNT: f64 = 1e7;
 /// counters reach this, after some billions of years of typing, learns nothing more.
 const MAX_COUNTER: u64 = 1 << 47;
 
-/// Parameters of the cache model, fitted prequentially on held-out episodes (design 5.2). Valid
-/// by construction.
+/// Parameters of the next-word evidence (design 5.2), fitted prequentially on held-out episodes.
+/// Valid by construction.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CacheParams {
     half_life: f64,
-    mix: f64,
-    warmup: f64,
-    shrink: f64,
+    tau: f64,
+    floor: f64,
+    start: f64,
 }
 
 impl CacheParams {
-    /// Starting values, not fitted: design 5.2 selects the values the apps use.
+    /// The values design 5.2 selects on the fit writers.
     pub const DEFAULT: Self = Self {
-        half_life: 14.0 * 24.0 * 3600.0,
-        mix: 0.2,
-        warmup: 3.0,
-        shrink: 2.0,
+        half_life: 180.0 * 24.0 * 3600.0,
+        tau: 256.0,
+        floor: 1.5,
+        start: 0.0,
     };
 
-    /// `half_life` of ranking counts in seconds (at least a minute); the cache's largest weight
-    /// `mix` in [0, 1]; `warmup`, the decayed count at which the cache has half that weight
-    /// (0: full weight from the first word); `shrink`, the counts by which a bigram is shrunk
-    /// toward the unigram cache (positive).
-    pub fn new(half_life: f64, mix: f64, warmup: f64, shrink: f64) -> Option<Self> {
+    /// `half_life` of ranking counts in seconds (at least a minute); `tau`, the prior mass of
+    /// obadh-lm's distribution in a context (positive); `floor`, the decayed count a word needs
+    /// after a context before it counts there at all (positive); `start`, the prior mass at the
+    /// sentence start as a multiple of `tau` (0 keeps sentence starts cold).
+    pub fn new(half_life: f64, tau: f64, floor: f64, start: f64) -> Option<Self> {
         let ok = half_life.is_finite()
             && half_life >= 60.0
-            && (0.0..=1.0).contains(&mix)
-            && warmup.is_finite()
-            && warmup >= 0.0
-            && shrink.is_finite()
-            && shrink > 0.0;
+            && tau.is_finite()
+            && tau > 0.0
+            && floor.is_finite()
+            && floor > 0.0
+            && floor <= MAX_COUNT
+            && start.is_finite()
+            && start >= 0.0
+            && (tau * start).is_finite();
         ok.then_some(Self {
             half_life,
-            mix,
-            warmup,
-            shrink,
+            tau,
+            floor,
+            start,
         })
     }
 
     pub fn half_life(&self) -> f64 {
         self.half_life
     }
-    pub fn mix(&self) -> f64 {
-        self.mix
+    pub fn tau(&self) -> f64 {
+        self.tau
     }
-    pub fn warmup(&self) -> f64 {
-        self.warmup
+    pub fn floor(&self) -> f64 {
+        self.floor
     }
-    pub fn shrink(&self) -> f64 {
-        self.shrink
+    /// The prior mass at the sentence start as a multiple of `tau`; 0 keeps sentence starts cold.
+    pub fn start(&self) -> f64 {
+        self.start
     }
 }
 
@@ -171,6 +174,63 @@ impl Default for CacheParams {
     fn default() -> Self {
         Self::DEFAULT
     }
+}
+
+/// The context of a sentence's first word. No word can be it: words are Bangla.
+pub const START: &str = "<s>";
+
+/// The context the next word after `committed` is predicted and learned in: the last model word
+/// of the current sentence, [`START`] when the sentence has nothing in it yet, or `None` when the
+/// sentence's last word is not one a context can be (too long) or the sentence has text but no
+/// Bangla word (the start of a sentence written in another script is not a sentence start).
+///
+/// `committed` is the committed text before the cursor or a window of its tail; `whole` says
+/// whether it is all of it. A window that holds no sentence boundary does not show where its
+/// sentence starts, so an empty one is no context rather than [`START`].
+pub fn context_key(committed: &str, whole: bool) -> Option<String> {
+    let chars: Vec<char> = committed.chars().collect();
+    let boundary = (0..chars.len())
+        .rev()
+        .find(|&i| neural_text::is_boundary(&chars, i));
+    let sentence: String = chars[boundary.map_or(0, |i| i + 1)..].iter().collect();
+    if sentence.trim().is_empty() {
+        return (whole || boundary.is_some()).then(|| START.to_string());
+    }
+    neural_text::words(&sentence)
+        .pop()
+        .filter(|w| is_context_word(w))
+}
+
+/// Whether `word` is hidden after `context`.
+fn hidden_after(context: &str, word: &str) -> bool {
+    if context == START {
+        safety::is_suppressed(word)
+    } else {
+        safety::is_suppressed_after(context, word)
+    }
+}
+
+/// What the store holds after one context for next words (design 5.2): every word whose decayed
+/// count there reaches the floor, its spellings counted together by their model form, and the
+/// sum of those counts. A word below the floor counts for nothing, neither offered nor raised.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextEvidence {
+    /// `N`, the summed count of the words below (all of them, before any list is cut).
+    pub mass: f64,
+    /// `tau`, the prior mass of obadh-lm's distribution in this context ([`CacheParams`]).
+    pub tau: f64,
+    /// Most counted first (ties by model form).
+    pub words: Vec<ContextWord>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextWord {
+    /// The word in its model form, which identifies it.
+    pub key: String,
+    /// The spelling shown: the one counted most after the context.
+    pub text: String,
+    /// `n`, the count of all its spellings after the context.
+    pub count: f64,
 }
 
 fn decay(value: f64, from: u64, to: u64, half_life: f64) -> f64 {
@@ -292,8 +352,6 @@ pub struct Personal {
     words: HashMap<String, WordEntry>,
     contexts: HashMap<String, Context>,
     n_pairs: usize,
-    /// Sum of all word counts.
-    total: Decayed,
     receipts: VecDeque<Receipt>,
     next_receipt: u64,
     next_inc: u64,
@@ -347,7 +405,6 @@ impl Personal {
             words: HashMap::new(),
             contexts: HashMap::new(),
             n_pairs: 0,
-            total: Decayed::default(),
             receipts: VecDeque::new(),
             next_receipt: 1,
             next_inc: 1,
@@ -417,10 +474,10 @@ impl Personal {
         }
     }
 
-    /// Learn one committed word. `committed` is the text before it; `in_lexicon` says whether
-    /// the built-in lexicon has the word (weak protection evidence is only for words it lacks).
-    /// Returns a receipt for [`Personal::unlearn`], or `None` when nothing was learned (not a
-    /// Bangla word, too long, or hidden by the safety list).
+    /// Learn one committed word. `committed` is all the text before it; `in_lexicon` says
+    /// whether the built-in lexicon has the word (weak protection evidence is only for words it
+    /// lacks). Returns a receipt for [`Personal::unlearn`], or `None` when nothing was learned (not
+    /// a Bangla word, too long, or hidden by the safety list).
     pub fn learn(
         &mut self,
         committed: &str,
@@ -429,22 +486,35 @@ impl Personal {
         in_lexicon: bool,
         now: u64,
     ) -> Option<u64> {
+        let context = context_key(committed, true);
+        self.learn_in(context.as_deref(), word, event, in_lexicon, now)
+    }
+
+    /// [`Personal::learn`] in a context given by [`context_key`].
+    pub fn learn_in(
+        &mut self,
+        context: Option<&str>,
+        word: &str,
+        event: Event,
+        in_lexicon: bool,
+        now: u64,
+    ) -> Option<u64> {
         let word = storage_word(word).filter(|_| self.has_room())?;
-        let previous = neural_text::sentence_context(committed)
-            .pop()
-            .filter(|p| is_context_word(p) && !safety::is_suppressed_after(p, &word));
+        let previous = context
+            .filter(|p| *p == START || is_context_word(p))
+            .filter(|p| !hidden_after(p, &word))
+            .map(str::to_string);
         let t = self.advance(now);
         let h = self.params.half_life;
         let (count, protection) = (event.ranking(), event.protection(in_lexicon));
 
         self.insert_word(&word);
         let e = self.words.get_mut(&word).expect("inserted above");
-        let (added, whole_count) = e.count.add_capped(count, t, h);
+        let (_, whole_count) = e.count.add_capped(count, t, h);
         let (_, whole_protection) = e.protection.add_capped(protection, t, PROTECT_HALF_LIFE);
         // A receipt keeps only the parts that were added in full (0 matches no entry).
         let word_inc = if whole_count { e.inc } else { 0 };
         let prot_inc = if whole_protection { e.prot_inc } else { 0 };
-        self.total.adjust(added, t, h);
 
         let pair = match previous {
             Some(p) if count > 0.0 => {
@@ -517,11 +587,10 @@ impl Personal {
                 self.drop_pair(p, &r.word);
             }
         }
-        let mut removed = 0.0;
         let mut empty = false;
         if let Some(e) = self.words.get_mut(&r.word) {
             if e.inc == r.word_inc {
-                removed = e.count.adjust(-decay(r.count, r.at, t, h), t, h);
+                e.count.adjust(-decay(r.count, r.at, t, h), t, h);
             }
             if e.prot_inc == r.prot_inc {
                 let pr = decay(r.protection, r.at, t, PROTECT_HALF_LIFE);
@@ -529,7 +598,6 @@ impl Personal {
             }
             empty = e.count.value == 0.0 && e.protection.value == 0.0;
         }
-        self.total.adjust(removed, t, h);
         if empty {
             self.drop_word(&r.word);
         }
@@ -575,119 +643,56 @@ impl Personal {
         true
     }
 
-    /// The weight of the cache in the mixture, `a = mix * C / (C + warmup)` for the decayed count
-    /// `C`; 0 when the store holds no live ranking evidence (empty, cleared or long unused).
-    pub fn weight(&self, now: u64) -> f64 {
-        let t = self.clock.max(now);
-        let c = self.total.at(t, self.params.half_life);
-        if c <= EMPTY {
-            0.0
+    /// The evidence after `context` (from [`context_key`]) that next words read, or `None` when
+    /// there is none: next words then take the cold path. `None` too at [`START`] when the
+    /// parameters keep sentence starts cold.
+    pub fn evidence(&self, context: &str, now: u64) -> Option<ContextEvidence> {
+        let params = self.params;
+        let tau = if context == START {
+            params.tau * params.start
         } else {
-            self.params.mix * c / (c + self.params.warmup)
-        }
-    }
-
-    /// The cache probability `Q(word | previous)`; 0 for an empty store. `word` in its stored
-    /// (canonical) spelling, `previous` in the model's form.
-    pub fn probability(&self, previous: Option<&str>, word: &str, now: u64) -> f64 {
-        let (t, h) = (self.clock.max(now), self.params.half_life);
-        let total = self.total.at(t, h);
-        if total <= 0.0 {
-            return 0.0;
-        }
-        let unigram = self.words.get(word).map_or(0.0, |e| e.count.at(t, h)) / total;
-        let Some(ctx) = previous.and_then(|p| self.contexts.get(p)) else {
-            return unigram;
+            params.tau
         };
-        let pair = ctx.next.get(word).map_or(0.0, |pe| pe.count.at(t, h));
-        (pair + self.params.shrink * unigram) / (ctx.mass.at(t, h) + self.params.shrink)
-    }
-
-    /// The mixture with obadh-lm: `ln((1 - a) P_LM + a Q)`, where `lm` is the model's natural-log
-    /// probability (`None` for a word it does not know). With an empty store this is `lm`.
-    pub fn mix(&self, lm: Option<f32>, previous: Option<&str>, word: &str, now: u64) -> f32 {
-        if self.weight(now) == 0.0 {
-            return lm.unwrap_or(f32::NEG_INFINITY);
+        if tau == 0.0 {
+            return None;
         }
-        self.mix_with(lm, self.probability(previous, word, now), now)
-    }
-
-    /// [`Personal::mix`] with the cache probability `q` given, e.g. summed over the stored
-    /// spellings of one word.
-    pub fn mix_with(&self, lm: Option<f32>, q: f64, now: u64) -> f32 {
-        let a = self.weight(now);
-        if a == 0.0 {
-            return lm.unwrap_or(f32::NEG_INFINITY);
+        let ctx = self.contexts.get(context)?;
+        let (t, h) = (self.clock.max(now), params.half_life);
+        // Spellings of one word count together; the one counted most is shown.
+        let mut by_key: HashMap<String, (f64, &str, f64)> = HashMap::new();
+        for (w, pe) in &ctx.next {
+            if hidden_after(context, w) {
+                continue;
+            }
+            let n = pe.count.at(t, h);
+            if n <= EMPTY {
+                continue;
+            }
+            let key = neural_text::model_word(w).unwrap_or_else(|| w.clone());
+            let e = by_key.entry(key).or_insert((0.0, w.as_str(), 0.0));
+            e.0 += n;
+            if n > e.2 || (n == e.2 && w.as_str() < e.1) {
+                (e.1, e.2) = (w.as_str(), n);
+            }
         }
-        let p_lm = lm.map_or(0.0, |l| f64::from(l).libm_exp());
-        let p = (1.0 - a) * p_lm + a * q;
-        if p > 0.0 {
-            p.libm_ln() as f32
-        } else {
-            f32::NEG_INFINITY
-        }
-    }
-
-    /// The words the cache expects after `previous`, most likely first, with `Q`; never a word
-    /// the safety list hides there.
-    pub fn candidates(&self, previous: Option<&str>, now: u64, limit: usize) -> Vec<(String, f64)> {
-        self.candidates_looking(previous, now, limit, 8)
-    }
-
-    /// [`Personal::candidates`], first scoring `limit + extra` of the most counted words.
-    fn candidates_looking(
-        &self,
-        previous: Option<&str>,
-        now: u64,
-        limit: usize,
-        extra: usize,
-    ) -> Vec<(String, f64)> {
-        let (t, h) = (self.clock.max(now), self.params.half_life);
-        if limit == 0 || self.total.at(t, h) <= 0.0 {
-            return Vec::new();
-        }
-        let allowed = |w: &str| previous.is_none_or(|p| !safety::is_suppressed_after(p, w));
-        let ctx = previous.and_then(|p| self.contexts.get(p));
-        let in_ctx = |w: &str| ctx.is_some_and(|c| c.next.contains_key(w));
-        let better = |a: &(f64, &str), b: &(f64, &str)| b.0.total_cmp(&a.0).then(a.1.cmp(b.1));
-        // `Q` is a word's share of the counts, raised for the pairs seen after `previous`, so the
-        // best words are among those pairs and the words with the most counts: only those are
-        // scored. If the safety list hides too many of the latter, every word is.
-        let mut by_count: Vec<(f64, &str)> = self
-            .words
-            .iter()
-            .map(|(w, e)| (e.count.at(t, h), w.as_str()))
-            .filter(|x| x.0 > 0.0)
+        let mut words: Vec<ContextWord> = by_key
+            .into_iter()
+            .filter(|(_, (n, _, _))| *n >= params.floor)
+            .map(|(key, (count, text, _))| ContextWord {
+                key,
+                text: text.to_string(),
+                count,
+            })
             .collect();
-        let mut m = limit.saturating_add(extra).min(by_count.len());
-        loop {
-            if m < by_count.len() {
-                by_count.select_nth_unstable_by(m - 1, better);
-            }
-            let top = &by_count[..m];
-            let mut scored: Vec<(f64, &str)> = top
-                .iter()
-                .map(|x| x.1)
-                .chain(
-                    ctx.into_iter()
-                        .flat_map(|c| c.next.keys().map(String::as_str)),
-                )
-                .filter(|w| allowed(w))
-                .map(|w| (self.probability(previous, w, t), w))
-                .filter(|x| x.0 > 0.0)
-                .collect();
-            let outside = top.iter().filter(|x| !in_ctx(x.1) && allowed(x.1)).count();
-            if outside >= limit || m == by_count.len() {
-                scored.sort_by(better);
-                scored.dedup_by(|a, b| a.1 == b.1);
-                scored.truncate(limit);
-                return scored
-                    .into_iter()
-                    .map(|(q, w)| (w.to_string(), q))
-                    .collect();
-            }
-            m = by_count.len();
+        if words.is_empty() {
+            return None;
         }
+        words.sort_by(|a, b| b.count.total_cmp(&a.count).then_with(|| a.key.cmp(&b.key)));
+        Some(ContextEvidence {
+            mass: words.iter().map(|w| w.count).sum(),
+            tau,
+            words,
+        })
     }
 
     fn fits(&self, entries: usize, bytes: usize) -> bool {
@@ -763,7 +768,6 @@ impl Personal {
             return;
         };
         self.bytes -= word_bytes(word);
-        self.total.adjust(-e.count.at(t, h), t, h);
         if e.pairs > 0 {
             let previous: Vec<String> = self
                 .contexts
@@ -785,23 +789,18 @@ impl Personal {
     }
 
     /// Check every invariant the store keeps (also run on import, so linear in the store's
-    /// size): derived sums match their parts, every pair's word exists, counters agree, nothing
-    /// is after the clock, and `Q` sums to one (which the sums imply; checked directly for a
-    /// sample of contexts).
+    /// size): derived sums match their parts, every pair's word exists, counters agree, and
+    /// nothing is after the clock.
     ///
     /// Two properties hold in normal use but are not invariants: a word's count is at least the
     /// sum of its pairs, and a receipt takes no more than its entry holds. Both are compared with
     /// a rounding tolerance that does not survive later subtractions, so requiring them would let
     /// a store's own operations make it unloadable; nothing depends on them (unlearning stops at
-    /// zero, and `Q` is a distribution either way). The reference-ledger test checks exact values.
+    /// zero). The reference-ledger test checks exact values.
     #[doc(hidden)]
     pub fn check_invariants(&self) -> Result<(), &'static str> {
         let (t, h) = (self.clock, self.params.half_life);
         let close = |a: f64, b: f64| (a - b).abs() <= 1e-6 * (1.0 + a.abs().max(b.abs()));
-        let words: f64 = self.words.values().map(|e| e.count.at(t, h)).sum();
-        if !close(words, self.total.at(t, h)) {
-            return Err("total differs from the word counts");
-        }
         let mut into: HashMap<&str, u32> = HashMap::new();
         let mut n_pairs = 0;
         let mut bytes: usize = self.words.keys().map(|w| word_bytes(w)).sum();
@@ -838,15 +837,6 @@ impl Personal {
         }
         if !into.is_empty() {
             return Err("pair without its word");
-        }
-        if self.total.at(t, h) > 0.0 {
-            let sample = self.contexts.keys().take(4).map(|p| Some(p.as_str()));
-            for p in std::iter::once(None).chain(sample) {
-                let sum: f64 = self.words.keys().map(|w| self.probability(p, w, t)).sum();
-                if !close(sum, 1.0) {
-                    return Err("Q does not sum to one");
-                }
-            }
         }
         Ok(())
     }
@@ -1149,7 +1139,8 @@ impl Personal {
                 return Err(ImportError::Corrupt);
             }
             let s = std::str::from_utf8(&text[a..b]).map_err(|_| ImportError::Corrupt)?;
-            let (word, context) = (is_word_form(s), is_context_word(s));
+            // The sentence-start key is a context only, never a word.
+            let (word, context) = (is_word_form(s), s == START || is_context_word(s));
             if !(word || context) || strings.last().is_some_and(|p| p.s >= s) {
                 return Err(ImportError::Corrupt);
             }
@@ -1214,7 +1205,7 @@ impl Personal {
             if !inc_ok(inc) || count <= EMPTY {
                 return Err(ImportError::Corrupt);
             }
-            if hidden || safety::is_suppressed_after(prev, w) {
+            if hidden || hidden_after(prev, w) {
                 continue; // hidden since the store was saved
             }
             // A save writes a pair only with its word's ranking count.
@@ -1240,10 +1231,6 @@ impl Personal {
             p.bytes += pair_bytes(prev);
         }
         p.bytes += p.words.keys().map(|w| word_bytes(w)).sum::<usize>();
-        p.total = Decayed {
-            value: p.words.values().map(|e| e.count.value).sum(),
-            at: clock,
-        };
         let mut last = 0u64;
         for _ in 0..n_receipts {
             let id = r.u64()?;

@@ -416,6 +416,21 @@ fn the_personal_store_learns_unlearns_and_round_trips() {
         let now = 1_765_000_000;
         let (c, w) = ("আমি ", "ভালো");
         let mut st = u32::MAX;
+        // Enough uses after the context to outweigh the model's prior there (design 5.2).
+        for _ in 0..40 {
+            obadh_personal_learn(
+                p,
+                m,
+                c.as_ptr(),
+                c.len(),
+                w.as_ptr(),
+                w.len(),
+                0,
+                now,
+                &mut st,
+            );
+            assert_eq!(st, OK);
+        }
         let receipt = obadh_personal_learn(
             p,
             m,

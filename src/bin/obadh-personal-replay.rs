@@ -1,9 +1,9 @@
 //! Prequential replay of personal learning (design 5.2): every word is predicted before it is
-//! learned, by the engine's own next-word path, once for each cache configuration and once cold,
-//! over the same observations.
+//! learned, by the engine's own next-word path, once for each configuration and once cold, over
+//! the same observations.
 //!
-//!   obadh-personal-replay --model obadh-lm.obnlm --configs configs.json
-//!       [--threads N] [--oracle CONFIG --oracle-every N] < episodes.jsonl > counts.jsonl
+//!   obadh-personal-replay --model obadh-lm.obnlm --configs configs.json [--threads N]
+//!       < episodes.jsonl > counts.jsonl
 //!
 //! Each input line is one episode (one simulated user): {"id", "group" (the writer, for
 //! clustered intervals), "kind" ("author" or "document": how the writer is known), "fields":
@@ -13,14 +13,17 @@
 //! one ends.
 //!
 //! The shown list is a five-slot request; a two-slot bar is its first two (the engine guarantees
-//! it, and the replay checks it against real two- and five-slot requests as it goes).
+//! it, and the replay checks it against real two-, three- and five-slot requests as it goes).
 //!
-//! configs.json: [{"name", "half_life_days", "mix", "warmup", "shrink"}, ...]. Output: one line per
+//! configs.json: [{"name", "half_life_days", "tau", "floor", "start" (true, false, or the prior at
+//! the sentence start as a multiple of tau)}, ...]. Output: one line per
 //! episode and configuration (plus "cold") with counts:
 //!   "slices": {slice: [positions, hits at 1, 2, 3, 5]}: all; known / unknown to the model; first
-//!     sighting / repeat in the episode; words of context 0, 1, 2, 3+; early (the episode's first
-//!     EARLY words); after_gap (the first field after an hour or more without typing); after_topic
-//!     (the first TOPIC fields of every document but the first);
+//!     sighting / repeat in the episode; words of context 0 (the sentence start), 1, 2, 3+; early
+//!     (the episode's first EARLY words); after_gap (the first field after an hour or more without
+//!     typing); after_topic (the first TOPIC fields of every document but the first); ctx_once
+//!     (the previous word was typed exactly once before in the episode); ctx_heavy (it was typed
+//!     HEAVY times or more);
 //!   "rescued" / "displaced": [at 2, at 5], against cold;
 //!   "moves": {slice: [rescued at 2, displaced at 2, rescued at 5, displaced at 5]}, the same by
 //!     slice, to show where losses concentrate;
@@ -29,15 +32,22 @@
 //!     occur in the current document; "new_positions": positions with at least one such slot;
 //!   "stale_first": positions whose first slot is such a word and stale;
 //!   "topic_stale": [at 2, at 5], stale slots at after_topic positions;
-//!   "oracle" (for --oracle): [positions sampled, top-5 order differs from scoring every stored
-//!     word, top-5 set differs, the next word in the exact top 2 but not the shown, same for 5].
+//!   "echo_slots" / "echo_fields": [at 2, at 5], new slots whose word is not in the actual
+//!     continuation (the rest of the field from the predicted word on), and fields with any;
+//!   "wrong_repeat" / "wrong_repeat_fields": [at 2, at 5], slots (new or not) holding a word typed
+//!     earlier in the episode that is not in the actual continuation, and fields with any (the cold
+//!     line has its own, to compare);
+//!   "top_new": [positions whose first slot is a word not in the cold five, those where it is not
+//!     the next word];
+//!   "diag": {slice: [wrong top_new, echo at 2, echo at 5, wrong_repeat at 2, wrong_repeat at 5]}
+//!     for the DIAG slices.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use obadh_engine::personal::{CacheParams, Event, Personal};
+use obadh_engine::personal::{self, CacheParams, Event, Personal};
 use obadh_engine::session::{Model, Session};
 use obadh_engine::suggest::{self, Suggestion};
 use serde_json::{json, Value};
@@ -47,8 +57,9 @@ const SHOWN: usize = 5;
 const EARLY: usize = 1000;
 const TOPIC: usize = 5;
 const GAP: u64 = 3600;
+const HEAVY: usize = 50;
 const CHECK_EVERY: usize = 50;
-const SLICES: [&str; 14] = [
+const SLICES: [&str; 16] = [
     "all",
     "known",
     "unknown",
@@ -63,6 +74,17 @@ const SLICES: [&str; 14] = [
     "early",
     "after_gap",
     "after_topic",
+    "ctx_once",
+    "ctx_heavy",
+];
+const DIAG: [&str; 7] = [
+    "all",
+    "ctx0",
+    "ctx_once",
+    "early",
+    "ctx_heavy",
+    "after_topic",
+    "after_gap",
 ];
 
 struct Config {
@@ -82,7 +104,15 @@ struct Counts {
     new_positions: [u64; 2],
     stale_first: u64,
     topic_stale: [u64; 2],
-    oracle: [u64; 5],
+    echo_slots: [u64; 2],
+    echo_fields: [u64; 2],
+    wrong_repeat: [u64; 2],
+    wrong_repeat_fields: [u64; 2],
+    top_new: [u64; 2],
+    diag: [[u64; 5]; DIAG.len()],
+    /// Whether the current field has had an echo / wrong repeat at 2, at 5.
+    field_echo: [bool; 2],
+    field_wrong: [bool; 2],
 }
 
 impl Counts {
@@ -99,11 +129,105 @@ impl Counts {
             .filter(|(_, m)| m.iter().any(|&v| v > 0))
             .map(|(n, m)| (n.to_string(), json!(m)))
             .collect();
+        let diag: serde_json::Map<String, Value> = DIAG
+            .iter()
+            .zip(&self.diag)
+            .map(|(n, d)| (n.to_string(), json!(d)))
+            .collect();
         json!({"slices": slices, "rescued": self.rescued, "displaced": self.displaced, "moves": moves,
                "new_slots": self.new_slots, "new_hits": self.new_hits,
                "stale_slots": self.stale_slots, "new_positions": self.new_positions,
                "stale_first": self.stale_first, "topic_stale": self.topic_stale,
-               "oracle": self.oracle})
+               "echo_slots": self.echo_slots, "echo_fields": self.echo_fields,
+               "wrong_repeat": self.wrong_repeat, "wrong_repeat_fields": self.wrong_repeat_fields,
+               "top_new": self.top_new, "diag": diag})
+    }
+
+    /// The end of a field: count the fields that had an echo or a wrong repeat.
+    fn end_field(&mut self) {
+        for n in 0..2 {
+            self.echo_fields[n] += u64::from(self.field_echo[n]);
+            self.wrong_repeat_fields[n] += u64::from(self.field_wrong[n]);
+        }
+        self.field_echo = [false; 2];
+        self.field_wrong = [false; 2];
+    }
+}
+
+/// What one position looks like to the tallies.
+struct Position<'a> {
+    gold: &'a str,
+    slices: &'a [usize],
+    diag: &'a [usize],
+    after_topic: bool,
+    doc: &'a HashSet<&'a str>,
+    continuation: &'a HashSet<&'a str>,
+    typed_before: &'a HashSet<String>,
+}
+
+/// Tally one shown `list` against the `cold` list at one position.
+fn tally(c: &mut Counts, list: &[Suggestion], cold: &[Suggestion], at: &Position) {
+    let r = rank_of(list, at.gold);
+    let cold_rank = rank_of(cold, at.gold);
+    for &j in at.slices {
+        c.slices[j][0] += 1;
+        for (n, &k) in KS.iter().enumerate() {
+            c.slices[j][n + 1] += u64::from(within(r, k));
+        }
+    }
+    let cold_five: HashSet<String> = cold.iter().take(SHOWN).map(key).collect();
+    if let Some(first) = list.first().map(key) {
+        if !cold_five.contains(&first) {
+            let wrong = Some(0) != r;
+            c.top_new[0] += 1;
+            c.top_new[1] += u64::from(wrong);
+            for &d in at.diag {
+                c.diag[d][0] += u64::from(wrong);
+            }
+        }
+    }
+    for (n, k) in [2usize, SHOWN].into_iter().enumerate() {
+        let rescued = within(r, k) && !within(cold_rank, k);
+        let displaced = !within(r, k) && within(cold_rank, k);
+        c.rescued[n] += u64::from(rescued);
+        c.displaced[n] += u64::from(displaced);
+        for &j in at.slices {
+            c.moves[j][2 * n] += u64::from(rescued);
+            c.moves[j][2 * n + 1] += u64::from(displaced);
+        }
+        let shown_cold: HashSet<String> = cold.iter().take(k).map(key).collect();
+        let mut any = false;
+        for (j, s) in list.iter().take(k).enumerate() {
+            let w = key(s);
+            let absent = !at.continuation.contains(w.as_str());
+            if absent && at.typed_before.contains(&w) {
+                c.wrong_repeat[n] += 1;
+                c.field_wrong[n] = true;
+                for &d in at.diag {
+                    c.diag[d][3 + n] += 1;
+                }
+            }
+            if shown_cold.contains(&w) {
+                continue;
+            }
+            any = true;
+            let stale = !at.doc.contains(w.as_str());
+            c.new_slots[n] += 1;
+            c.new_hits[n] += u64::from(Some(j) == r);
+            c.stale_slots[n] += u64::from(stale);
+            c.topic_stale[n] += u64::from(stale && at.after_topic);
+            if n == 0 && j == 0 && stale {
+                c.stale_first += 1;
+            }
+            if absent {
+                c.echo_slots[n] += 1;
+                c.field_echo[n] = true;
+                for &d in at.diag {
+                    c.diag[d][1 + n] += 1;
+                }
+            }
+        }
+        c.new_positions[n] += u64::from(any);
     }
 }
 
@@ -161,12 +285,7 @@ fn parse(line: &str) -> Episode {
     }
 }
 
-fn replay(
-    model: &Arc<Model>,
-    configs: &[Config],
-    oracle: Option<(usize, usize)>,
-    line: &str,
-) -> Vec<String> {
+fn replay(model: &Arc<Model>, configs: &[Config], line: &str) -> Vec<String> {
     let ep = parse(line);
     let mut docs: Vec<HashSet<&str>> = Vec::new();
     for f in &ep.fields {
@@ -180,6 +299,7 @@ fn replay(
     let mut cold_counts = Counts::default();
     let mut counts = vec![Counts::default(); configs.len()];
     let mut seen: HashSet<String> = HashSet::new();
+    let mut contexts_seen: HashMap<String, usize> = HashMap::new();
     let mut position = 0usize;
     let (mut doc_start, mut fields_in_doc) = (usize::MAX, 0usize);
     let mut last_start: Option<u64> = None;
@@ -199,6 +319,10 @@ fn replay(
                 .score(&committed, &[gold.as_str()])
                 .is_some_and(|s| s[0].known);
             let repeat = seen.contains(gold);
+            let context = personal::context_key(&committed, true);
+            let typed = context
+                .as_ref()
+                .map_or(0, |c| contexts_seen.get(c).copied().unwrap_or(0));
             let ctx = ["ctx0", "ctx1", "ctx2", "ctx3+"][i.min(3)];
             let slices: Vec<usize> = SLICES
                 .iter()
@@ -214,35 +338,45 @@ fn replay(
                     "early" => position < EARLY,
                     "after_gap" => after_gap,
                     "after_topic" => after_topic,
+                    "ctx_once" => typed == 1,
+                    "ctx_heavy" => typed >= HEAVY,
                     s => s == ctx,
                 })
                 .map(|(j, _)| j)
                 .collect();
-            let tally = |c: &mut Counts, r: Option<usize>| {
-                for &j in &slices {
-                    c.slices[j][0] += 1;
-                    for (n, &k) in KS.iter().enumerate() {
-                        c.slices[j][n + 1] += u64::from(within(r, k));
-                    }
-                }
+            let diag: Vec<usize> = DIAG
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| slices.iter().any(|&j| SLICES[j] == **d))
+                .map(|(j, _)| j)
+                .collect();
+            let continuation: HashSet<&str> = f.words[i..].iter().map(String::as_str).collect();
+            let at = Position {
+                gold,
+                slices: &slices,
+                diag: &diag,
+                after_topic,
+                doc: &docs[f.doc],
+                continuation: &continuation,
+                typed_before: &seen,
             };
 
             let cold = suggest::cold(&mut session, &committed, SHOWN);
-            let cold_rank = rank_of(&cold, gold);
-            tally(&mut cold_counts, cold_rank);
+            tally(&mut cold_counts, &cold, &cold, &at);
             let check = position % CHECK_EVERY == 0;
             let mut pool: Option<Vec<(String, f32)>> = None;
             for (c, store) in counts.iter_mut().zip(stores.iter()) {
                 // As suggest::next_words, with the model's side drawn once for every store.
-                let list = if store.weight(now) > 0.0 {
-                    let pool =
-                        pool.get_or_insert_with(|| suggest::model_pool(&mut session, &committed));
-                    suggest::merge(&mut session, pool, store, &committed, now, SHOWN)
-                } else {
-                    cold.clone()
+                let list = match suggest::evidence(&session, Some(store), context.as_deref(), now) {
+                    Some(ev) => {
+                        let pool = pool
+                            .get_or_insert_with(|| suggest::model_pool(&mut session, &committed));
+                        suggest::merge(&mut session, pool, &ev, &committed, SHOWN)
+                    }
+                    None => cold.clone(),
                 };
                 if check {
-                    for k in [2, SHOWN] {
+                    for k in [2, 3, SHOWN] {
                         let direct =
                             suggest::next_words(&mut session, Some(store), &committed, now, k);
                         assert_eq!(
@@ -252,71 +386,22 @@ fn replay(
                         );
                     }
                 }
-                let r = rank_of(&list, gold);
-                tally(c, r);
-                for (n, k) in [2usize, SHOWN].into_iter().enumerate() {
-                    let rescued = within(r, k) && !within(cold_rank, k);
-                    let displaced = !within(r, k) && within(cold_rank, k);
-                    c.rescued[n] += u64::from(rescued);
-                    c.displaced[n] += u64::from(displaced);
-                    for &j in &slices {
-                        c.moves[j][2 * n] += u64::from(rescued);
-                        c.moves[j][2 * n + 1] += u64::from(displaced);
-                    }
-                    let shown_cold: HashSet<String> = cold.iter().take(k).map(key).collect();
-                    let mut any = false;
-                    for (j, s) in list.iter().take(k).enumerate() {
-                        let w = key(s);
-                        if shown_cold.contains(&w) {
-                            continue;
-                        }
-                        any = true;
-                        let stale = !docs[f.doc].contains(w.as_str());
-                        c.new_slots[n] += 1;
-                        c.new_hits[n] += u64::from(Some(j) == r);
-                        c.stale_slots[n] += u64::from(stale);
-                        c.topic_stale[n] += u64::from(stale && after_topic);
-                        if n == 0 && j == 0 && stale {
-                            c.stale_first += 1;
-                        }
-                    }
-                    c.new_positions[n] += u64::from(any);
-                }
-            }
-            if let Some((ci, every)) = oracle {
-                let store = &stores[ci];
-                if position % every == 0 && store.weight(now) > 0.0 {
-                    let pool =
-                        pool.get_or_insert_with(|| suggest::model_pool(&mut session, &committed));
-                    let shown = suggest::merge(&mut session, pool, store, &committed, now, SHOWN);
-                    let exact = suggest::merge_offering(
-                        &mut session,
-                        pool,
-                        store,
-                        &committed,
-                        now,
-                        SHOWN,
-                        usize::MAX,
-                    );
-                    let keys = |v: &[Suggestion]| v.iter().map(key).collect::<Vec<_>>();
-                    let (a, b) = (keys(&shown), keys(&exact));
-                    let set = |v: &[String]| v.iter().cloned().collect::<HashSet<_>>();
-                    let (rs, re) = (rank_of(&shown, gold), rank_of(&exact, gold));
-                    let o = &mut counts[ci].oracle;
-                    o[0] += 1;
-                    o[1] += u64::from(a != b);
-                    o[2] += u64::from(set(&a) != set(&b));
-                    o[3] += u64::from(within(re, 2) && !within(rs, 2));
-                    o[4] += u64::from(within(re, 5) && !within(rs, 5));
-                }
+                tally(c, &list, &cold, &at);
             }
             for store in stores.iter_mut() {
                 store.learn(&committed, gold, Event::TypedLiteral, known, now);
+            }
+            if let Some(c) = context {
+                *contexts_seen.entry(c).or_default() += 1;
             }
             seen.insert(gold.clone());
             committed.push_str(gold);
             committed.push(' ');
             position += 1;
+        }
+        cold_counts.end_field();
+        for c in counts.iter_mut() {
+            c.end_field();
         }
     }
     std::iter::once(("cold", &cold_counts))
@@ -357,24 +442,18 @@ fn main() {
                 name: c["name"].as_str().expect("config name").to_string(),
                 params: CacheParams::new(
                     f("half_life_days") * 86_400.0,
-                    f("mix"),
-                    f("warmup"),
-                    f("shrink"),
+                    f("tau"),
+                    f("floor"),
+                    // true / false, or the prior at the sentence start as a multiple of tau.
+                    match &c["start"] {
+                        Value::Bool(b) => f64::from(u8::from(*b)),
+                        v => v.as_f64().expect("config start"),
+                    },
                 )
                 .unwrap_or_else(|| panic!("config {} out of range", c["name"])),
             }
         })
         .collect();
-    let oracle = arg("--oracle").map(|name| {
-        let i = configs
-            .iter()
-            .position(|c| c.name == name)
-            .expect("--oracle names a config");
-        let every = arg("--oracle-every")
-            .and_then(|n| n.parse().ok())
-            .unwrap_or(10usize);
-        (i, every.max(1))
-    });
     let threads: usize = arg("--threads")
         .and_then(|t| t.parse().ok())
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()));
@@ -398,7 +477,7 @@ fn main() {
                         let Some(&i) = order.get(n) else {
                             return out;
                         };
-                        out.push((i, replay(&model, &configs, oracle, &lines[i])));
+                        out.push((i, replay(&model, &configs, &lines[i])));
                         eprintln!("episode {} of {} done", n + 1, lines.len());
                     }
                 })

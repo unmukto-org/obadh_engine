@@ -129,7 +129,7 @@ fn is_decimal_digit(c: char) -> bool {
 }
 
 /// Whether `c` at index `i` of `chars` ends a sentence.
-fn is_boundary(chars: &[char], i: usize) -> bool {
+pub(crate) fn is_boundary(chars: &[char], i: usize) -> bool {
     match chars[i] {
         '।' | '!' | '?' | '\r' | '\n' => true,
         '.' => {

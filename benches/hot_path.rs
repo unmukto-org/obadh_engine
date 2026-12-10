@@ -140,7 +140,7 @@ fn read_first_existing(paths: &[&str]) -> Option<Vec<u8>> {
 
 /// A personal store at its entry cap: twenty thousand words and pairs from short Bangla words.
 fn full_personal_store() -> obadh_engine::personal::Personal {
-    use obadh_engine::personal::{Event, Personal};
+    use obadh_engine::personal::{CacheParams, Event, Personal};
     let letters: Vec<char> = ('\u{0995}'..='\u{09A8}').collect();
     let word = |mut n: usize| -> String {
         (0..4)
@@ -151,7 +151,9 @@ fn full_personal_store() -> obadh_engine::personal::Personal {
             })
             .collect()
     };
-    let mut p = Personal::default();
+    // Next words read the evidence, so the evidence bench does the work.
+    let params = CacheParams::new(60.0 * 86_400.0, 8.0, 0.5, 1.0).expect("valid");
+    let mut p = Personal::new(params);
     for n in 0..12_000usize {
         let previous = format!("{} ", word((n * 7) % 400));
         p.learn(
@@ -171,11 +173,8 @@ fn bench_personal(c: &mut Criterion) {
     let now = 1_765_100_000;
     let bytes = store.export();
     let mut group = c.benchmark_group("personal");
-    group.bench_function("candidates_full_store", |b| {
-        b.iter(|| store.candidates(black_box(Some("কখগক")), now, 5));
-    });
-    group.bench_function("mix_full_store", |b| {
-        b.iter(|| store.mix(black_box(Some(-6.0)), Some("কখগক"), black_box("খগঘক"), now));
+    group.bench_function("evidence_full_store", |b| {
+        b.iter(|| store.evidence(black_box("কককক"), now));
     });
     group.bench_function("learn_full_store", |b| {
         let mut p = store.clone();

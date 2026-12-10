@@ -32,6 +32,21 @@ fn values(p: &Personal, t: u64) -> Vec<(String, f64)> {
     v
 }
 
+/// The decayed count of `word` after `context` at `t` (read at the effective time), 0 when absent.
+fn pair(p: &Personal, context: &str, word: &str, t: u64) -> f64 {
+    p.contexts
+        .get(context)
+        .and_then(|c| c.next.get(word))
+        .map_or(0.0, |e| e.count.at(p.clock.max(t), p.params.half_life))
+}
+
+/// The decayed count of `word` at `t`.
+fn count(p: &Personal, word: &str, t: u64) -> f64 {
+    p.words
+        .get(word)
+        .map_or(0.0, |e| e.count.at(p.clock.max(t), p.params.half_life))
+}
+
 fn assert_same_values(a: &Personal, b: &Personal) {
     let t = a.clock.max(b.clock);
     let (x, y) = (values(a, t), values(b, t));
@@ -51,12 +66,17 @@ fn crc32_matches_the_standard_check_value() {
 
 #[test]
 fn parameters_are_valid_by_construction() {
-    assert!(CacheParams::new(3600.0, 0.2, 3.0, 2.0).is_some());
-    assert!(CacheParams::new(0.0, 0.2, 3.0, 2.0).is_none());
-    assert!(CacheParams::new(f64::NAN, 0.2, 3.0, 2.0).is_none());
-    assert!(CacheParams::new(3600.0, 1.5, 3.0, 2.0).is_none());
-    assert!(CacheParams::new(3600.0, 0.2, -1.0, 2.0).is_none());
-    assert!(CacheParams::new(3600.0, 0.2, 3.0, 0.0).is_none());
+    assert!(CacheParams::new(3600.0, 8.0, 1.5, 1.0).is_some());
+    assert!(CacheParams::new(0.0, 8.0, 1.5, 1.0).is_none());
+    assert!(CacheParams::new(f64::NAN, 8.0, 1.5, 1.0).is_none());
+    assert!(CacheParams::new(3600.0, 0.0, 1.5, 1.0).is_none());
+    assert!(CacheParams::new(3600.0, f64::INFINITY, 1.5, 1.0).is_none());
+    assert!(CacheParams::new(3600.0, 8.0, 0.0, 1.0).is_none());
+    assert!(CacheParams::new(3600.0, 8.0, -1.0, 0.0).is_none());
+    assert!(CacheParams::new(3600.0, 8.0, 1.5, -1.0).is_none());
+    assert!(CacheParams::new(3600.0, 8.0, 1.5, f64::NAN).is_none());
+    assert!(CacheParams::new(3600.0, 8.0, 1.5, 0.0).is_some());
+    assert!(CacheParams::new(3600.0, f64::MAX, 1.5, 2.0).is_none());
 }
 
 #[test]
@@ -84,7 +104,7 @@ fn protection_thresholds_and_half_life() {
     p.learn("", "কালকে", Event::Tapped, false, T0);
     p.learn("", "কালকে", Event::AutoKept, false, T0);
     assert!(!p.is_protected("কালকে", T0));
-    assert!(p.probability(None, "কালকে", T0) > 0.0);
+    assert!(count(&p, "কালকে", T0) > 0.0);
     p.check_invariants().unwrap();
 }
 
@@ -107,7 +127,16 @@ fn words_keep_their_canonical_spelling() {
     assert!(p
         .learn("", banned, Event::TypedLiteral, false, T0)
         .is_none());
-    assert_eq!(p.len(), 2);
+    assert_eq!(p.len(), 4, "two words, each after the sentence start");
+}
+
+/// Sentence starts read their evidence, and a small prior lets a few uses count.
+fn on() -> CacheParams {
+    CacheParams::new(60.0 * DAY as f64, 8.0, 1.5, 1.0).unwrap()
+}
+
+fn words_of(e: &ContextEvidence) -> Vec<(&str, f64)> {
+    e.words.iter().map(|w| (w.text.as_str(), w.count)).collect()
 }
 
 #[test]
@@ -121,38 +150,123 @@ fn a_word_hidden_after_a_context_is_not_offered_there() {
         })
         .copied()
         .expect("a context-only pair");
-    let mut p = Personal::default();
-    p.learn(&format!("{context} "), next, Event::TypedLiteral, true, T0);
-    assert_eq!(p.n_pairs, 0, "the pair is not learned");
-    assert!(p.candidates(Some(context), T0, 5).is_empty());
-    assert_eq!(p.candidates(None, T0, 5)[0].0, next);
+    let mut p = Personal::new(on());
+    for t in 0..3 {
+        p.learn(
+            &format!("{context} "),
+            next,
+            Event::TypedLiteral,
+            true,
+            T0 + t,
+        );
+    }
+    assert_eq!(
+        p.n_pairs, 0,
+        "the pair is not learned, nor one at the sentence start"
+    );
+    assert!(p.evidence(context, T0).is_none());
+    assert!(p.evidence(START, T0).is_none());
+    assert!(count(&p, next, T0) > 0.0, "the word itself is learned");
+}
+
+/// Evidence is per context: only what was typed after this exact context, only above the floor,
+/// and nothing from the word's overall count.
+#[test]
+fn evidence_is_what_was_typed_after_the_context() {
+    let mut p = Personal::new(on());
+    for t in 0..2 {
+        p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0 + t);
+    }
+    p.learn("আমি ", "ভাত", Event::TypedLiteral, true, T0 + 2);
+    let e = p.evidence("আজ", T0 + 2).unwrap();
+    assert_eq!(words_of(&e).len(), 1);
+    assert_eq!(e.words[0].key, "মিতুল");
+    assert!((e.mass - e.words[0].count).abs() < 1e-12 && e.mass > 1.99);
+    assert_eq!(e.tau, 8.0);
+    assert!(p.evidence("তুমি", T0 + 2).is_none(), "never typed there");
+    assert!(p.evidence("আমি", T0 + 2).is_none(), "below the floor");
+    assert!(
+        p.evidence(START, T0 + 2).is_none(),
+        "no sentence start typed"
+    );
+    // Below the floor a pair counts for nothing, also in the evidence of the words above it.
+    p.learn("আজ ", "ভাত", Event::TypedLiteral, true, T0 + 3);
+    let e = p.evidence("আজ", T0 + 3).unwrap();
+    assert_eq!(words_of(&e).len(), 1);
+    assert!((e.mass - e.words[0].count).abs() < 1e-12);
+    // Counts decay: with a half-life of 60 days, two uses fall below the floor of 1.5 after
+    // about 25 days.
+    assert!(p.evidence("আজ", T0 + 20 * DAY).is_some());
+    assert!(p.evidence("আজ", T0 + 30 * DAY).is_none());
+    p.check_invariants().unwrap();
+}
+
+/// A sentence's first word is learned after the sentence start, which is a context like a word;
+/// parameters may keep sentence starts cold.
+#[test]
+fn sentence_openers_are_learned_after_the_start() {
+    let mut p = Personal::new(on());
+    for (t, committed) in ["", "আমি ভাত খাই। ", "কেমন আছ?"].iter().enumerate()
+    {
+        p.learn(committed, "আমি", Event::TypedLiteral, true, T0 + t as u64);
+    }
+    let e = p.evidence(START, T0 + 3).unwrap();
+    assert_eq!(e.words[0].key, "আমি");
+    assert!(e.mass > 2.99);
+    assert!(!p.words.contains_key(START), "the start is never a word");
+    assert!(p.learn("", START, Event::TypedLiteral, false, T0).is_none());
+    let mut no_start = p.clone();
+    no_start.params.start = 0.0;
+    assert!(no_start.evidence(START, T0 + 3).is_none());
+    // A stronger prior at the sentence start is a multiple of tau there only.
+    let mut strong_start = p.clone();
+    strong_start.params.start = 10.0;
+    assert_eq!(strong_start.evidence(START, T0 + 3).unwrap().tau, 80.0);
+    assert_eq!(
+        strong_start.evidence("আমি", T0 + 3),
+        p.evidence("আমি", T0 + 3)
+    );
+    // Text with no Bangla word before the cursor is not a sentence start.
+    let mut q = Personal::new(on());
+    for t in 0..3 {
+        q.learn("hello ", "আমি", Event::TypedLiteral, true, T0 + t);
+    }
+    assert!(q.evidence(START, T0 + 3).is_none() && q.n_pairs == 0);
+    // Undo takes the opener's evidence back exactly.
+    let before = p.clone();
+    let r = p
+        .learn("", "তুমি", Event::TypedLiteral, true, T0 + 4)
+        .unwrap();
+    assert!(pair(&p, START, "তুমি", T0 + 4) > 0.0);
+    assert_eq!(p.unlearn(r), Unlearn::Done);
+    assert_same_values(&p, &before);
+    p.check_invariants().unwrap();
 }
 
 #[test]
-fn the_cache_backs_off_and_mixes_with_the_model() {
-    let mut p = Personal::default();
-    assert_eq!(p.mix(Some(-3.0), None, "আমি", T0), -3.0);
-    assert_eq!(p.mix(None, None, "মিতুল", T0), f32::NEG_INFINITY);
-    p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0);
-    p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0);
-    p.learn("আমি ", "ভাত", Event::TypedLiteral, true, T0);
-    let after_aj = p.probability(Some("আজ"), "মিতুল", T0);
-    let alone = p.probability(None, "মিতুল", T0);
-    let elsewhere = p.probability(Some("তুমি"), "মিতুল", T0);
-    assert!((alone - 2.0 / 3.0).abs() < 1e-12);
-    assert!(after_aj > alone && (elsewhere - alone).abs() < 1e-12);
-    // The cache's weight grows with its evidence: 3 counts, warm-up 3, so half of 0.2.
-    let m = p.mix(None, Some("আজ"), "মিতুল", T0);
-    assert!((f64::from(m) - (0.1 * after_aj).libm_ln()).abs() < 1e-5);
-    // A long-unused store fades out of the mixture.
-    let late = T0 + 365 * DAY;
-    assert!(p.weight(late) < 1e-6);
-    assert!((p.mix(Some(-3.0), None, "আমি", late) + 3.0).abs() < 1e-4);
-    let top = p.candidates(Some("আজ"), T0, 5);
-    assert_eq!(top[0].0, "মিতুল");
-    assert_eq!(top.len(), 2);
-    assert_eq!(p.candidates(Some("আজ"), T0, 1).len(), 1);
-    p.check_invariants().unwrap();
+fn context_keys_tell_a_sentence_start_from_no_context() {
+    let key = |c: &str, whole: bool| context_key(c, whole);
+    let start = Some(START.to_string());
+    // A fresh field, a field of spaces, and text that ends a sentence.
+    assert_eq!(key("", true), start);
+    assert_eq!(key("  ", true), start);
+    assert_eq!(key("আমি ভাত খাই।", true), start);
+    assert_eq!(key("আমি ভাত খাই। ", false), start);
+    assert_eq!(key("ঠিক আছে?\n", true), start);
+    // The previous word, in the model's form, after any text that is not a Bangla word.
+    assert_eq!(key("আমি ", true).as_deref(), Some("আমি"));
+    assert_eq!(key("আমি, ", true).as_deref(), Some("আমি"));
+    assert_eq!(key("আমি hello ", true).as_deref(), Some("আমি"));
+    assert_eq!(key("র\u{200D}্যাব ", true).as_deref(), Some("র্যাব"));
+    // No usable previous word is no context, not a sentence start.
+    assert_eq!(key("hello ", true), None);
+    assert_eq!(key("ভাত খাই। hello ", true), None);
+    let long = "ক".repeat(MAX_WORD_BYTES);
+    assert_eq!(key(&format!("{long} "), true), None);
+    // A window cut from longer text shows no sentence start unless it holds a boundary.
+    assert_eq!(key("", false), None);
+    assert_eq!(key("  ", false), None);
+    assert_eq!(key("আমি ", false).as_deref(), Some("আমি"));
 }
 
 #[test]
@@ -170,10 +284,7 @@ fn unlearning_removes_what_the_event_still_contributes() {
     assert_eq!(p.unlearn(r), Unlearn::Stale);
     let t = T0 + 2 * DAY;
     for w in ["মিতুল", "ভাত"] {
-        let (a, b) = (
-            p.probability(Some("আজ"), w, t),
-            before.probability(Some("আজ"), w, t),
-        );
+        let (a, b) = (pair(&p, "আজ", w, t), pair(&before, "আজ", w, t));
         assert!((a - b).abs() < 1e-12, "{w}");
     }
     assert_eq!(p.unlearn(keep), Unlearn::Done);
@@ -182,7 +293,7 @@ fn unlearning_removes_what_the_event_still_contributes() {
     // Undo protects the restored literal; its own unlearn takes that back.
     let u = p.learn("", "সাদিয়া", Event::Undo, true, T0).unwrap();
     assert!(p.is_protected("সাদিয়া", T0));
-    assert_eq!(p.probability(None, "সাদিয়া", T0), 0.0);
+    assert_eq!(count(&p, "সাদিয়া", T0), 0.0);
     p.unlearn(u);
     assert!(!p.is_protected("সাদিয়া", T0) && p.len() == 2);
     // Only a bounded window of receipts is kept.
@@ -227,8 +338,8 @@ fn a_clock_set_back_neither_decays_nor_breaks_an_undo() {
     assert_same_values(&p, &before);
     // Reads at an earlier time read at the effective time.
     assert_eq!(
-        p.probability(Some("আজ"), "মিতুল", T0),
-        p.probability(Some("আজ"), "মিতুল", T0 + 30 * DAY)
+        pair(&p, "আজ", "মিতুল", T0),
+        pair(&p, "আজ", "মিতুল", T0 + 30 * DAY)
     );
 }
 
@@ -276,7 +387,11 @@ fn clearing_and_loading_follow_the_generation_marker() {
         import(&p.export(), 2).err(),
         Some(ImportError::FutureGeneration)
     );
-    assert_eq!(import(&p.export(), 3).unwrap().len(), 1);
+    assert_eq!(
+        import(&p.export(), 3).unwrap().len(),
+        2,
+        "the word and its pair at the sentence start"
+    );
 }
 
 #[test]
@@ -287,13 +402,13 @@ fn export_and_import_round_trip() {
     for (i, w) in words.iter().cycle().take(40).enumerate() {
         let prev = words[(i * 3) % words.len()];
         let event = Event::from_code((i % 5) as u32).unwrap();
-        p.learn(
-            &format!("{prev} "),
-            w,
-            event,
-            i % 2 == 0,
-            T0 + i as u64 * 3600,
-        );
+        // Every fourth word opens a sentence.
+        let committed = if i % 4 == 0 {
+            String::new()
+        } else {
+            format!("{prev} ")
+        };
+        p.learn(&committed, w, event, i % 2 == 0, T0 + i as u64 * 3600);
     }
     p.restore_protection("রাফি", 2.5, T0 - DAY, T0 + 39 * 3600);
     let bytes = p.export();
@@ -301,9 +416,11 @@ fn export_and_import_round_trip() {
     assert_eq!(q.export(), bytes);
     let now = T0 + 50 * 3600;
     for w in words {
-        for prev in [None, Some("আমি"), Some("খাই")] {
-            let (a, b) = (p.probability(prev, w, now), q.probability(prev, w, now));
-            assert!((a - b).abs() < 1e-12, "{prev:?} {w}");
+        let (a, b) = (count(&p, w, now), count(&q, w, now));
+        assert!((a - b).abs() < 1e-12, "{w}");
+        for prev in [START, "আমি", "খাই"] {
+            let (a, b) = (pair(&p, prev, w, now), pair(&q, prev, w, now));
+            assert!((a - b).abs() < 1e-12, "{prev} {w}");
         }
     }
     assert!(q.is_protected("রাফি", T0));
@@ -318,8 +435,11 @@ fn export_and_import_round_trip() {
     f.learn("", "মিতুল", Event::TypedLiteral, false, u64::MAX / 2);
     let g = Personal::import(&f.export(), CacheParams::DEFAULT, 0, T0).unwrap();
     assert_eq!(g.clock, T0);
-    assert_eq!(g.probability(None, "মিতুল", T0 + 400 * DAY), 1.0);
-    assert!(g.weight(T0 + 400 * DAY) < 1e-6, "evidence decays from now");
+    assert_eq!(count(&g, "মিতুল", T0), 1.0);
+    assert!(
+        count(&g, "মিতুল", T0 + 4000 * DAY) < 1e-6,
+        "evidence decays from now"
+    );
 }
 
 #[test]
@@ -431,8 +551,8 @@ fn the_store_stays_within_its_bounds() {
             "protected words are evicted last"
         );
         // Recent words survive; the oldest were evicted.
-        assert!(p.probability(None, &word(13_999, len), T0 + 14_000) > 0.0);
-        assert_eq!(p.probability(None, &word(0, len), T0 + 14_000), 0.0);
+        assert!(count(&p, &word(13_999, len), T0 + 14_000) > 0.0);
+        assert_eq!(count(&p, &word(0, len), T0 + 14_000), 0.0);
         let q = import(&bytes, 0).unwrap();
         assert_eq!(q.export(), bytes);
     }
@@ -454,6 +574,7 @@ fn the_store_agrees_with_a_ledger_of_events() {
         undone: bool,
     }
     let words = ["আমি", "তুমি", "মিতুল", "ভাত", "খাই", "র\u{200D}্যাব"];
+    let contexts = ["আমি", "তুমি", "মিতুল", "ভাত", "খাই", START];
     let canon: Vec<String> = words
         .iter()
         .map(|w| safety::canonical_word(w).into_owned())
@@ -484,7 +605,9 @@ fn the_store_agrees_with_a_ledger_of_events() {
                     let committed = prev.map_or(String::new(), |q| format!("{q} "));
                     let receipt = p.learn(&committed, words[i], event, in_lex, now).unwrap();
                     let count = event.ranking();
-                    let prev = prev.filter(|_| count > 0.0).map(str::to_string);
+                    let prev = Some(prev.unwrap_or(START))
+                        .filter(|_| count > 0.0)
+                        .map(str::to_string);
                     ledger.push(Ev {
                         at: p.clock,
                         word: canon[i].clone(),
@@ -519,7 +642,7 @@ fn the_store_agrees_with_a_ledger_of_events() {
                     }
                 }
                 8 => {
-                    let q = words[rand(5) as usize];
+                    let q = contexts[rand(6) as usize];
                     let w = &canon[rand(words.len() as u64) as usize];
                     p.drop_pair(q, w);
                     for e in ledger
@@ -566,7 +689,7 @@ fn the_store_agrees_with_a_ledger_of_events() {
                         e.pair_live = false;
                     }
                 }
-                for q in &words[..5] {
+                for q in &contexts {
                     let want: f64 = ledger
                         .iter()
                         .filter(|e| {
@@ -601,7 +724,8 @@ fn the_store_agrees_with_a_ledger_of_events() {
 }
 
 /// Bytes laid out by hand from the format documented on [`Personal::export`] load, and give the
-/// store that the same events give.
+/// store that the same events give. The sentence start is a context only: in a word slot it is
+/// refused.
 #[test]
 fn a_store_written_from_the_documented_layout_loads() {
     let (u32b, u64b, f64b) = (
@@ -609,64 +733,89 @@ fn a_store_written_from_the_documented_layout_loads() {
         |v: u64| v.to_le_bytes().to_vec(),
         |v: f64| v.to_bits().to_le_bytes().to_vec(),
     );
-    let strings = ["আজ", "ভাত", "মিতুল"];
+    let strings = [START, "আজ", "ভাত", "মিতুল"];
     let pool: Vec<u8> = strings.concat().into_bytes();
-    let mut b = b"OBPERSONAL_V4\0\0\0".to_vec();
-    b.extend(u32b(4));
-    b.extend(u32b(0));
-    for v in [0, T0, 3, 6] {
-        b.extend(u64b(v));
-    }
-    for v in [3, pool.len() as u32, 2, 1, 2] {
-        b.extend(u32b(v));
-    }
-    let mut off = 0;
-    b.extend(u32b(0));
-    for s in strings {
-        off += s.len() as u32;
-        b.extend(u32b(off));
-    }
-    b.extend(&pool);
-    // Words: ভাত (kept explicitly), মিতুল (typed, not in the lexicon).
-    for (id, inc, prot_inc, count, prot) in [(1, 4, 5, 1.0, 4.0), (2, 1, 2, 1.0, 0.4)] {
-        b.extend(u32b(id));
-        b.extend(u64b(inc));
-        b.extend(u64b(prot_inc));
-        b.extend(f64b(count));
-        b.extend(f64b(prot));
-    }
-    // The pair আজ মিতুল.
-    b.extend(u32b(0));
-    b.extend(u32b(2));
-    b.extend(u64b(3));
-    b.extend(f64b(1.0));
-    // Receipts.
-    for (id, event, word, inc, prot_inc, prot, prev, pair_inc) in [
-        (1, 0, 2, 1, 2, 0.4, 0, 3),
-        (2, 3, 1, 4, 5, 4.0, u32::MAX, 0),
-    ] {
-        b.extend(u64b(id));
-        b.extend(u64b(T0));
-        b.extend(u32b(event));
-        b.extend(u32b(word));
-        b.extend(u64b(inc));
-        b.extend(u64b(prot_inc));
-        b.extend(f64b(1.0));
-        b.extend(f64b(prot));
-        b.extend(u32b(prev));
-        b.extend(u64b(pair_inc));
-    }
-    let len = (b.len() + 4) as u32;
-    b[20..24].copy_from_slice(&len.to_le_bytes());
-    let crc = crc32(&b);
-    b.extend(crc.to_le_bytes());
-
+    let layout = |receipt_word: u32| {
+        let mut b = b"OBPERSONAL_V4\0\0\0".to_vec();
+        b.extend(u32b(4));
+        b.extend(u32b(0));
+        for v in [0, T0, 3, 7] {
+            b.extend(u64b(v));
+        }
+        for v in [4, pool.len() as u32, 2, 2, 2] {
+            b.extend(u32b(v));
+        }
+        let mut off = 0;
+        b.extend(u32b(0));
+        for s in strings {
+            off += s.len() as u32;
+            b.extend(u32b(off));
+        }
+        b.extend(&pool);
+        // Words: ভাত (kept explicitly), মিতুল (typed, not in the lexicon).
+        for (id, inc, prot_inc, count, prot) in [(2, 4, 5, 1.0, 4.0), (3, 1, 2, 1.0, 0.4)] {
+            b.extend(u32b(id));
+            b.extend(u64b(inc));
+            b.extend(u64b(prot_inc));
+            b.extend(f64b(count));
+            b.extend(f64b(prot));
+        }
+        // The pairs: ভাত at the sentence start, আজ মিতুল.
+        for (prev, word, inc) in [(0, 2, 6), (1, 3, 3)] {
+            b.extend(u32b(prev));
+            b.extend(u32b(word));
+            b.extend(u64b(inc));
+            b.extend(f64b(1.0));
+        }
+        // Receipts.
+        for (id, event, word, inc, prot_inc, prot, prev, pair_inc) in [
+            (1, 0, 3, 1, 2, 0.4, 1, 3),
+            (2, 3, receipt_word, 4, 5, 4.0, 0, 6),
+        ] {
+            b.extend(u64b(id));
+            b.extend(u64b(T0));
+            b.extend(u32b(event));
+            b.extend(u32b(word));
+            b.extend(u64b(inc));
+            b.extend(u64b(prot_inc));
+            b.extend(f64b(1.0));
+            b.extend(f64b(prot));
+            b.extend(u32b(prev));
+            b.extend(u64b(pair_inc));
+        }
+        let len = (b.len() + 4) as u32;
+        b[20..24].copy_from_slice(&len.to_le_bytes());
+        let crc = crc32(&b);
+        b.extend(crc.to_le_bytes());
+        b
+    };
+    let b = layout(2);
     let mut want = Personal::default();
     want.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0);
     want.learn("", "ভাত", Event::ExplicitKeep, true, T0);
     assert_eq!(want.export(), b);
     let got = Personal::import(&b, CacheParams::DEFAULT, 0, T0).unwrap();
     assert_eq!(got, want);
+    assert_eq!(
+        Personal::import(&layout(0), CacheParams::DEFAULT, 0, T0).err(),
+        Some(ImportError::Corrupt)
+    );
+}
+
+/// A store saved with no sentence-start evidence (as an engine without it wrote one) loads with
+/// none: nothing is inferred from its words' counts.
+#[test]
+fn a_store_without_sentence_starts_gains_none_on_load() {
+    let mut p = Personal::new(on());
+    for t in 0..4 {
+        p.learn_in(None, "আমি", Event::TypedLiteral, true, T0 + t);
+        p.learn_in(Some("আমি"), "ভাত", Event::TypedLiteral, true, T0 + t);
+    }
+    assert!(!p.contexts.contains_key(START));
+    let q = Personal::import(&p.export(), on(), 0, T0 + 4).unwrap();
+    assert!(q.evidence(START, T0 + 4).is_none());
+    assert!(q.evidence("আমি", T0 + 4).is_some());
+    assert_eq!(q.export(), p.export());
 }
 
 /// A store left unused for years: what decayed to nothing is not saved, and the rest saves and
@@ -676,17 +825,14 @@ fn evidence_that_decayed_away_is_not_saved() {
     let mut p = Personal::default();
     p.learn("আজ ", "মিতুল", Event::TypedLiteral, false, T0);
     let r = p
-        .learn("আমি ", "ভাত", Event::TypedLiteral, true, T0 + 3000 * DAY)
+        .learn("আমি ", "ভাত", Event::TypedLiteral, true, T0 + 10_000 * DAY)
         .unwrap();
     let bytes = p.export();
     let mut q = Personal::import(&bytes, CacheParams::DEFAULT, 0, u64::MAX).unwrap();
     assert_eq!(q.export(), bytes);
     assert_eq!(q.len(), 2, "ভাত and its pair");
-    let t = T0 + 3000 * DAY;
-    assert_eq!(
-        q.probability(Some("আমি"), "ভাত", t),
-        p.probability(Some("আমি"), "ভাত", t)
-    );
+    let t = T0 + 10_000 * DAY;
+    assert_eq!(pair(&q, "আমি", "ভাত", t), pair(&p, "আমি", "ভাত", t));
     // A receipt for a word that was not saved removes nothing; one for a saved word still works.
     for x in p.receipts.iter().map(|x| x.id).collect::<Vec<_>>() {
         assert_eq!(q.unlearn(x), Unlearn::Done);
@@ -694,70 +840,6 @@ fn evidence_that_decayed_away_is_not_saved() {
     assert!(q.is_empty());
     assert_eq!(p.unlearn(r), Unlearn::Done);
     q.check_invariants().unwrap();
-}
-
-/// The brute-force reference for [`Personal::candidates`]: every word scored.
-fn all_candidates(
-    p: &Personal,
-    previous: Option<&str>,
-    now: u64,
-    limit: usize,
-) -> Vec<(String, f64)> {
-    let mut v: Vec<(f64, &str)> = p
-        .words
-        .keys()
-        .map(|w| (p.probability(previous, w, now), w.as_str()))
-        .filter(|&(q, w)| q > 0.0 && previous.is_none_or(|c| !safety::is_suppressed_after(c, w)))
-        .collect();
-    v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
-    v.into_iter()
-        .take(limit)
-        .map(|(q, w)| (w.to_string(), q))
-        .collect()
-}
-
-#[test]
-fn candidates_agree_with_scoring_every_word() {
-    let letters: Vec<char> = ('\u{0995}'..='\u{09A8}').collect();
-    let mut seed = 0x2545_F491_4F6C_DD1Du64;
-    let mut rand = move |n: u64| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed % n
-    };
-    for round in 0..30 {
-        let mut p = Personal::default();
-        let n_words = 2 + rand(60);
-        let word = |i: u64| -> String {
-            [
-                letters[(i % 20) as usize],
-                letters[(i / 20 % 20) as usize],
-                'া',
-            ]
-            .iter()
-            .collect()
-        };
-        for k in 0..rand(400) {
-            let prev = format!("{} ", word(rand(6)));
-            let event = Event::from_code(rand(5) as u32).unwrap();
-            p.learn(
-                &prev,
-                &word(rand(n_words)),
-                event,
-                rand(2) == 0,
-                T0 + k * rand(3 * DAY),
-            );
-        }
-        let now = p.clock + rand(30 * DAY);
-        for previous in [None, Some(word(0)), Some(word(3)), Some(word(99))] {
-            for limit in [0, 1, 2, 5, 12, 100] {
-                let got = p.candidates(previous.as_deref(), now, limit);
-                let want = all_candidates(&p, previous.as_deref(), now, limit);
-                assert_eq!(got, want, "round {round} {previous:?} {limit}");
-            }
-        }
-    }
 }
 
 #[test]
@@ -773,12 +855,11 @@ fn a_word_the_safety_list_now_hides_is_dropped_on_load() {
     let h = p.params.half_life;
     p.insert_word(banned);
     p.words.get_mut(banned).unwrap().count.adjust(1.0, T0, h);
-    p.total.adjust(1.0, T0, h);
     let inc = p.new_inc();
     let ctx = p.contexts.get_mut("আজ").unwrap();
-    let count = Decayed { value: 1.0, at: T0 };
+    let pc = Decayed { value: 1.0, at: T0 };
     ctx.next
-        .insert(banned.to_string(), PairEntry { inc, count });
+        .insert(banned.to_string(), PairEntry { inc, count: pc });
     ctx.mass.adjust(1.0, T0, h);
     p.n_pairs += 1;
     p.bytes += pair_bytes("আজ");
@@ -786,7 +867,7 @@ fn a_word_the_safety_list_now_hides_is_dropped_on_load() {
     p.check_invariants().unwrap();
     let q = import(&p.export(), 0).unwrap();
     assert_eq!(q.len(), 2, "মিতুল and its pair");
-    assert_eq!(q.probability(None, banned, T0), 0.0);
+    assert_eq!(count(&q, banned, T0), 0.0);
     q.check_invariants().unwrap();
 }
 
@@ -890,10 +971,6 @@ fn evidence_stops_at_its_bound_and_undo_takes_only_what_was_added() {
     // A count at its bound: the receipt gives up the count and the pair.
     let h = p.params.half_life;
     p.words.get_mut("রাফি").unwrap().count.value = MAX_COUNT - 0.5;
-    p.total = Decayed {
-        value: MAX_COUNT - 0.5,
-        at: T0,
-    };
     p.contexts
         .get_mut("আজ")
         .unwrap()

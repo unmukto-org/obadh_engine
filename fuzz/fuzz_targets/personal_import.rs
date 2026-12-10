@@ -5,7 +5,7 @@
 //! store.
 #![no_main]
 use libfuzzer_sys::fuzz_target;
-use obadh_engine::personal::{crc32, CacheParams, Event, Personal, MAX_BYTES, MAX_ENTRIES};
+use obadh_engine::personal::{crc32, CacheParams, Event, Personal, MAX_BYTES, MAX_ENTRIES, START};
 
 fn check(p: &Personal) {
     if let Err(e) = p.check_invariants() {
@@ -20,16 +20,23 @@ fn check(p: &Personal) {
 
 fn exercise(bytes: &[u8], marker: u64) {
     let now = 1_765_000_000;
-    let Ok(mut p) = Personal::import(bytes, CacheParams::DEFAULT, marker, now) else {
+    // Next words read the evidence, with a low floor so most of it counts.
+    let params = CacheParams::new(14.0 * 86_400.0, 2.0, 0.5, 1.0).expect("valid");
+    let Ok(mut p) = Personal::import(bytes, params, marker, now) else {
         return;
     };
     check(&p);
-    let _ = p.probability(Some("আমি"), "ভাত", now);
-    let _ = p.candidates(Some("আমি"), now, 5);
+    for context in ["আমি", START] {
+        if let Some(e) = p.evidence(context, now) {
+            assert!(e.mass.is_finite() && e.mass > 0.0);
+            assert!(e.words.iter().all(|w| w.count >= 0.5));
+        }
+    }
     let r = p.learn("আমি ", "ভাত", Event::TypedLiteral, false, now);
+    let s = p.learn("", "আমি", Event::Tapped, true, now);
     let _ = p.is_protected("ভাত", now);
     check(&p);
-    if let Some(r) = r {
+    for r in [r, s].into_iter().flatten() {
         p.unlearn(r);
     }
     for id in 0..4 {
