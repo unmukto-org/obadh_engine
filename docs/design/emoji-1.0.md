@@ -1,10 +1,9 @@
 # Emoji in engine 1.0: design
 
 Smileys typed as ASCII (`:)`) and emoji for a typed Bangla word (রাগ gives 😠), from one data
-source for every client. Status: reviewed by Codex (2026-12-10); waiting for the owner's approval
-and the answers in section 8. No code before approval.
+source for every client. Status: reviewed by Codex and approved by the owner (2026-12-10).
 
-## 0. Decisions made by the owner (2026-12-09)
+## 0. Decisions made by the owner (2026-12-09 and 2026-12-10)
 
 - A. A recognised smiley stays as typed; its emoji is offered in the bar.
 - B. No automatic swap: a tap picks the emoji. iOS's shipped automatic swap changes to this.
@@ -12,6 +11,13 @@ and the answers in section 8. No code before approval.
 - D. Word emoji on macOS and the web come later, after the engine part.
 - The engine is the one data source for smileys and word emoji. The apps keep the behaviour:
   when a token is a smiley, when the bar shows an emoji, what a tap does.
+- `<৩` stays `<৩` in the field, with ❤️ offered; the field never gets an ASCII digit the user
+  did not type.
+- The emoji panel's files (`emoji.bin`, `emoji-bn-search.bin`) stay app assets, built from the
+  same pinned inputs; the engine owns the inline index only.
+- Odd entries in the inline map (কান 👂 🌽 🦻, হাত 🤦 👋 👐, চোখ 😉 👀 😵‍💫 and others) are
+  investigated across the whole map, not by sample, and fixed at their cause where one is found;
+  an entry with no clear fix stays as it is.
 
 ## 1. What exists
 
@@ -79,9 +85,8 @@ neither. Matching is case-sensitive, with no trimming, substring or repair. The 
 documented; invalid UTF-8 sets `status` and answers neither.
 
 The probe reports; the app decides. Under decision A the field keeps the keys as typed, so in mode
-1 `<৩` is offered ❤️ and commits as `<৩` unless the emoji is tapped (iOS writes `<3` today: see
-section 8). A Bangla digit on its own keeps the ordinary numeral path even when the probe reports
-a longer ASCII smiley.
+1 `<৩` is offered ❤️ and commits as `<৩` unless the emoji is tapped (section 0). A Bangla digit
+on its own keeps the ordinary numeral path even when the probe reports a longer ASCII smiley.
 
 Web: `obadh.smiley(keys, {banglaDigits})` returns `{emoji: string | null, longer: boolean}`,
 synchronously and before models load (the table is part of the wasm). `attach()` passes it to the
@@ -183,14 +188,3 @@ The generator's smiley items (source 11) leave it once the probe and these cases
    bar (D).
 6. macOS word emoji later (D). macOS keeps its leading-mark preview safeguard for input that is
    not a smiley.
-
-## 8. For the owner
-
-1. `<৩`: iOS writes `<3` in the field today. Under decision A the field keeps what was typed, so
-   `<৩` stays `<৩` and ❤️ is offered. Keep the typed form (recommended), or write `<3`?
-2. The panel's files (`emoji.bin`, `emoji-bn-search.bin`) stay app assets built from the same
-   pinned inputs; the engine owns the inline index only (recommended).
-3. The inline map today, for a first review (the shipped file, best first): কান 👂 🌽 🦻,
-   নাক 👃 🐽 🤥, হাত 🤦 👋 👐, চোখ 😉 👀 😵‍💫, নতুন 🌚 🆕, ঠিক 👍 👌 🤷; and two that look right,
-   রাগ 😠, ভালোবাসা ❤️. Which odd ones have you seen?
-4. Approve the design, so the engine part (section 7, step 1) can start.
