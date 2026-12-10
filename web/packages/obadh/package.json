@@ -1,0 +1,53 @@
+{
+  "name": "obadh",
+  "version": "0.12.0",
+  "description": "Obadh, the Bangla typing engine, for the web: transliteration, corrections, ranking and next words in WebAssembly",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unmukto-org/obadh_engine.git",
+    "directory": "web/packages/obadh"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./input": {
+      "types": "./dist/input/index.d.ts",
+      "default": "./dist/input/index.js"
+    },
+    "./models": {
+      "types": "./dist/models/index.d.ts",
+      "default": "./dist/models/index.js"
+    },
+    "./worker.js": "./dist/worker.js",
+    "./obadh.wasm": "./wasm/obadh_bg.wasm"
+  },
+  "files": [
+    "dist",
+    "wasm/obadh.js",
+    "wasm/obadh.d.ts",
+    "wasm/obadh_bg.wasm"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:ts": "node scripts/generate.mjs && tsc -p tsconfig.build.json",
+    "typecheck": "node scripts/generate.mjs && tsc --noEmit && tsc -p test --noEmit && tsc -p browser --noEmit",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "size": "node scripts/size.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

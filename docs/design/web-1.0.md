@@ -134,7 +134,12 @@ const scores = await session.score({ committed, words });
 await obadh.personal.learn({ committed, word, event: 'typed' }); // 'typed' | 'autoKept' | 'tapped' | 'keptLiteral' | 'undo'
 await obadh.personal.forget();             // clear with a new marker, and delete the saved bytes
 const bytes = await obadh.personal.export();
+const load = await obadh.personal.loaded(); // { restored, keptAside, storageError, saving }
 ```
+
+The other options: `wasmUrl`, `wasmBytes` and `workerUrl` for bundlers that do not resolve
+`new URL(..., import.meta.url)` (section 3), `fullModel: 'later'` to hold tier 2 until
+`loadFullModel()`, `cache: false`, and `fetch`. The package README documents each.
 
 Every call that reaches the worker is a promise. Each request carries its session, the input
 revision and the model generation it was answered from. Only queries coalesce: for each session a
@@ -145,8 +150,9 @@ dropped. If the worker crashes or the client is disposed, every outstanding prom
 an error.
 
 Errors: `ObadhError` (an engine status, with `status` and `name`), `DownloadError` (file, HTTP
-status, cause), `IntegrityError` (file, expected and actual SHA-256), `StorageError`. Messages say
-what failed and what to do next.
+status, cause), `IntegrityError` (file, expected and actual SHA-256), `StorageError`, and
+`WorkerError` (the worker failed to start or stopped; after a trap in the engine the worker answers
+nothing more). Messages say what failed and what to do next.
 
 ### 2.3 Model generations
 
@@ -209,8 +215,10 @@ hidden. Several tabs of one site share it, so it has the same clear-marker owner
   IndexedDB transaction and is refused if a clear happened after the snapshot it carries.
 - `forget()` raises the marker, deletes the saved bytes and any copy kept aside, invalidates live
   sessions in every tab (a `BroadcastChannel` message) and drops queued learns.
-- On start, `import` with the marker; a corrupt or newer file is kept aside under another key and
-  the store starts empty.
+- On start, `import` with the marker. A snapshot from before the marker imports as an empty store
+  at the marker (the clear stands); a corrupt or newer file, or one newer than the marker, is kept
+  aside under another key and the store starts empty. The outcome is `personal.loaded()`, since it
+  is known before an app can listen for events.
 - A custom storage hook supplies the same compare-and-save and clear operations, or declares
   itself single-writer.
 - Tests: two real tabs, a write queued across `forget`, reload, and an import racing a clear.
@@ -270,7 +278,8 @@ policy.
 ```
 web/
   package.json            npm workspaces, private
-  packages/obadh/         the library: src/, test/, package.json
+  packages/obadh/         the library: src/, test/ (Vitest, Node), browser/ (Playwright: Chromium,
+                          Firefox, WebKit), scripts/ (build, generated sources, size budgets)
   fixtures/consumers/     smoke projects: Vite, webpack, esbuild, Next.js, plain HTML
 ```
 

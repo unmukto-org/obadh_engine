@@ -1,0 +1,133 @@
+# obadh
+
+Obadh, the Bangla typing engine, for the web. Type Bangla on Roman keys: the library shows the
+Bangla of the word being typed at once, ranks corrections for it, offers next words, and learns
+from what the user commits. The engine is the same Rust code the Obadh apps run, compiled to
+WebAssembly; the web build and the native library give the same answers to the bit.
+
+```sh
+npm install obadh
+```
+
+```ts
+import { start } from 'obadh';
+
+const obadh = await start();               // resolves when the preview works
+obadh.preview('ami');                      // 'আমি', synchronously
+
+const session = obadh.session();           // one per text field
+const ranked = await session.rank({ committed: 'আমি ', keys: 'bhalo' });
+ranked.items;                              // best first; exactly one item is the literal
+const next = await session.suggest({ committed: 'আমি ভালো ' });
+next.words;                                // next words, best first
+```
+
+## Starting
+
+`start()` compiles the wasm, starts the engine in a module worker, and resolves when the preview
+works. The model files then load in two tiers:
+
+| Tier | Files | What works |
+|---|---|---|
+| 0 | the wasm | the preview (`preview`, `transliterate`) |
+| 1 | `bn.fst`, `en_bn_loanwords.fst`, `translit.bin` | corrections in the generator's order |
+| 2 | `obadh-lm.obnlm`, `ranker.obrank` | learned ranking, next words, `score` |
+
+`await obadh.ready(1)` and `await obadh.ready(2)` resolve when a tier is in use and reject with
+the reason when it failed; a failed tier 2 leaves tier 1 in use. `obadh.tier`, `obadh.parts` and
+`obadh.fingerprint` describe the model in use. Events:
+
+- `parts`: a tier was activated or failed (`{ tier, activated, error }`);
+- `progress`: `{ file, loaded, total }` while files download;
+- `personal`: the personal store was cleared (here or in another tab) or could not be saved;
+- `failure`: the engine stopped; every outstanding call has rejected.
+
+Options:
+
+| Option | Default | |
+|---|---|---|
+| `models` | `'default'` | the release's pinned model set; `{ baseUrl }` for the same files from your own host; a `Manifest`; or `false` for the preview alone |
+| `worker` | `true` | `false` runs the engine on the main thread; `'blob'` starts the worker from a `blob:` module, for pages that load the library from another origin |
+| `personal` | `'indexeddb'` | where the personal store is kept: IndexedDB, a `PersonalStorage` of your own, or `null` |
+| `fullModel` | `'auto'` | `'later'` waits for `obadh.loadFullModel()` before tier 2; `'auto'` waits only when the browser asks to save data |
+| `signal` | | aborts the downloads |
+| `cache` | `true` | keep verified model files in the Cache API |
+| `wasmUrl`, `wasmBytes`, `workerUrl` | | for bundlers that do not resolve `new URL(..., import.meta.url)`; see below |
+| `fetch` | the global one | for the wasm and the model files |
+
+## Sessions
+
+A session is one text field. `rank`, `suggest` and `score` are queries: for each session, a new
+query supersedes a queued one, which rejects with an `AbortError`. Every answer carries the model
+`generation` it came from and the `revision` you passed, so a late answer for an old state of the
+field can be recognized and dropped.
+
+```ts
+const ranked = await session.rank({ committed, keys, gate: 3, revision });
+ranked.gate;     // with gate: the generator's own list, for an auto-insert decision
+```
+
+## The personal store
+
+```ts
+const receipt = await obadh.personal.learn({ committed, word, event: 'typed' });
+await obadh.personal.unlearn(receipt);     // undo, once
+const bytes = await obadh.personal.export();
+await obadh.personal.import(bytes);
+await obadh.personal.forget();             // clears it in every tab and deletes the saved bytes
+const load = await obadh.personal.loaded(); // { restored, keptAside, storageError, saving }
+```
+
+Events are `'typed'`, `'autoKept'`, `'tapped'`, `'keptLiteral'` and `'undo'`. The store is saved
+after learning and when the page is hidden. Tabs of one site share it: writes are serialized, and a
+save from before a `forget()` in any tab is refused, so a forgotten store never comes back. A saved
+store that does not import (corrupt, from a newer version) is kept apart and the store starts
+empty. Browsers may evict site storage, so the store is a convenience, not a backup.
+
+## Model files
+
+The default set is pinned to exact files on Hugging Face (`unmukto/obadh_engine` and
+`unmukto/obadh-lm`). Every file is checked against its SHA-256 before the engine reads it, also
+when it comes from the cache; a mismatch is an `IntegrityError` and the bytes are never used or
+cached. To serve the files yourself, host the same files and pass `models: { baseUrl }`.
+
+## Bundlers
+
+The wasm and the worker are found with `new URL(..., import.meta.url)`, which plain browsers,
+Vite 8 and later, webpack 5, Next.js and Parcel resolve. Where it is not resolved (esbuild and
+Angular's default builder, Bun, Vite before 8 without `optimizeDeps.exclude: ['obadh']`), copy
+`obadh/obadh.wasm` and `obadh/worker.js` to your public files and pass their URLs:
+
+```ts
+await start({ wasmUrl: '/obadh/obadh.wasm', workerUrl: '/obadh/worker.js' });
+```
+
+## Content Security Policy
+
+```
+script-src 'self' 'wasm-unsafe-eval';
+worker-src 'self';
+connect-src 'self' https://huggingface.co https://*.hf.co;
+```
+
+Add `blob:` to `worker-src` for `worker: 'blob'`; with your own model host, name it in
+`connect-src` instead of Hugging Face. Model downloads need a secure context (https or
+localhost), where `crypto.subtle` verifies them.
+
+## Errors
+
+- `ObadhError`: the engine refused a call; `name` is the status (`NoModel`, `InputTooLong`, ...)
+  and `status` its code.
+- `DownloadError`: a file did not download (`file`, `httpStatus`).
+- `IntegrityError`: a file is not the one the manifest names (`file`, `expected`, `actual`).
+- `StorageError`: the personal store could not be read or written.
+- `WorkerError`: the engine's worker stopped.
+
+## Browsers
+
+Current Chrome, Edge, Firefox and Safari, on desktop and phones, with WebAssembly SIMD. Without
+module workers the engine runs on the main thread (`obadh.mode` says where it runs).
+
+## License
+
+MIT
