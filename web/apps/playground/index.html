@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <title>Obadh</title>
+    <meta name="description" content="A plain-text editor that types Bangla from Roman letters, with the Obadh engine running in the page." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafb" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151619" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-180.png" />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/tiro-bangla-3.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/tiro-bangla-5.woff2" crossorigin />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="ed-body">
+    <!-- The editor's frame, empty, so the page has its final shape before the script runs. -->
+    <div class="ed-root" id="app">
+      <div class="ed" aria-busy="true">
+        <main class="ed-scroll">
+          <div class="ed-column">
+            <p class="ed-title ed-title--ghost">Untitled</p>
+            <noscript><p class="ed-noscript">The editor needs JavaScript.</p></noscript>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

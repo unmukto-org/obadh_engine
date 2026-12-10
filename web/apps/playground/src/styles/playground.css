@@ -1,0 +1,749 @@
+/*
+  The playground editor, a page of its own: nothing here comes from the site's stylesheet.
+
+  The page is the document. A centred column holds the title and the text; three controls float
+  at the top right and step back while you type; the inspector is a panel that floats over the
+  page's edge. The accent marks only the caret, focus and the picked candidate.
+*/
+
+.ed-body {
+  --bg: #fafafb;
+  --raised: #ffffff;
+  --ink: #1c1d21;
+  --ink-2: #6b6e78;
+  --ink-3: #a5a8b0;
+  --line: #e3e4e8;
+  --hover: #f0f1f3;
+  --fill: #ecedf0;
+  --accent: #0b7170;
+  --pick: #dcf0ee;
+  --pick-ink: #0f4a47;
+  --shadow: 0 1px 2px rgb(20 22 28 / 0.06), 0 8px 24px rgb(20 22 28 / 0.08);
+
+  --ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Anek Bangla', sans-serif;
+  --title: 'Anek Bangla', system-ui, sans-serif;
+  --doc: 'Tiro Bangla', 'Noto Serif Bengali', serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'Anek Bangla', monospace;
+
+  margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/18px var(--ui);
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ed-body {
+    --bg: #151619;
+    --raised: #1f2024;
+    --ink: #ecedf0;
+    --ink-2: #9497a1;
+    --ink-3: #5d6069;
+    --line: #2e3036;
+    --hover: #282a2f;
+    --fill: #2c2e34;
+    --accent: #3cbfbc;
+    --pick: #1f403e;
+    --pick-ink: #c8f2ef;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.35);
+  }
+}
+
+.ed-body *,
+.ed-body *::before,
+.ed-body *::after {
+  box-sizing: border-box;
+}
+
+:where(.ed-body) :where(button, input, textarea, output) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.ed-body) :where(p, h3, ol, dl, pre) {
+  margin: 0;
+}
+
+.ed-body :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:where(.ed-controls, .ed-notice, .ed-count) [lang='bn'] {
+  font-family: var(--title);
+}
+
+.ed-root,
+.ed {
+  height: 100%;
+}
+
+.ed {
+  position: relative;
+  overflow: hidden;
+}
+
+.ed-hidden {
+  display: none;
+}
+
+.ed-gap {
+  flex: 1;
+}
+
+/* ---- The page ------------------------------------------------------------------------- */
+
+.ed-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  cursor: text;
+  scrollbar-gutter: stable;
+  transition: padding-right 180ms ease-out;
+}
+
+.ed-column {
+  width: min(720px, 100% - 48px);
+  margin: 0 auto;
+  padding: clamp(56px, 12vh, 128px) 0 40vh;
+}
+
+.ed-title {
+  display: block;
+  width: 100%;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: var(--title);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 44px;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  caret-color: var(--accent);
+  text-overflow: ellipsis;
+}
+
+.ed-title::placeholder,
+.ed-title--ghost {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+/* The text area and the layer under it share every metric, so a mark sits on its word. */
+.ed-text {
+  margin: 0;
+  padding: 0 0 var(--doc-line, 38px);
+  border: 0;
+  font-family: var(--doc);
+  font-size: var(--doc-size, 22px);
+  line-height: var(--doc-line, 38px);
+  letter-spacing: 0;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  font-kerning: normal;
+}
+
+.ed-surface {
+  position: relative;
+  min-height: calc(var(--doc-line, 38px) * 2);
+}
+
+.ed-mirror {
+  min-height: inherit;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ed-surface textarea.ed-text {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--accent);
+}
+
+.ed-surface textarea.ed-text::selection {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.ed-m--match,
+.ed-m--current {
+  border-radius: 3px;
+}
+
+/* The word being written: a fine line at the foot of the line box, below any descender. */
+.ed-m--open {
+  border-bottom: 1.5px solid var(--ink-3);
+}
+
+.ed-m--match {
+  background: var(--fill);
+}
+
+.ed-m--current {
+  background: var(--fill);
+  box-shadow: 0 0 0 1.5px var(--ink-2);
+}
+
+/* The candidate window, hung under the word. */
+.ed-candidates {
+  --obadh-bar-height: auto;
+  --obadh-bar-gap: 2px;
+  --obadh-bar-item-padding: 2px 10px;
+  --obadh-bar-item-radius: 7px;
+  --obadh-bar-item-hover-background: var(--hover);
+  --obadh-bar-item-active-background: var(--pick);
+  --obadh-bar-focus-outline: none;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  max-width: min(640px, calc(100vw - 24px));
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-family: var(--doc);
+  font-size: 19px;
+  line-height: 28px;
+  scrollbar-width: none;
+  cursor: default;
+}
+
+.ed-candidates [role='option'][aria-selected='true'] {
+  color: var(--pick-ink);
+}
+
+.ed-candidates [data-kind='emoji'] {
+  font-family: var(--ui);
+}
+
+/* ---- Floating controls ---------------------------------------------------------------- */
+
+.ed-controls {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition:
+    opacity 240ms ease-out,
+    right 180ms ease-out;
+}
+
+.ed[data-typing] :is(.ed-controls, .ed-count):not(:focus-within, :hover) {
+  opacity: 0;
+}
+
+.ed-controls__problem {
+  margin-right: 8px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.ed-tool {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.ed-tool:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.ed-tool:disabled {
+  opacity: 0.35;
+}
+
+.ed-tool[aria-pressed='true'],
+.ed-tool[aria-expanded='true'] {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+.ed-lang {
+  display: inline-flex;
+  margin-right: 4px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
+.ed-lang button {
+  height: 26px;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ed-lang button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.ed-menu-wrap {
+  position: relative;
+}
+
+.ed-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 224px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  outline: 0;
+}
+
+.ed-menu hr {
+  height: 1px;
+  margin: 5px 6px;
+  border: 0;
+  background: var(--line);
+}
+
+.ed-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+}
+
+.ed-menu__item svg {
+  color: var(--ink-2);
+}
+
+.ed-menu__item span {
+  flex: 1;
+}
+
+.ed-menu__item:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--hover);
+  outline: 0;
+}
+
+.ed-menu__item:disabled {
+  opacity: 0.4;
+}
+
+.ed-menu__item kbd {
+  font: 12px var(--ui);
+  color: var(--ink-3);
+}
+
+.ed-menu__size {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 4px 0 10px;
+}
+
+.ed-menu__size span {
+  flex: 1;
+}
+
+.ed-menu__size .ed-tool {
+  width: 28px;
+  height: 28px;
+}
+
+.ed-menu__size output {
+  min-width: 24px;
+  text-align: center;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  height: 2px;
+  width: calc(var(--p, 0) * 100%);
+  background: var(--ink-3);
+  transition: width 240ms linear;
+}
+
+.ed-count {
+  position: absolute;
+  right: 22px;
+  bottom: 14px;
+  z-index: 2;
+  display: flex;
+  gap: 14px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition:
+    opacity 240ms ease-out,
+    right 180ms ease-out;
+}
+
+/* ---- Notice, find: small floating cards ---------------------------------------------- */
+
+.ed-notice {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(600px, calc(100% - 32px));
+  padding: 5px 5px 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+
+.ed-notice .line {
+  flex: 1;
+  min-width: 0;
+  margin-right: 6px;
+}
+
+.ed-button {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--fill);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ed-button:hover:not(:disabled) {
+  background: var(--line);
+}
+
+.ed-button:disabled {
+  opacity: 0.4;
+}
+
+.ed-button--quiet {
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.ed-button--quiet:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.ed-button--danger {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.ed-button--danger:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+
+.ed-find {
+  position: absolute;
+  top: 56px;
+  right: 18px;
+  z-index: 7;
+  display: grid;
+  gap: 4px;
+  width: min(400px, calc(100% - 24px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  transition: right 180ms ease-out;
+}
+
+.ed-find__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ed-find__field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--ink-3);
+}
+
+.ed-find__field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ed-find__field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--doc);
+  font-size: 16px;
+}
+
+.ed-find__count {
+  padding: 0 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ed-find__count:empty {
+  display: none;
+}
+
+.ed-find .ed-gap {
+  display: none;
+}
+
+.ed-find__toggle svg {
+  transition: transform 140ms ease-out;
+}
+
+.ed-find__toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.ed-find__row + .ed-find__row .ed-button {
+  margin-left: 4px;
+}
+
+/* ---- Inspector: a panel floating over the page's right edge -------------------------- */
+
+.ed-inspector {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 10;
+  width: min(420px, calc(100% - 20px));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  transform: translateX(calc(100% + 16px));
+  visibility: hidden;
+  transition:
+    transform 180ms ease-out,
+    visibility 0s linear 180ms;
+}
+
+.ed[data-open] .ed-inspector {
+  transform: none;
+  visibility: visible;
+  transition: transform 180ms ease-out;
+}
+
+/* Wide enough to keep the text beside the panel: the page makes room instead of hiding under it. */
+@media (min-width: 1180px) {
+  .ed[data-open] .ed-scroll {
+    padding-right: 440px;
+  }
+
+  .ed[data-open] :is(.ed-controls, .ed-find) {
+    right: 448px;
+  }
+
+  .ed[data-open] .ed-count {
+    right: 452px;
+  }
+}
+
+
+/* ---- Phones --------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .ed-column {
+    width: calc(100% - 36px);
+    padding-top: 72px;
+  }
+
+  .ed-title {
+    font-size: 28px;
+    line-height: 36px;
+  }
+
+  .ed-text {
+    font-size: max(16px, calc(var(--doc-size, 22px) - 2px));
+    line-height: calc(var(--doc-line, 38px) - 3px);
+  }
+
+  .ed-controls {
+    top: 10px;
+    right: 10px;
+  }
+
+  .ed-tool {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ed-lang button {
+    height: 32px;
+    min-width: 40px;
+  }
+
+  .ed-menu__item {
+    height: 42px;
+  }
+
+  .ed-find {
+    top: 60px;
+    right: 12px;
+  }
+
+  .ed-count {
+    display: none;
+  }
+
+  .ed-inspector {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    height: 72dvh;
+    border-radius: 18px;
+    transform: translateY(calc(100% + 16px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-scroll,
+  .ed-controls,
+  .ed-count,
+  .ed-find,
+  .ed-inspector,
+  .ed[data-open] .ed-inspector,
+  .ed-progress,
+  .ed-find__toggle svg {
+    transition: none;
+  }
+}
+
+.ed-noscript {
+  color: var(--ink-2);
+}
+
+/* ---- Next words: the ghost of the next word at the caret ------------------------------ */
+
+.ed-candidates[data-ghost] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ed-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+  white-space: pre;
+}
+
+.ed-ghost__word {
+  font-family: var(--doc);
+  font-size: var(--doc-size, 22px);
+  line-height: inherit;
+  color: var(--ink-3);
+}
+
+/* A small tab key and the place among the next words, hung above the ghost's start. */
+.ed-ghost__hint {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 1px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font: 10px/12px var(--ui);
+}
+
+.ed-ghost__hint kbd {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  letter-spacing: 0.02em;
+}
+
+.ed-ghost__dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.ed-ghost__dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.ed-ghost__dots i.on {
+  background: var(--ink-3);
+}

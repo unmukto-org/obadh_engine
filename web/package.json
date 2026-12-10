@@ -1,10 +1,16 @@
 {
   "name": "obadh-web",
   "private": true,
+  "description": "The web side of Obadh: the obadh library (packages/obadh) and the playground (apps/playground).",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
+    "build": "npm run build -w obadh && npm run build -w obadh-playground",
+    "check": "npm run typecheck -w obadh && npm run check -w obadh-playground",
+    "test": "npm test -w obadh && npm run test:browser -w obadh && npm test -w obadh-playground",
+    "playground": "npm run dev -w obadh-playground --",
     "consumers": "node fixtures/consumers/run.mjs"
   }
 }
