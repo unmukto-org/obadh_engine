@@ -284,11 +284,14 @@ web/
   `cargo test --target wasm32-unknown-unknown --features wasm --test wasm`, with
   `wasm-bindgen-cli` installed at exactly the wasm-bindgen version in `Cargo.lock`.
 - The build is optimized for speed. Measured on 2026-12-10 (Node, Apple Silicon, the real model
-  files): opt-level 3 gives 801 KB raw, 266 KB brotli, ranking 4.9 ms per key and next words
-  10.1 ms at the median; opt-level `z` saves 43 KB brotli but takes 7.0 ms and 19.0 ms. Native
-  takes 3.1 ms and 3.8 ms; three quarters of next words is obadh-lm's int8 dot products, which
-  the compiler does not vectorize well for wasm, so they get explicit 128-bit SIMD code that keeps
-  native's summation order (bit-for-bit equal results, proved by the parity check).
+  files): opt-level 3 gives 801 KB raw and 266 KB brotli; opt-level `z` saves 43 KB brotli but
+  makes ranking 7.0 ms per key instead of 4.9 and next words 19.0 ms instead of 10.1. Three
+  quarters of next words is obadh-lm's int8 and half-float kernels, which the compiler does not
+  vectorize well for wasm, so they have explicit 128-bit SIMD versions (`src/neural.rs`) that do
+  the scalar versions' arithmetic lane for lane, so the results are equal to the bit (the parity
+  check proves it). With them: 783 KB raw, ranking 4.6 ms per key and next words 5.4 ms at the
+  median, against 3.1 ms and 3.8 ms native. The web build therefore needs WebAssembly SIMD, which
+  every browser in section 6 has.
 - The package: ES modules with `.d.ts`, an `exports` map for the three entries, `sideEffects:
   false` (so custom elements register explicitly), a `files` list (no tests). Importing any entry
   touches no browser API, so it is safe under Node and server rendering; `start()` and `attach()`

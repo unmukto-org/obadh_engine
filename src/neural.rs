@@ -134,9 +134,7 @@ impl Q8<'_> {
                 .zip(self.half.chunks_exact(2 * self.cols))
                 .take(self.rows)
             {
-                for ((pc, h), &v) in p.iter_mut().zip(row.chunks_exact(2)).zip(x) {
-                    *pc = finite_f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v;
-                }
+                half_products(row, x, &mut p);
                 *o = p.iter().fold(-0.0, |s, v| s + v);
             }
             return;
@@ -225,8 +223,42 @@ fn finite_f16_to_f32(h: u16) -> f32 {
     f32::from_bits(v.to_bits() | ((h & 0x8000) << 16))
 }
 
+/// `p[c] = row[c] * x[c]` for one row of IEEE half floats.
+#[inline]
+fn half_products(row: &[u8], x: &[f32], p: &mut [f32]) {
+    #[cfg(target_arch = "wasm32")]
+    simd::half_products(row, x, p);
+    #[cfg(not(target_arch = "wasm32"))]
+    half_products_scalar(row, x, p);
+}
+
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[inline]
+fn half_products_scalar(row: &[u8], x: &[f32], p: &mut [f32]) {
+    for ((pc, h), &v) in p.iter_mut().zip(row.chunks_exact(2)).zip(x) {
+        *pc = finite_f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v;
+    }
+}
+
 #[inline]
 fn dot_f32(w: &[f32], x: &[f32]) -> f32 {
+    #[cfg(target_arch = "wasm32")]
+    return simd::dot_f32(w, x);
+    #[cfg(not(target_arch = "wasm32"))]
+    dot_f32_scalar(w, x)
+}
+
+#[inline]
+fn dot_q8(q: &[u8], x: &[f32]) -> f32 {
+    #[cfg(target_arch = "wasm32")]
+    return simd::dot_q8(q, x);
+    #[cfg(not(target_arch = "wasm32"))]
+    dot_q8_scalar(q, x)
+}
+
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[inline]
+fn dot_f32_scalar(w: &[f32], x: &[f32]) -> f32 {
     const L: usize = 16;
     let mut acc = [0.0f32; L];
     let (wc, wr) = w.split_at(w.len() / L * L);
@@ -243,8 +275,9 @@ fn dot_f32(w: &[f32], x: &[f32]) -> f32 {
     s
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[inline]
-fn dot_q8(q: &[u8], x: &[f32]) -> f32 {
+fn dot_q8_scalar(q: &[u8], x: &[f32]) -> f32 {
     const L: usize = 16;
     let mut acc = [0.0f32; L];
     let (qc, qr) = q.split_at(q.len() / L * L);
@@ -259,6 +292,125 @@ fn dot_q8(q: &[u8], x: &[f32]) -> f32 {
         s += f32::from(a as i8) * b;
     }
     s
+}
+
+/// The web build's kernels in 128-bit SIMD. Each computes exactly what its scalar version
+/// computes, so every platform gets the same bits (the parity check compares them): the sixteen
+/// accumulator lanes of `dot_q8_scalar` and `dot_f32_scalar` are four vectors of four lanes with
+/// the same per-lane multiply then add (WebAssembly has no fused multiply-add, and Rust never fuses
+/// one natively), and the half-float conversion is the same integer operations on four lanes.
+///
+/// The web build requires simd128: every browser the design supports has it, and a runtime
+/// without it rejects the module when it is compiled, before any call.
+#[cfg(target_arch = "wasm32")]
+mod simd {
+    use core::arch::wasm32::*;
+
+    const L: usize = 16;
+
+    /// The four accumulators back in lane order, summed as the scalar version sums them.
+    #[target_feature(enable = "simd128")]
+    fn finish(a: [v128; 4]) -> f32 {
+        let mut acc = [0.0f32; L];
+        for (k, v) in a.iter().enumerate() {
+            // SAFETY: four f32 lanes into acc[4k..4k+4], in bounds; v128 stores need no alignment.
+            unsafe { v128_store(acc.as_mut_ptr().add(4 * k).cast::<v128>(), *v) };
+        }
+        acc.iter().sum()
+    }
+
+    #[target_feature(enable = "simd128")]
+    pub(super) fn dot_q8(q: &[u8], x: &[f32]) -> f32 {
+        let n = q.len() / L * L;
+        assert!(x.len() >= n);
+        let mut a = [f32x4_splat(0.0); 4];
+        let mut i = 0;
+        while i < n {
+            // SAFETY: i + 16 <= n <= q.len() and n <= x.len(); v128 loads need no alignment.
+            unsafe {
+                let v = v128_load(q.as_ptr().add(i).cast::<v128>());
+                let (lo, hi) = (i16x8_extend_low_i8x16(v), i16x8_extend_high_i8x16(v));
+                let f = [
+                    f32x4_convert_i32x4(i32x4_extend_low_i16x8(lo)),
+                    f32x4_convert_i32x4(i32x4_extend_high_i16x8(lo)),
+                    f32x4_convert_i32x4(i32x4_extend_low_i16x8(hi)),
+                    f32x4_convert_i32x4(i32x4_extend_high_i16x8(hi)),
+                ];
+                for k in 0..4 {
+                    let xv = v128_load(x.as_ptr().add(i + 4 * k).cast::<v128>());
+                    a[k] = f32x4_add(a[k], f32x4_mul(f[k], xv));
+                }
+            }
+            i += L;
+        }
+        let mut s = finish(a);
+        for (&b, &v) in q[n..].iter().zip(&x[n..]) {
+            s += f32::from(b as i8) * v;
+        }
+        s
+    }
+
+    #[target_feature(enable = "simd128")]
+    pub(super) fn dot_f32(w: &[f32], x: &[f32]) -> f32 {
+        let n = w.len() / L * L;
+        assert!(x.len() >= n);
+        let mut a = [f32x4_splat(0.0); 4];
+        let mut i = 0;
+        while i < n {
+            for (k, acc) in a.iter_mut().enumerate() {
+                // SAFETY: i + 16 <= n <= w.len() and n <= x.len().
+                unsafe {
+                    let wv = v128_load(w.as_ptr().add(i + 4 * k).cast::<v128>());
+                    let xv = v128_load(x.as_ptr().add(i + 4 * k).cast::<v128>());
+                    *acc = f32x4_add(*acc, f32x4_mul(wv, xv));
+                }
+            }
+            i += L;
+        }
+        let mut s = finish(a);
+        for (&b, &v) in w[n..].iter().zip(&x[n..]) {
+            s += b * v;
+        }
+        s
+    }
+
+    /// `finite_f16_to_f32` on four lanes, then times `x`.
+    #[target_feature(enable = "simd128")]
+    pub(super) fn half_products(row: &[u8], x: &[f32], p: &mut [f32]) {
+        let len = p.len().min(x.len()).min(row.len() / 2);
+        let n = len / 8 * 8;
+        let m7fff = u32x4_splat(0x7fff);
+        let m8000 = u32x4_splat(0x8000);
+        let exp_mask = u32x4_splat(0x0f80_0000);
+        let rebase = u32x4_splat(112 << 23);
+        let sub_bias = u32x4_splat(113 << 23);
+        let zero = u32x4_splat(0);
+        let mut c = 0;
+        while c < n {
+            // SAFETY: c + 8 <= n <= len: 16 bytes of row, 8 floats of x and p, all in bounds.
+            unsafe {
+                let h8 = v128_load(row.as_ptr().add(2 * c).cast::<v128>());
+                for (k, h) in [u32x4_extend_low_u16x8(h8), u32x4_extend_high_u16x8(h8)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let o = u32x4_shl(v128_and(h, m7fff), 13);
+                    let normal = i32x4_add(o, rebase);
+                    let subnormal = f32x4_sub(i32x4_add(o, sub_bias), sub_bias);
+                    let is_sub = i32x4_eq(v128_and(o, exp_mask), zero);
+                    let v = v128_bitselect(subnormal, normal, is_sub);
+                    let f = v128_or(v, u32x4_shl(v128_and(h, m8000), 16));
+                    let xv = v128_load(x.as_ptr().add(c + 4 * k).cast::<v128>());
+                    v128_store(
+                        p.as_mut_ptr().add(c + 4 * k).cast::<v128>(),
+                        f32x4_mul(f, xv),
+                    );
+                }
+            }
+            c += 8;
+        }
+        super::half_products_scalar(&row[2 * n..], &x[n..], &mut p[n..]);
+    }
 }
 
 struct Layer<'a> {

@@ -128,7 +128,8 @@ lto = true
 opt-level = 'z'  # Optimize for size for WASM
 panic = 'abort'
 
-# wasm-opt for `wasm-pack build --release`: the features rustc's wasm32 target emits by default.
+# wasm-opt for `wasm-pack build --release`: the features rustc's wasm32 target emits by default,
+# and simd128 for obadh-lm's kernels (src/neural.rs).
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = [
     "-O3",
@@ -138,4 +139,5 @@ wasm-opt = [
     "--enable-sign-ext",
     "--enable-reference-types",
     "--enable-multivalue",
+    "--enable-simd",
 ]
