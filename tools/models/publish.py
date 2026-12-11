@@ -7,7 +7,7 @@
 
 `stage` reads the files in models/ that models.lock names, requires each to match its SHA-256,
 opens them as one bundle with every part loaded and the ranker bound (tests/bundle_artifacts.rs),
-runs the C-vs-web parity check on them (tools/parity), and writes target/models-release/: the four
+runs the C-vs-web parity check on them (tools/parity), and writes target/models-release/: the
 engine files, manifest.json (sizes, SHA-256, tools/models/provenance.json, and the obadh-lm the
 ranker was trained with) and README.md (tools/models/card.md).
 
@@ -33,7 +33,7 @@ STAGE = os.path.join(ROOT, "target", "models-release")
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = "unmukto/obadh_engine"
 LM_REPO = "unmukto/obadh-lm"
-ENGINE_FILES = ["bn.fst", "en_bn_loanwords.fst", "translit.bin", "ranker.obrank"]
+ENGINE_FILES = ["bn.fst", "en_bn_loanwords.fst", "translit.bin", "ranker.obrank", "bn_emoji.bin"]
 LM_FILE = "obadh-lm.obnlm"
 SOURCE = re.compile(r"^hf:([^@]+)@([0-9a-f]{40})/(.+)$")
 

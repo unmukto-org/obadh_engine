@@ -58,6 +58,23 @@
         }
       ],
       "checked": "obadh-rank-pack --check against 2 x 2,000 golden queries: 46,871 scores bit-exact, 4,000 probabilities of none within 1e-6."
+    },
+    "bn_emoji.bin": {
+      "what": "Emoji for Bangla words and phrases: 3,075 keys, 323 of them phrases of two or three words, each with one to three emoji, best first.",
+      "built_by": "python3 tools/emoji/build.py",
+      "inputs": [
+        {
+          "repository": "https://github.com/unmukto-org/obadh_engine",
+          "path": "data/emoji/map.tsv",
+          "note": "The reviewed map, edited as a whole by Codex as the owner's delegated editor; candidates from the CLDR rules of tools/emoji/build.py --candidates."
+        },
+        {
+          "repository": "https://github.com/unmukto-org/obadh_engine",
+          "path": "data/emoji/inputs.json",
+          "note": "Pins the Unicode Emoji 17.0 list (emoji-test.txt) every emoji is checked against, and the CLDR 48.2.3 annotations the candidates come from."
+        }
+      ],
+      "reproduced": "Rebuilt byte for byte from the reviewed map on 2026-12-10."
     }
   }
 }

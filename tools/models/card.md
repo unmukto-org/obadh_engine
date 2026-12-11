@@ -6,6 +6,7 @@ tags:
   - bangla
   - transliteration
   - keyboard
+  - emoji
 ---
 
 # Obadh engine model files
@@ -20,6 +21,7 @@ Roman keys. The engine opens them as one set; obadh-lm, its language model, is i
 | `en_bn_loanwords.fst` | English loanwords in Bangla: 1,891 pairs under 1,852 English keys. |
 | `translit.bin` | The learned Roman to Bangla transliteration channel. |
 | `ranker.obrank` | The correction ranker, bound to the exact files of this set and the pinned obadh-lm. |
+| `bn_emoji.bin` | Emoji for Bangla words and phrases: 3,075 entries, 323 of them phrases of two or three words, with up to three emoji each, best first. |
 
 `manifest.json` lists every file's size and SHA-256, what built it from which inputs, and the
 obadh-lm the ranker was trained with. The engine repository's `models.lock` pins one commit of
@@ -36,6 +38,10 @@ those files and check every SHA-256.
 - `ranker.obrank` is trained by `tools/eval/rank` on the train and select parts of the engine's
   romanization benchmark and calibrated on its calib part. The benchmark's test part is used only
   to measure.
+- `bn_emoji.bin` is built by `tools/emoji/build.py` from the engine's reviewed word and phrase
+  map (`data/emoji/map.tsv`), and rebuilds byte for byte from it. Every emoji is checked against
+  the Unicode Emoji 17.0 list. The map's candidates come from the Bengali annotations of Unicode
+  CLDR 48.2.3, and every entry was reviewed against everyday Bangladeshi Bangla.
 
 ## Measured results
 
@@ -77,3 +83,5 @@ The files are released under the MIT licence. Their sources keep their own licen
   [BanglaTLit](https://github.com/farhanishmam/BanglaTLit) (MIT).
 - `ranker.obrank`: [Google Dakshina](https://github.com/google-research-datasets/dakshina) v1.0
   (CC BY-SA 4.0) and BanglaTLit (MIT), through the engine's romanization benchmark.
+- `bn_emoji.bin`: candidates from the [Unicode CLDR](https://cldr.unicode.org) annotations and
+  the Unicode emoji data, under the [Unicode License v3](https://www.unicode.org/license.txt).
