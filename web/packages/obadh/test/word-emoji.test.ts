@@ -84,6 +84,15 @@ describe('word emoji', () => {
     }
   });
 
+  test('an alphabetic symbol right after the caret joins the word, as in the engine', () => {
+    const c = new Composer(engine, 'text', { autocorrection: false }, { slots: 3, autoReplace: false }, {
+      text: 'Ⓐ',
+      cursor: 0,
+    });
+    type(c, 'rag');
+    expect(c.wants().emoji).toBeNull();
+  });
+
   test('a tap on an offered emoji ends the offer', () => {
     const c = composer();
     type(c, 'rag');

@@ -181,11 +181,12 @@ const isLetterOrDigit = (c: string) => /^[\p{L}\p{Nd}]$/u.test(c);
 const isBoundary = (c: string) => isSpace(c) || /^[\p{P}\p{S}]$/u.test(c);
 const isAsciiLetter = (c: string) => /^[A-Za-z]$/.test(c);
 /**
- * A character of a word as the engine's word emoji lookup reads one: a letter, a digit, a mark or
- * a joiner, but not an emoji's variation selector or keycap mark.
+ * A character of a word as the engine's word emoji lookup reads one: alphabetic (Ⓐ included, as
+ * Rust's `is_alphanumeric` counts it), a number, a mark or a joiner, but not an emoji's variation
+ * selector or keycap mark.
  */
 const isWordChar = (c: string) =>
-  /^[\p{L}\p{N}\p{M}\u200C\u200D]$/u.test(c) && !/^[\uFE00-\uFE0F\u20E3\u{E0100}-\u{E01EF}]$/u.test(c);
+  /^[\p{Alphabetic}\p{N}\p{M}\u200C\u200D]$/u.test(c) && !/^[\uFE00-\uFE0F\u20E3\u{E0100}-\u{E01EF}]$/u.test(c);
 const lastChar = (s: string) => (s ? (Array.from(s.slice(-2)).pop() ?? '') : '');
 
 /** Bangla digits as their ASCII keys. */
