@@ -283,8 +283,17 @@ impl Bundle {
                 Err(_) => return Input::Unreadable,
             };
             // SAFETY: read-only mapping of a file the host promises not to rewrite in place.
-            match unsafe { memmap2::Mmap::map(&file) } {
-                Ok(map) => Input::Bytes(Bytes::new(map)),
+            #[cfg(not(miri))]
+            let bytes = unsafe { memmap2::Mmap::map(&file) }.map(Bytes::new);
+            // Miri cannot interpret a file mapping: under it the file is read instead.
+            #[cfg(miri)]
+            let bytes = {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                (&file).read_to_end(&mut bytes).map(|_| Bytes::new(bytes))
+            };
+            match bytes {
+                Ok(bytes) => Input::Bytes(bytes),
                 Err(_) => Input::Unreadable,
             }
         };

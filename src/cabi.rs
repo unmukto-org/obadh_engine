@@ -1383,6 +1383,10 @@ mod tests {
     /// three.
     #[cfg(unix)]
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "the release files: data, not unsafe code; make test runs it"
+    )]
     fn detailed_banhla_on_the_release_lexicon() {
         let Some(m) = TempModel::release("banhla", &[bundle::LEXICON, bundle::LOANWORDS]) else {
             return;
@@ -1399,6 +1403,10 @@ mod tests {
     /// never confidently overridden.
     #[cfg(unix)]
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "the release files: data, not unsafe code; make test runs it"
+    )]
     fn transliteration_channel_on_the_release_artifacts() {
         let plain = [bundle::LEXICON, bundle::LOANWORDS];
         let Some(without) = TempModel::release("nochannel", &plain) else {
@@ -1473,6 +1481,10 @@ mod tests {
     /// release `bn.fst`; every record parses, every source code is in range, nothing panics.
     #[cfg(unix)]
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "the release files: data, not unsafe code; make test runs it"
+    )]
     fn detailed_is_robust_over_the_release_lexicon() {
         let Some(m) = TempModel::release("sweep", &[bundle::LEXICON, bundle::LOANWORDS]) else {
             return;

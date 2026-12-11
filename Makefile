@@ -10,7 +10,7 @@ NPM ?= npm
 
 .DEFAULT_GOAL := help
 .PHONY: help setup models web-deps build test lint wasm-test parity bench bench-build \
-	web web-test consumers playground playground-build playground-test check clean
+	soak miri fuzz web web-test consumers playground playground-build playground-test check clean
 
 ##@ Setup
 
@@ -48,6 +48,17 @@ bench: ## Run the hot-path benchmarks
 
 bench-build: ## Compile the benchmarks without running them
 	$(CARGO) bench --locked --bench hot_path --no-run
+
+##@ Release checks
+
+soak: ## Type 100,000 keystrokes over the release files; memory and latency must stay flat
+	$(CARGO) test --locked --release --test soak -- --ignored --nocapture
+
+miri: ## Run the tests of the unsafe code (the C ABI, the model's owned bytes) under Miri (nightly)
+	MIRIFLAGS=-Zmiri-disable-isolation $(CARGO) +nightly miri test --lib --features cabi,libm/force-soft-floats -- cabi:: session::
+
+fuzz: ## Fuzz every target for FUZZ_SECONDS each (default 3600), in parallel, with AddressSanitizer
+	tools/fuzz/run-all.sh
 
 ##@ Web
 

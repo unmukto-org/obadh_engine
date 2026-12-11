@@ -59,7 +59,18 @@ impl Model {
         let file = std::fs::File::open(path).map_err(|_| ModelOpenError::Io)?;
         // SAFETY: the mapping is read-only. A file truncated or rewritten in place while mapped
         // can fault the process, so hosts must replace model files atomically (write, then rename).
+        #[cfg(not(miri))]
         let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|_| ModelOpenError::Io)?;
+        // Miri cannot interpret a file mapping: under it the file is read instead.
+        #[cfg(miri)]
+        let map = {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            (&file)
+                .read_to_end(&mut bytes)
+                .map_err(|_| ModelOpenError::Io)?;
+            bytes
+        };
         Self::from_bytes(map).map_err(ModelOpenError::Invalid)
     }
 
@@ -321,7 +332,8 @@ mod tests {
         let mut rng = Lcg(11);
         let mut long = Session::new(Some(m.clone()));
         let mut text = String::new();
-        for step in 0..600 {
+        // Miri interprets every step; a shorter script still crosses every edit kind.
+        for step in 0..if cfg!(miri) { 40 } else { 600 } {
             match rng.next(10) {
                 0..=5 => {
                     text.push_str(&vocab[rng.next(vocab.len())]);

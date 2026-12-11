@@ -54,8 +54,15 @@ there. `make` lists them.
 
 Browser tests need Playwright's browsers once: `cd web && npx playwright install`.
 
-Fuzz targets cover every C ABI entry point, the obadh-lm loader and cache, the ranker file and
-personal import: `cargo +nightly fuzz run <target>` (`cargo fuzz list` names them).
+Before a release, with the nightly toolchain:
+
+| command | what it checks |
+| --- | --- |
+| `make fuzz` | every fuzz target for an hour, in parallel, with AddressSanitizer: each C ABI entry point, the obadh-lm loader and cache, the ranker file, personal import (`FUZZ_SECONDS` shortens it) |
+| `make miri` | the tests of the engine's unsafe code under Miri: the C ABI and the model that owns its bytes (Miri reads model files instead of mapping them; the WebAssembly kernels are checked bit for bit against the scalar code by `make parity`) |
+| `make soak` | 100,000 keystrokes with random edits over the release files: memory and latency stay flat |
+
+One target alone: `cargo +nightly fuzz run <target>` (`cargo fuzz list` names them).
 
 ## Where things are
 

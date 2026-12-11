@@ -687,8 +687,8 @@ Engine phase (before any app adopts 1.0):
    every finding kept as a regression test.
 8. Invariants I1 to I8 as stated.
 9. Soak: 100,000 simulated keystrokes with random edits per session, flat memory and latency.
-10. Builds: native, wasm32, clippy with warnings as errors, Miri on the pure modules, AddressSanitizer
-    through the fuzz builds.
+10. Builds: native, wasm32, clippy with warnings as errors, Miri on the tests of the unsafe code (the
+    C ABI and the model that owns its bytes), AddressSanitizer through the fuzz builds.
 
 App phase (per app):
 
