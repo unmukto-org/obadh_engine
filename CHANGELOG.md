@@ -8,6 +8,12 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+### Fixed
+
+- `obadh-engine/input`: the field's edits go through the browser's editing commands, so its undo and
+  redo step through what was typed. A browser that refuses the command gets the text set directly,
+  without an undo step.
+
 ## [1.0.0] - 2026-12-10
 
 A major release: obadh-lm, a neural word language model, replaces the n-gram model, and a learned

@@ -226,6 +226,8 @@ class Field extends EventTarget implements ObadhField {
   // ------------------------------------------------------------------------------- events
 
   private beforeInput(e: InputEvent): void {
+    // Some browsers announce the field's own editing commands too; those are this layer's writes.
+    if (this.writing) return;
     this.flushComposition();
     this.composed = null;
     if (this.composing || e.isComposing || !e.cancelable) return;
@@ -451,17 +453,37 @@ class Field extends EventTarget implements ObadhField {
         endOld++;
       }
       inserted = text.slice(start, endNew);
-      el.setRangeText(inserted, start, endOld, 'end');
-    }
-    el.setSelectionRange(cursor, cursor);
-    if (old !== text) {
-      // Frameworks that control the field's value learn of the edit through `input`.
       this.writing = true;
       try {
-        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: inserted }));
+        // As an edit of the browser's own, the change joins its undo history and fires `input` for
+        // frameworks that control the field's value. Where the browser refuses the command (the
+        // field is not focused, or it does not support it), the text is set directly and `input`
+        // is sent here; that edit has no undo step.
+        if (!this.edit(start, endOld, inserted)) {
+          el.setRangeText(inserted, start, endOld, 'end');
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: inserted }));
+        } else if (el.value !== text) {
+          el.value = text;
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: inserted }));
+        }
       } finally {
         this.writing = false;
       }
+    }
+    el.setSelectionRange(cursor, cursor);
+  }
+
+  /** Replaces `start` to `end` with `text` through the browser's editing commands; false if refused. */
+  private edit(start: number, end: number, text: string): boolean {
+    const el = this.element;
+    const doc = el.ownerDocument;
+    // A command acts on the focused element, so it is sent only when that is this field.
+    if (doc.activeElement !== el || typeof doc.execCommand !== 'function') return false;
+    el.setSelectionRange(start, end);
+    try {
+      return text === '' ? doc.execCommand('delete', false) : doc.execCommand('insertText', false, text);
+    } catch {
+      return false;
     }
   }
 
