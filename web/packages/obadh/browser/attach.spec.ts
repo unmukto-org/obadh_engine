@@ -258,6 +258,22 @@ test('a word a keyboard inserts whole is typed key by key', async ({ page }) => 
   expect(await page.evaluate(() => window.field.open?.keys)).toBe('ami');
 });
 
+test("the browser's undo and redo step through what was typed", async ({ page }) => {
+  await setup(page);
+  await page.keyboard.type('ami bhalo');
+  const typed = await value(page);
+  await page.keyboard.press('ControlOrMeta+z');
+  const undone = await value(page);
+  expect(undone).not.toBe(typed);
+  // Undo returns to a state the field had while typing, never to a mix of states.
+  expect(['', ...(await page.evaluate(() => window.seen))]).toContain(undone);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y');
+  expect(await value(page)).toBe(typed);
+  // Typing goes on from the field as it is.
+  await page.keyboard.type(' ache');
+  expect(await value(page)).toBe(`${typed} ${await preview(page, 'ache')}`);
+});
+
 test('leaves fields that do not take Bangla alone', async ({ page }) => {
   await setup(page, {}, '<input id="field" type="email">');
   await page.keyboard.type('ami@example.org');
