@@ -41,7 +41,7 @@ Version history: [CHANGELOG.md](CHANGELOG.md). Design:
 The Rust library crate:
 
 ```toml
-obadh_engine = "0.12.0"
+obadh_engine = "1.0.0"
 ```
 
 The default feature set is empty, so a native app pays for no CLI, browser or C
@@ -49,13 +49,13 @@ dependencies. Optional features:
 
 ```toml
 # Command-line tools and artifact builders.
-obadh_engine = { version = "0.12.0", features = ["cli"] }
+obadh_engine = { version = "1.0.0", features = ["cli"] }
 
 # The web build, which the `obadh` npm package wraps.
-obadh_engine = { version = "0.12.0", features = ["wasm"] }
+obadh_engine = { version = "1.0.0", features = ["wasm"] }
 
 # The C ABI for native apps (iOS, macOS, Android).
-obadh_engine = { version = "0.12.0", features = ["cabi"] }
+obadh_engine = { version = "1.0.0", features = ["cabi"] }
 ```
 
 | Feature | Purpose | Pulls in |

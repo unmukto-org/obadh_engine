@@ -8,34 +8,71 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
-Work toward 1.0.0: obadh-lm, a neural word language model, replaces the n-gram for suggestions and
-gives autocorrect sentence context for the first time.
+## [1.0.0] - 2026-12-10
+
+A major release: obadh-lm, a neural word language model, replaces the n-gram model, and a learned
+ranker orders the correction candidates with the sentence as context. Every model file opens as one
+bundle behind one model handle. The C ABI is version 4 and is not compatible with version 3; the
+same engine ships as WebAssembly in the `obadh` npm library. Measured once on the frozen test split,
+the ranker puts the intended word in the bar's first two slots for 89.27% of chat words (88.24%
+before) and 92.60% of Wikipedia words (91.43%); in the first five, 95.22% (94.69%) and 96.74%
+(96.35%).
 
 ### Added
 
-- `neural` module: an on-device runtime for obadh-lm files (`OBNEURALLM_V1`), read in place from a
-  memory map. Key/value cache, int8 / float16 / float32 weights, candidate scoring without a full
-  softmax, top-k next words. C ABI: `obadh_neural_open`, `_free`, `_reset`, `_push`, `_score`,
-  `_next` (additive; ABI version still 3).
-- `models.lock` and `tools/fetch-models.sh`: runtime model files are downloaded from a pinned
-  Hugging Face revision and checked by SHA-256; `make models` runs the fetch.
-- The playground, in `web/apps/playground`: a Bangla plain-text editor on the `obadh` library with
-  an inspector for every answer, served from a checkout by `make playground` and published at
-  https://obadh.im.
-- `Makefile`: every build, test and check by one name; CI runs the same targets.
-- Word emoji for phrases: `bn_emoji.bin` keys may be phrases of two or three Bangla words, and
-  `obadh_model_word_emoji` takes the text before the caret, of any length, and offers the longest
-  key among its last three words. Horizontal white space joins the words of a phrase; a line
-  break, punctuation, a symbol or a run that is not a Bangla word ends it. The lookup reads the
-  last 4,096 bytes and never a word that window cuts. Its record starts with the number of words
-  the match covers. Opening the file checks that every key is one to three Bangla words and
-  every value one to three distinct emoji. In the web build and the `obadh` library,
-  `wordEmoji(text)` answers `{ words, emoji }`; the library's `emoji(word)` became `wordEmoji`.
-- Word emoji in the `obadh/input` bar (`wordEmoji`, default on when the file is loaded): up to
-  three emoji for the word or phrase before the caret, in the last text slot. Before the space a
-  word's emoji replaces the word and a phrase's emoji follows the phrase; after a commit the
-  committed word's emoji stay beside the next words until the next letter. Eight shared typing
-  cases state it. The playground loads the word emoji file.
+- obadh-lm runtime (`OBNEURALLM_V1`): read in place from a memory map; int8, float16 and float32
+  weights; candidate scoring without a full softmax; top-k next words. Hostile files are refused
+  and nothing panics at run time.
+- The learned ranker (`ranker.obrank`): the bar's order with a probability per candidate and a
+  "none" score, from ranking inputs the engine computes itself. It loads only beside the files it
+  was trained with. Apps that gate automatic replacement can ask for the generator's order as well.
+- Sessions: the committed text before the caret, kept in step with cursor moves and edits; the
+  model state is cached per position, so a keystroke scores only what changed.
+- Next words from obadh-lm, merged with per-context counts of what the user typed.
+- Personal store (`OBPERSONAL_V4`): events (typed, kept automatic substitution, tapped, explicit
+  keep, undo), receipts to unlearn an event, protection of the user's own words, per-context
+  next-word evidence, a clear marker that outlives the app, and a bound of 20,000 entries and
+  1 MiB saved.
+- Emoji: the smiley probe for typed emoticons, and the word emoji file (`bn_emoji.bin`, 3,075
+  Bangla words and phrases of up to three words, with up to three emoji each). The lookup takes the
+  text before the caret, of any length, and matches the longest key among its last three words.
+- The web build: `Model`, `Personal` and `Session` over the same functions as the C ABI, with
+  obadh-lm's kernels in WebAssembly SIMD. A parity check runs one script of calls through both and
+  compares every answer exactly, floats to the bit.
+- The `obadh` npm library: the engine in a worker, model tiers downloaded from Hugging Face and
+  checked by SHA-256, a content-keyed Cache API store, the personal store in IndexedDB. `obadh/input`
+  types Bangla in a textarea or text input with `attach()` and the `<obadh-bar>` candidate bar;
+  typing cases shared with the keyboards (`tests/typing-cases`) state its behaviour.
+- The playground (`web/apps/playground`): a Bangla plain-text editor on the library, with an
+  inspector for every answer, published at https://obadh.im.
+- `models.lock` and `tools/fetch-models.sh` (`make models`): the six model files from a pinned
+  Hugging Face revision (unmukto/obadh_engine, unmukto/obadh-lm), checked by SHA-256.
+  `tools/models` stages, uploads and verifies the set; `provenance.json` records how each file is
+  built.
+- `Makefile`: every build, test and check by one name; CI runs the same targets. One tag
+  (`vX.Y.Z`) releases the crate, the npm package and the GitHub Release.
+- Fuzz targets for every C ABI entry point and every file loader, and a soak test (`make soak`):
+  100,000 keystrokes with random edits over the release files, with flat memory and latency.
+
+### Changed
+
+- C ABI version 4: `obadh_model_open` opens the directory of release files as one handle and
+  reports each part's status; sessions (`obadh_session_*`) rank, score, suggest and sync; the
+  personal store (`obadh_personal_*`) learns, unlearns, exports, imports and clears. Strings are
+  UTF-8 with explicit lengths, and every call returns a status.
+- Every transcendental function comes from the `libm` crate, so native and web builds compute the
+  same floats on every platform.
+- Lexicon word counts come from obadh-lm's training text.
+- The candidate generator returns spellings only; smileys come from the smiley probe.
+
+### Removed
+
+- The 0.x C functions (`obadh_autocorrect_*`, `obadh_autosuggest_*`,
+  `obadh_compose_suggestions`) and the n-gram model with its files. Personal snapshots from 0.x are
+  not migrated; an app carries the user's protected words over with
+  `obadh_personal_restore_protection`.
+- The data submodules: the engine reads its model files from `models.lock`.
+- The old playground: it lives in `web/apps/playground`.
 
 ## [0.12.0] - 2026-12-07
 
