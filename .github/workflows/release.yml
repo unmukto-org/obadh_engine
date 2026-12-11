@@ -140,8 +140,8 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
-      # Trusted publishing stages the release (npm 11.15.0 or later): the owner approves the
-      # staged version on npmjs.com with two-factor authentication before it goes live.
+      # The trusted publisher allows staged publishing only: the owner approves the staged
+      # version on npmjs.com with two-factor authentication before it goes live.
       - name: Publish the tested tarball
         env:
           TARBALL: ${{ needs.prepare.outputs.tarball }}
