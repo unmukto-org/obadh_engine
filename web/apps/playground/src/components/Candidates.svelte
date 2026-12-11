@@ -5,7 +5,7 @@
     generator's list is cut where automatic replacement stops reading. Pointing at a word (or
     focusing it) draws its line and shows its facts under the chart.
   */
-  import type { RankAnswer } from 'obadh';
+  import type { RankAnswer } from 'obadh-engine';
   import type { PlaygroundContent } from '../copy';
   import { confidence, count, fill, percent } from '../lib/format';
 

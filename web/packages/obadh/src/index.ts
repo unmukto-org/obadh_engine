@@ -1,4 +1,4 @@
-// The `obadh` entry: start the engine and use it (docs/design/web-1.0.md, section 2).
+// The `obadh-engine` entry: start the engine and use it (docs/design/web-1.0.md, section 2).
 import {
   initSync,
   smiley as wasmSmiley,

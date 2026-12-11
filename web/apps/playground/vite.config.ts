@@ -3,7 +3,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { localModels } from './scripts/models.mjs';
 
 /**
- * The page's policy, as a meta element in the built page (the obadh README's policy): scripts
+ * The page's policy, as a meta element in the built page (the obadh-engine README's policy): scripts
  * and the worker from this origin only, and model files from Hugging Face or the host
  * VITE_OBADH_MODELS names.
  */

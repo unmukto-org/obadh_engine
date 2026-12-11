@@ -1,6 +1,6 @@
 // The page's entry: the editor, mounted over the empty frame index.html draws so the page has its
 // final shape before this script runs.
-import { defineObadhBar } from 'obadh/input';
+import { defineObadhBar } from 'obadh-engine/input';
 import { mount } from 'svelte';
 import Playground from './components/Playground.svelte';
 import { playground } from './copy';

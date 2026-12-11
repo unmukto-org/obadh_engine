@@ -46,7 +46,7 @@ package's API or a file format; a minor version for features and for a new model
 set without a code change; a patch version for fixes.
 
 One tag releases three things from the tagged commit: the crate on crates.io, the
-`obadh` package on npm and the GitHub Release (`.github/workflows/release.yml`).
+`obadh-engine` package on npm and the GitHub Release (`.github/workflows/release.yml`).
 The model files are released before, to Hugging Face, and pinned in
 `models.lock` (docs/design/web-1.0.md, section 4.1); a release cannot start
 without a complete pinned set.
@@ -73,7 +73,7 @@ without a complete pinned set.
    the tested tarball on npm: approve it on npmjs.com with two-factor
    authentication. The GitHub Release follows with the CHANGELOG entry, the
    tarball and its SHA-256.
-5. Move the website's `obadh` dependency to the new version; its own Pages
+5. Move the website's `obadh-engine` dependency to the new version; its own Pages
    workflow deploys the playground.
 
 ### Publishing a model set

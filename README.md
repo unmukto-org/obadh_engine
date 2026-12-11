@@ -11,7 +11,7 @@ The engine ranks; it never replaces text. Whether a candidate is applied, and
 when, is the app's decision.
 
 Playground: [obadh.im](https://obadh.im), a Bangla editor on the engine with an inspector for
-every answer (Ctrl+I). On the web, the engine is the [`obadh`](web/packages/obadh/README.md) npm
+every answer (Ctrl+I). On the web, the engine is the [`obadh-engine`](web/packages/obadh/README.md) npm
 package.
 
 Version history: [CHANGELOG.md](CHANGELOG.md). Design:
@@ -51,7 +51,7 @@ dependencies. Optional features:
 # Command-line tools and artifact builders.
 obadh_engine = { version = "1.0.0", features = ["cli"] }
 
-# The web build, which the `obadh` npm package wraps.
+# The web build, which the `obadh-engine` npm package wraps.
 obadh_engine = { version = "1.0.0", features = ["wasm"] }
 
 # The C ABI for native apps (iOS, macOS, Android).
@@ -348,14 +348,14 @@ personal learning and typing studies).
 
 The `wasm` feature is the web build: `Model`, `Personal` and `Session` over the
 same operations as the C ABI, with the same answers to the bit (`tools/parity`
-runs one script through both and compares every result exactly). The `obadh`
+runs one script through both and compares every result exactly). The `obadh-engine`
 npm package in `web/packages/obadh` wraps it for pages: the engine in a worker,
 the model files from Hugging Face checked against their SHA-256 and cached, and
 the personal store in IndexedDB. [Its README](web/packages/obadh/README.md) is
 the reference.
 
 ```javascript
-import { start } from 'obadh';
+import { start } from 'obadh-engine';
 
 const obadh = await start();
 obadh.transliterate('aji e probhate robir kor');
@@ -413,7 +413,7 @@ src/wasm/            the web build (wasm-bindgen)
 src/bin/             command-line tools
 data/rules/          deterministic rule sources
 tools/               dataset builders, training, evaluation, the C-vs-web parity check
-web/packages/obadh   the obadh npm package
+web/packages/obadh   the obadh-engine npm package
 web/apps/playground  the playground (obadh.im)
 docs/                design documents
 tests/, benches/, fuzz/

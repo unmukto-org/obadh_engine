@@ -20,7 +20,7 @@ make playground
 ```
 
 This serves the playground at http://127.0.0.1:4321 on the engine in your checkout: it builds
-the `obadh` library from the crate, serves the page with the model files in `models/`, and after
+the `obadh-engine` library from the crate, serves the page with the model files in `models/`, and after
 every change to the crate (`src/`, `Cargo.toml`) or to the library (`web/packages/obadh/src`)
 builds again and reloads the page. A failed build is printed and the page keeps the last good one.
 
@@ -46,7 +46,7 @@ there. `make` lists them.
 | `make wasm-test` | the web build's tests in Node (needs `wasm-bindgen-test-runner` at the `wasm-bindgen` version in `Cargo.lock`) |
 | `make parity` | one script through the C ABI and the web build, every answer compared exactly |
 | `make bench-build` | the hot-path benchmarks compile (`make bench` runs them) |
-| `make web` | the `obadh` library: the wasm, then the TypeScript |
+| `make web` | the `obadh-engine` library: the wasm, then the TypeScript |
 | `make web-test` | the library's types, size budgets, Node tests and browser tests (Chromium, Firefox, WebKit) |
 | `make consumers` | the packed library built into plain, Vite, webpack, esbuild and Next.js projects |
 | `make playground-test` | the playground's types, then the page end to end in Chromium, Firefox and WebKit |
@@ -71,7 +71,7 @@ src/                 the crate: engine, model features, C ABI (src/cabi.rs), web
 tests/, benches/     Rust tests and benchmarks
 fuzz/                fuzz targets
 tools/               dataset builders, training, evaluation, the parity check, model publishing
-web/packages/obadh   the obadh npm package: the engine in a worker, model files, the input layer
+web/packages/obadh   the obadh-engine npm package: the engine in a worker, model files, the input layer
 web/apps/playground  the playground: a Bangla editor on the library, published at obadh.im
 web/fixtures         projects that consume the packed library
 docs/design          design documents

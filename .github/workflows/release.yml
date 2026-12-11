@@ -1,6 +1,6 @@
 name: Release
 
-# One tag (vX.Y.Z) releases the crate, the obadh npm package and the GitHub Release
+# One tag (vX.Y.Z) releases the crate, the obadh-engine npm package and the GitHub Release
 # (docs/design/web-1.0.md, section 4). Nothing is published until every check passes on the
 # tagged commit; the publishing jobs run in the `release` environment, whose reviewers approve
 # them, and authenticate with trusted publishing (OIDC): no token is stored in the repository.
@@ -140,8 +140,8 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
-      # Trusted publishing needs npm 11.5.1 or later. A new trusted publisher stages the
-      # release: the owner approves it on npmjs.com with two-factor authentication.
+      # Trusted publishing stages the release (npm 11.15.0 or later): the owner approves the
+      # staged version on npmjs.com with two-factor authentication before it goes live.
       - name: Publish the tested tarball
         env:
           TARBALL: ${{ needs.prepare.outputs.tarball }}
@@ -149,7 +149,7 @@ jobs:
         run: |
           echo "$SHA256  $TARBALL" | sha256sum --check
           npm install --global npm@11
-          npm publish "./$TARBALL" --access public
+          npm stage publish "./$TARBALL" --access public
 
   github:
     name: the GitHub Release

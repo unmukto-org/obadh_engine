@@ -1,5 +1,5 @@
 {
-  "name": "obadh",
+  "name": "obadh-engine",
   "version": "1.0.0",
   "description": "Obadh, the Bangla typing engine, for the web: transliteration, corrections, ranking and next words in WebAssembly",
   "license": "MIT",

@@ -3,7 +3,7 @@
 Status: decided by the owner on 2026-12-10 (section 11). Nothing here is built yet.
 
 Obadh on the web is three layers over one engine. The Rust engine compiles to WebAssembly and is
-the only engine the web runs. A TypeScript library, `obadh`, loads it, runs it, downloads and
+the only engine the web runs. A TypeScript library, `obadh-engine`, loads it, runs it, downloads and
 caches the model files, and keeps the personal store. Its input layer turns any text field into an
 Obadh field. The playground is an app built on that library, like the iOS keyboard is an app built
 on the C ABI. It is a page of the Obadh website (obadh.unmukto.org), which installs the library
@@ -31,7 +31,7 @@ from npm like any other website.
   pinned URLs and checked against SHA-256 before use.
 - Nothing typed leaves the browser. The library makes no network request except the wasm and the
   model files named in its manifest. No telemetry, no analytics.
-- Composition behaviour belongs to the apps (engine design 10.1). On the web, `obadh/input` is that
+- Composition behaviour belongs to the apps (engine design 10.1). On the web, `obadh-engine/input` is that
   app layer, and it follows the iOS keyboard's behaviour (`KeyboardComposer.swift`,
   `AutoInsertGate.swift`) unless a web platform rule forces a difference, which is written down.
 - No hand-written linguistic rules anywhere in the web layers.
@@ -80,16 +80,16 @@ A transport over `api`, as `cabi.rs` is. It adds no behaviour of its own.
 - A session holds its model by shared ownership and the personal store by shared ownership
   (`Rc<RefCell>`), so freeing a JavaScript object never leaves a dangling handle.
 
-## 2. The library: `obadh`
+## 2. The library: `obadh-engine`
 
 TypeScript, ES modules only, no runtime dependencies. Three entry points in one package, so one
 version covers them all and a bundler keeps only what is imported:
 
 | Entry | Holds |
 |---|---|
-| `obadh` | `start()`, the client API, errors, types |
-| `obadh/input` | `attach()`: Obadh typing in a text field, and the candidate bar element |
-| `obadh/models` | the manifest type, the default manifest, download and cache helpers for apps that manage files themselves |
+| `obadh-engine` | `start()`, the client API, errors, types |
+| `obadh-engine/input` | `attach()`: Obadh typing in a text field, and the candidate bar element |
+| `obadh-engine/models` | the manifest type, the default manifest, download and cache helpers for apps that manage files themselves |
 
 ### 2.1 Where the engine runs
 
@@ -113,7 +113,7 @@ accept the cost.
 ### 2.2 The client API
 
 ```ts
-import { start } from 'obadh';
+import { start } from 'obadh-engine';
 
 const obadh = await start({
   models: 'default',          // the pinned manifest; a Manifest of the app's own; or false
@@ -232,10 +232,10 @@ hidden. Several tabs of one site share it, so it has the same clear-marker owner
 Browsers may evict site storage (section 7), so the personal store is a convenience and never the
 only copy of anything the user wrote.
 
-### 2.6 The input layer: `obadh/input`
+### 2.6 The input layer: `obadh-engine/input`
 
 ```ts
-import { attach, defineObadhBar } from 'obadh/input';
+import { attach, defineObadhBar } from 'obadh-engine/input';
 defineObadhBar();                       // registers <obadh-bar>; importing registers nothing
 const field = attach(textarea, obadh, { autoReplace: false });
 field.detach();                         // restores the field's own attributes
@@ -346,7 +346,7 @@ web/
   them an app passes `wasmUrl` (or the bytes) and `workerUrl` to `start()`, and the README shows
   how for each.
 - Budgets checked in CI, set from the measurement above with room for growth: wasm at most 900 KB
-  raw and 300 KB brotli; the `obadh` entry at most 15 KB compressed; `obadh/input` at most 15 KB
+  raw and 300 KB brotli; the `obadh-engine` entry at most 15 KB compressed; `obadh-engine/input` at most 15 KB
   compressed.
 - Versions: the package version is the crate version (1.0.0), released from the same tag. A
   model change without a code change is a new minor version with a new default manifest. The
@@ -354,7 +354,7 @@ web/
 
 ## 4. Releases and distribution
 
-- One tag (`v1.x.y`) releases the crate, the `obadh` npm package and the GitHub Release. Model sets
+- One tag (`v1.x.y`) releases the crate, the `obadh-engine` npm package and the GitHub Release. Model sets
   have their own release (section 4.1), and the website follows a library release (below).
 - npm: published from a GitHub-hosted Actions runner with trusted publishing (OIDC, no stored
   token; npm CLI 11.5.1 or later, Node 22.14 or later, `repository.url` matching the repository).
@@ -390,7 +390,7 @@ their stores.
 
 | GitHub (code) | Hugging Face (files) | Packages and apps |
 |---|---|---|
-| `obadh_engine`: engine, C ABI, wasm, the `obadh` library, the playground, the lexicon, loanword and transliteration builders, the ranker trainer | `unmukto/obadh_engine`: `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank`, `bn_emoji.bin` | crates.io `obadh_engine`; npm `obadh` |
+| `obadh_engine`: engine, C ABI, wasm, the `obadh-engine` library, the playground, the lexicon, loanword and transliteration builders, the ranker trainer | `unmukto/obadh_engine`: `bn.fst`, `en_bn_loanwords.fst`, `translit.bin`, `ranker.obrank`, `bn_emoji.bin` | crates.io `obadh_engine`; npm `obadh-engine` |
 | `obadh-lm`: training code | `unmukto/obadh-lm`: `obadh-lm.obnlm` and its card | |
 | `obadh-speech`: voice model build | `unmukto/obadh-speech`: the voice model | |
 | `obadh-ios`, `obadh-macos`, `obadh-android` | | App Store; DMG and pkg on GitHub Releases; APK on GitHub Releases, Play later |
@@ -516,7 +516,7 @@ storage only when the user chooses to keep Obadh offline.
   public Bangla editor, an example of the library in a real app, and the place a contributor sees
   a change to the engine in a browser (`make playground` builds the library from the checkout,
   serves the page with the model files in `models/`, and rebuilds and reloads on every change).
-- Vite and Svelte 5. All engine work goes through the `obadh` package, linked from the
+- Vite and Svelte 5. All engine work goes through the `obadh-engine` package, linked from the
   workspace; the page has no direct wasm access, so it uses the library exactly as any website
   would. `defineObadhBar()` runs before the first render, because WebKit does not upgrade an
   element a template created before its definition existed.
@@ -558,7 +558,8 @@ Made by the owner on 2026-12-10:
    engine repository with a design language of its own, published at obadh.im. It is also the
    library's example and the way a contributor sees the engine in a browser.
 2. Svelte 5 for the playground.
-3. The library is `obadh` on npm; the `@unmukto` organisation is reserved.
+3. The library is `obadh-engine` on npm, named like the crate: npm refuses `obadh` as too close to an
+   existing package (2026-12-11).
 4. Code on GitHub, model files on Hugging Face (section 4.1): `unmukto/obadh_engine` for the
    engine's files, `unmukto/obadh-lm`, `unmukto/obadh-speech`. Apps and the web pin the same
    commits through `models.lock`.

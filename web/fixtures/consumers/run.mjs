@@ -1,7 +1,7 @@
 // Installs the packed library into each consumer project, builds it, serves the result and types
 // in it with Chromium: the wasm and the worker must be found under every bundler the README names.
 //
-//   node web/fixtures/consumers/run.mjs [obadh-x.y.z.tgz] [project ...]
+//   node web/fixtures/consumers/run.mjs [obadh-engine-x.y.z.tgz] [project ...]
 //
 // Without a tarball, the built package in web/packages/obadh is packed first (`npm run build`
 // there before). The projects are copied to target/consumers/ and installed there; the model files
@@ -165,7 +165,7 @@ try {
       cpSync(join(here, name), dir, { recursive: true });
       cpSync(join(here, 'app.js'), join(dir, 'src/app.js'));
       const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-      manifest.dependencies.obadh = `file:${tarball}`;
+      manifest.dependencies['obadh-engine'] = `file:${tarball}`;
       writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest, null, 2));
       run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], dir);
       run('npm', ['run', 'build'], dir);

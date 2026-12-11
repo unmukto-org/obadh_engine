@@ -25,7 +25,7 @@ Roman keys. The engine opens them as one set; obadh-lm, its language model, is i
 
 `manifest.json` lists every file's size and SHA-256, what built it from which inputs, and the
 obadh-lm the ranker was trained with. The engine repository's `models.lock` pins one commit of
-this repository and of obadh-lm; the Obadh apps and the `obadh` npm library download exactly
+this repository and of obadh-lm; the Obadh apps and the `obadh-engine` npm library download exactly
 those files and check every SHA-256.
 
 ## How they are built

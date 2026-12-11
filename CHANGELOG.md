@@ -13,7 +13,7 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 A major release: obadh-lm, a neural word language model, replaces the n-gram model, and a learned
 ranker orders the correction candidates with the sentence as context. Every model file opens as one
 bundle behind one model handle. The C ABI is version 4 and is not compatible with version 3; the
-same engine ships as WebAssembly in the `obadh` npm library. Measured once on the frozen test split,
+same engine ships as WebAssembly in the `obadh-engine` npm library. Measured once on the frozen test split,
 the ranker puts the intended word in the bar's first two slots for 89.27% of chat words (88.24%
 before) and 92.60% of Wikipedia words (91.43%); in the first five, 95.22% (94.69%) and 96.74%
 (96.35%).
@@ -39,8 +39,8 @@ before) and 92.60% of Wikipedia words (91.43%); in the first five, 95.22% (94.69
 - The web build: `Model`, `Personal` and `Session` over the same functions as the C ABI, with
   obadh-lm's kernels in WebAssembly SIMD. A parity check runs one script of calls through both and
   compares every answer exactly, floats to the bit.
-- The `obadh` npm library: the engine in a worker, model tiers downloaded from Hugging Face and
-  checked by SHA-256, a content-keyed Cache API store, the personal store in IndexedDB. `obadh/input`
+- The `obadh-engine` npm library: the engine in a worker, model tiers downloaded from Hugging Face and
+  checked by SHA-256, a content-keyed Cache API store, the personal store in IndexedDB. `obadh-engine/input`
   types Bangla in a textarea or text input with `attach()` and the `<obadh-bar>` candidate bar;
   typing cases shared with the keyboards (`tests/typing-cases`) state its behaviour. In a Bangla
   field `.` types the dari with the dot offered in the bar, and the engine writes digits, `$` and

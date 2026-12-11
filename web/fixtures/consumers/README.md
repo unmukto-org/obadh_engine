@@ -1,6 +1,6 @@
 # Consumer projects
 
-Each project here uses the `obadh` package the way an app would: a plain page with an import map,
+Each project here uses the `obadh-engine` package the way an app would: a plain page with an import map,
 Vite (its build and its dev server), webpack, esbuild and a statically exported Next.js app. They
 share `app.js`, which starts the library, attaches it to a textarea with `<obadh-bar>`, and types
 nothing on its own.
@@ -15,8 +15,8 @@ sends.
 cd web/packages/obadh && npm run build       # the package to pack
 cd web && npm run consumers                   # every project
 node fixtures/consumers/run.mjs vite next     # some of them
-node fixtures/consumers/run.mjs obadh-1.0.0.tgz   # a given tarball (the release does this)
+node fixtures/consumers/run.mjs obadh-engine-1.0.0.tgz   # a given tarball (the release does this)
 ```
 
-esbuild does not resolve `new URL(..., import.meta.url)`, so its project copies `obadh/obadh.wasm`
-and `obadh/worker.js` next to its bundle and passes their URLs, as the package README describes.
+esbuild does not resolve `new URL(..., import.meta.url)`, so its project copies `obadh-engine/obadh.wasm`
+and `obadh-engine/worker.js` next to its bundle and passes their URLs, as the package README describes.

@@ -2,7 +2,7 @@
 
 These cases state, as data, what the Obadh iOS keyboard does with a sequence of input events in a
 text field: the text the field holds, the word that is open, what the bar offers, what commits, and
-which learn and unlearn calls follow. Any input layer can run them: the web's `obadh/input` and the
+which learn and unlearn calls follow. Any input layer can run them: the web's `obadh-engine/input` and the
 iOS keyboard itself. Each case carries its own engine answers, so running a case needs no model,
 and a model update does not change the expected results.
 

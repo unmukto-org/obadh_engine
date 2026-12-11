@@ -1,6 +1,6 @@
 # The Obadh playground
 
-A plain-text editor that types Bangla from Roman letters, on the [`obadh`](../../packages/obadh)
+A plain-text editor that types Bangla from Roman letters, on the [`obadh-engine`](../../packages/obadh)
 library. It has three uses: the public Bangla editor at [obadh.im](https://obadh.im), an example of
 the library in a real app, and the place to see a change to the engine in a browser. Ctrl+I opens
 the inspector, which shows everything the engine answered for the word under the caret.

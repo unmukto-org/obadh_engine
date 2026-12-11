@@ -6,11 +6,11 @@ from what the user commits. The engine is the same Rust code the Obadh apps run,
 WebAssembly; the web build and the native library give the same answers to the bit.
 
 ```sh
-npm install obadh
+npm install obadh-engine
 ```
 
 ```ts
-import { start } from 'obadh';
+import { start } from 'obadh-engine';
 
 const obadh = await start();               // resolves when the preview works
 obadh.preview('ami');                      // 'আমি', synchronously
@@ -95,7 +95,7 @@ the bar.
 ## Typing in a field
 
 ```ts
-import { attach, defineObadhBar } from 'obadh/input';
+import { attach, defineObadhBar } from 'obadh-engine/input';
 
 defineObadhBar();                          // registers <obadh-bar>; importing registers nothing
 const field = attach(textarea, obadh, { bar: document.querySelector('obadh-bar') });
@@ -190,8 +190,8 @@ cached. To serve the files yourself, host the same files and pass `models: { bas
 
 The wasm and the worker are found with `new URL(..., import.meta.url)`, which plain browsers,
 Vite 8 and later, webpack 5, Next.js and Parcel resolve. Where it is not resolved (esbuild and
-Angular's default builder, Bun, Vite before 8 without `optimizeDeps.exclude: ['obadh']`), copy
-`obadh/obadh.wasm` and `obadh/worker.js` to your public files and pass their URLs:
+Angular's default builder, Bun, Vite before 8 without `optimizeDeps.exclude: ['obadh-engine']`), copy
+`obadh-engine/obadh.wasm` and `obadh-engine/worker.js` to your public files and pass their URLs:
 
 ```ts
 await start({ wasmUrl: '/obadh/obadh.wasm', workerUrl: '/obadh/worker.js' });

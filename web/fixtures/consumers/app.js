@@ -1,7 +1,7 @@
 // What every consumer project runs: start the library with the model manifest named in the page's
 // query, type in the page's textarea with the bar, and leave the outcome on `window.consumer`.
-import { start } from 'obadh';
-import { attach, defineObadhBar } from 'obadh/input';
+import { start } from 'obadh-engine';
+import { attach, defineObadhBar } from 'obadh-engine/input';
 
 export async function run(options = {}) {
   try {

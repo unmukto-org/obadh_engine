@@ -1,5 +1,5 @@
 /**
- * The writing surface: the field `obadh/input` types in, and the page's record of it.
+ * The writing surface: the field `obadh-engine/input` types in, and the page's record of it.
  *
  * Every word committed through Obadh here is kept with its keys and the engine's answer for it,
  * at its place in the text. An edit that touches a word drops its record: pasted or edited text
@@ -11,8 +11,8 @@ import {
   type CommitDetail,
   type ObadhBarElement,
   type ObadhField,
-} from 'obadh/input';
-import type { NextWord, Obadh, ObadhSession, RankAnswer, WordScore } from 'obadh';
+} from 'obadh-engine/input';
+import type { NextWord, Obadh, ObadhSession, RankAnswer, WordScore } from 'obadh-engine';
 import { derived, get, writable } from 'svelte/store';
 import { client, engine } from './engine';
 import { language } from './editor';

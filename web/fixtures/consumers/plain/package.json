@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "scripts": { "build": "node build.mjs" },
-  "dependencies": { "obadh": "*" }
+  "dependencies": { "obadh-engine": "*" }
 }

@@ -1,5 +1,5 @@
 /**
- * The engine, through the `obadh` package and nothing else: where the model set comes from, the
+ * The engine, through the `obadh-engine` package and nothing else: where the model set comes from, the
  * start, each tier's download and activation, cancel and retry. Views read the `engine` store and
  * call the intents at the bottom; the running client is in `client` for the writer and the
  * personal store.
@@ -16,8 +16,8 @@ import {
   type Obadh,
   type PartsEvent,
   type Progress,
-} from 'obadh';
-import { checkManifest, defaultManifest } from 'obadh/models';
+} from 'obadh-engine';
+import { checkManifest, defaultManifest } from 'obadh-engine/models';
 import { get, writable } from 'svelte/store';
 
 export type TierId = 1 | 2;

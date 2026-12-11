@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": { "build": "vite build", "dev": "vite" },
-  "dependencies": { "obadh": "*" },
+  "dependencies": { "obadh-engine": "*" },
   "devDependencies": { "vite": "8.4.2" }
 }

@@ -1,4 +1,4 @@
-// The `obadh/models` entry: the manifest, the default set and the download helpers, for apps that
+// The `obadh-engine/models` entry: the manifest, the default set and the download helpers, for apps that
 // manage model files themselves.
 export {
   FILE_NAMES,

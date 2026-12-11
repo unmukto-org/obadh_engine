@@ -10,8 +10,8 @@ import { build } from 'esbuild';
 const pkg = join(dirname(fileURLToPath(import.meta.url)), '..');
 const brotli = (b) => brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
 const budgets = [
-  ['obadh', 'dist/index.js', 15000],
-  ['obadh/input', 'dist/input/index.js', 15000],
+  ['obadh-engine', 'dist/index.js', 15000],
+  ['obadh-engine/input', 'dist/input/index.js', 15000],
   ['worker', 'dist/worker.js', null],
 ];
 let over = false;

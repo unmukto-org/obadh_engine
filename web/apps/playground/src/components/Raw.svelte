@@ -1,6 +1,6 @@
 <script lang="ts">
   /* The engine's answers for the word under the caret, exactly as the library returned them, as trees. */
-  import type { RankAnswer } from 'obadh';
+  import type { RankAnswer } from 'obadh-engine';
   import type { PlaygroundContent } from '../copy';
   import { json } from '../lib/format';
   import type { Inspection, Selection } from '../lib/writing';

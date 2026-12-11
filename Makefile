@@ -62,14 +62,14 @@ fuzz: ## Fuzz every target for FUZZ_SECONDS each (default 3600), in parallel, wi
 
 ##@ Web
 
-web: ## Build the obadh library: the wasm, then the TypeScript
-	cd web && $(NPM) run build -w obadh
+web: ## Build the obadh-engine library: the wasm, then the TypeScript
+	cd web && $(NPM) run build -w obadh-engine
 
 web-test: ## Typecheck the library, check its size budgets and run its Node and browser tests
-	cd web && $(NPM) run typecheck -w obadh
-	cd web && $(NPM) run size -w obadh
-	cd web && $(NPM) test -w obadh
-	cd web && $(NPM) run test:browser -w obadh
+	cd web && $(NPM) run typecheck -w obadh-engine
+	cd web && $(NPM) run size -w obadh-engine
+	cd web && $(NPM) test -w obadh-engine
+	cd web && $(NPM) run test:browser -w obadh-engine
 
 consumers: ## Build the packed library into plain, Vite, webpack, esbuild and Next.js projects
 	cd web && $(NPM) run consumers

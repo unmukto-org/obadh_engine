@@ -2,7 +2,7 @@
  * The personal store, through `obadh.personal`: how it was read at start, how large it is, and
  * export, import and forget. `start()` keeps it in IndexedDB.
  */
-import type { Obadh, PersonalEvent, PersonalLoad } from 'obadh';
+import type { Obadh, PersonalEvent, PersonalLoad } from 'obadh-engine';
 import { get, writable } from 'svelte/store';
 import { client } from './engine';
 import { onLearned } from './writing';

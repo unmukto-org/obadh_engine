@@ -13,7 +13,7 @@
     "test": "playwright test"
   },
   "dependencies": {
-    "obadh": "*"
+    "obadh-engine": "*"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
