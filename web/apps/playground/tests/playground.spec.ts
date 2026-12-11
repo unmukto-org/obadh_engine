@@ -69,6 +69,53 @@ test('a next word shows at the caret and Tab writes it', async ({ page }) => {
   await expect(field(page)).toHaveValue(`আমি ${word} `);
 });
 
+test('. types the dari with the dot in the bar, and Tab still writes the next word', async ({ page }) => {
+  await open(page);
+  await type(page, 'ami.');
+  await expect(field(page)).toHaveValue('আমি।');
+  await expect(options(page).first()).toHaveText('.');
+  const ghost = page.locator('.ed-ghost__word');
+  await expect(ghost).toBeVisible();
+  const word = (await ghost.textContent())!.trim();
+  await page.keyboard.press('Tab');
+  await expect(field(page)).toHaveValue(`আমি। ${word} `);
+  await field(page).fill('');
+  await type(page, 'ami.');
+  await options(page).first().click();
+  await expect(field(page)).toHaveValue('আমি.');
+  await expect(field(page)).toBeFocused();
+});
+
+test('the ghost stays beside a word\'s emoji', async ({ page }) => {
+  await open(page);
+  await type(page, 'ful ');
+  await expect(page.locator('obadh-bar [role=option][data-kind=emoji]').first()).toBeVisible();
+  const ghost = page.locator('.ed-ghost__word');
+  await expect(ghost).toBeVisible();
+  const word = (await ghost.textContent())!.trim();
+  await page.keyboard.press('Tab');
+  await expect(field(page)).toHaveValue(`ফুল ${word} `);
+});
+
+test('after a space the arrows work the bar, the ghost follows them, and Escape puts the bar away', async ({ page }) => {
+  await open(page);
+  await type(page, 'ami ');
+  await expect(page.locator('.ed-ghost__word')).toBeVisible();
+  const second = (await options(page).nth(1).textContent())!;
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('obadh-bar [role=option][aria-selected=true]')).toHaveCount(1);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.ed-ghost__word')).toHaveText(second);
+  await page.keyboard.press('Enter');
+  await expect(field(page)).toHaveValue(`আমি ${second} `);
+  await expect(page.locator('obadh-bar [role=option][data-kind=next]').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(options(page)).toHaveCount(0);
+  const end = (await field(page).inputValue()).length;
+  await page.keyboard.press('ArrowLeft');
+  expect(await field(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(end - 1);
+});
+
 test('Ctrl+. switches between Bangla and English', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Control+.');

@@ -26,6 +26,8 @@
   let items = $state<{ text: string; kind: string }[]>([]);
   /** Which next word the ghost shows; Shift+Tab steps through them. */
   let ghostAt = $state(0);
+  /** The entry the arrows made active in the bar, or -1. */
+  let activeAt = $state(-1);
   /** Escape puts the ghost away until the bar changes. */
   let dismissed = $state(false);
   let focused = $state(false);
@@ -41,6 +43,9 @@
     resize.observe(surface);
     const watch = new MutationObserver((records) => {
       barKind = bar.querySelector<HTMLElement>('[role=option]')?.dataset.kind ?? null;
+      activeAt = [...bar.querySelectorAll<HTMLElement>('[role=option]')].findIndex(
+        (o) => o.getAttribute('aria-selected') === 'true',
+      );
       if (records.some((r) => r.type === 'childList')) {
         items = [...bar.querySelectorAll<HTMLElement>('[role=option]')].map((el) => ({
           text: el.textContent ?? '',
@@ -140,13 +145,26 @@
    */
   const ghost = $derived.by(() => {
     if (!focused || dismissed || $doc.open || $language !== 'bn') return null;
-    const next = items.filter((i) => i.kind === 'next');
-    if (next.length === 0 || next.length !== items.length) return null;
+    // Beside the next words the bar may hold the word's emoji and, first, the dot a dari came
+    // from; those are a click away and never the ghost.
+    const next = items.flatMap((i, index) => (i.kind === 'next' ? [{ ...i, index }] : []));
+    const beside = (i: { text: string; kind: string }, index: number) =>
+      i.kind === 'next' || i.kind === 'emoji' || (index === 0 && i.kind === 'literal' && i.text === '.');
+    if (next.length === 0 || !items.every(beside)) return null;
+    // With an entry active in the bar the ghost shows it, or nothing when it is not a next word.
+    const pick = activeAt >= 0 ? next.findIndex((n) => n.index === activeAt) : Math.min(ghostAt, next.length - 1);
+    if (pick < 0) return null;
     const after = $doc.text[$doc.caret];
     if (after !== undefined && after !== '\n') return null;
     const before = $doc.text[$doc.caret - 1];
-    const at = Math.min(ghostAt, next.length - 1);
-    return { text: next[at].text, at, count: next.length, space: before !== undefined && !/\s/.test(before) };
+    const at = pick;
+    return {
+      text: next[at].text,
+      at,
+      index: next[at].index,
+      count: next.length,
+      space: before !== undefined && !/\s/.test(before),
+    };
   });
 
   function placeGhost() {
@@ -174,6 +192,12 @@
 
   function keydown(e: KeyboardEvent) {
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Tab' && !e.shiftKey && activeAt >= 0) {
+      // Tab takes what the arrows made active, as Return does.
+      e.preventDefault();
+      (bar as unknown as { choose(i: number): void }).choose(activeAt);
+      return;
+    }
     if (e.key === 'Tab' && !e.shiftKey && $doc.open && $language === 'bn') {
       // Mid-word, Tab never leaves the field: it writes a correction, or does nothing.
       e.preventDefault();
@@ -184,7 +208,7 @@
     if (!ghost) return;
     if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
-      (bar as unknown as { choose(i: number): void }).choose(ghost.at);
+      (bar as unknown as { choose(i: number): void }).choose(ghost.index);
     } else if (e.key === 'Tab') {
       e.preventDefault();
       ghostAt = (ghost.at + 1) % ghost.count;
@@ -251,7 +275,6 @@
   <obadh-bar
     bind:this={bar}
     class="ed-candidates"
-    data-ghost={ghost ? '' : undefined}
     aria-label={copy.editor.bar}
   ></obadh-bar>
 </div>

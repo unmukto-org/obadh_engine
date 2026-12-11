@@ -281,6 +281,9 @@ export class Composer {
   private composed = '';
   // Around commits.
   private undo: Undo | null = null;
+  /** The text before the cursor right after `.` became a dari: the bar offers the dot until the next event. */
+  private dot: string | null = null;
+  private dotOffered = false;
   private previousSpace = false;
   private receipts = 0;
   private result: EventResult = emptyResult();
@@ -315,7 +318,11 @@ export class Composer {
 
   /** A character key: a letter, a digit or a mark, as the key types it. */
   press(c: string): EventResult {
-    return this.event(() => (isAsciiLetter(c) ? this.pressCharacter(c) : this.pressSymbol(c)));
+    return this.event(() => {
+      if (isAsciiLetter(c) || this.joinsWord(c)) this.pressCharacter(c);
+      else if (c === '.' && this.typesDari()) this.pressDot();
+      else this.pressSymbol(c);
+    });
   }
 
   /** The space key; `quick` when it follows a space key press within 0.35 s. */
@@ -415,8 +422,14 @@ export class Composer {
     return this.withEmoji(this.textOffers());
   }
 
-  /** The bar's text entries, without word emoji. */
+  /** The bar's text entries, without word emoji; right after `.` became a dari, the dot comes first. */
   private textOffers(): Offer[] {
+    const offers = this.wordOffers();
+    if (this.keys !== '' || this.dot === null || this.dot !== this.before()) return offers;
+    return [{ text: '.', kind: 'literal' as const }, ...offers].slice(0, Math.max(1, this.settings.slots));
+  }
+
+  private wordOffers(): Offer[] {
     if (this.keys !== '') {
       return this.active().map(([text, det], i) => ({
         text,
@@ -484,7 +497,9 @@ export class Composer {
     const text = this.emojiText();
     const emoji = text !== null && this.emojiFor?.text !== text ? text : null;
     if (this.keys !== '') {
-      if (this.resolved || !this.p.allowsCorrections || this.isSmiley() || this.literalInput) return { ...none, emoji };
+      // A token without letters (digits, ৳) has no corrections to ask for.
+      const word = /[A-Za-z]/.test(this.keys);
+      if (this.resolved || !this.p.allowsCorrections || this.isSmiley() || this.literalInput || !word) return { ...none, emoji };
       return { ...none, emoji, answer: { keys: this.keys, committed: this.text.slice(0, this.cursor - this.composed.length) } };
     }
     const before = this.before();
@@ -501,8 +516,26 @@ export class Composer {
 
   private event(f: () => void): EventResult {
     this.result = emptyResult();
+    this.dotOffered = false;
     f();
+    if (!this.dotOffered) this.dot = null;
     return this.result;
+  }
+
+  /**
+   * In a Bangla field, digits, `$` and `^` join the word as letters do, and the engine writes them
+   * (১, ৳, ঁ). A dot after a digit joins the number: ৩.৫, or ১। when nothing follows.
+   */
+  private joinsWord(c: string): boolean {
+    if (!this.p.usesBangla || this.p.numeric) return false;
+    if (/^[0-9$^]$/.test(c)) return true;
+    return c === '.' && /[0-9]$/.test(this.keys) && !this.isSmiley() && !this.literalInput;
+  }
+
+  /** Whether `.` types a dari: in a Bangla field, unless it continues a smiley or a literal token. */
+  private typesDari(): boolean {
+    if (!this.p.usesBangla) return false;
+    return this.keys === '' || !(this.isSmiley() || this.literalInput || this.canAppendSmiley('.'));
   }
 
   private before(): string {
@@ -585,6 +618,19 @@ export class Composer {
   }
 
   private active(): Entry[] {
+    const list = this.activeEntries();
+    const typed = this.typedForm();
+    if (typed !== null && !list.some(([text]) => text === typed)) list.splice(1, 0, [typed, true]);
+    return list;
+  }
+
+  /** A token without letters that the engine changed (১২৩ for 123, ৳৫ for $5) is offered as typed too. */
+  private typedForm(): string | null {
+    if (this.keys === '' || /[A-Za-z]/.test(this.keys) || this.isSmiley() || this.literalInput) return null;
+    return this.keys !== this.preview() ? this.keys : null;
+  }
+
+  private activeEntries(): Entry[] {
     const emoji = this.smileyEmoji();
     if (emoji) return [[emoji, false], [this.preview(), true]];
     if (this.loanword === null) return this.comp.slice();
@@ -708,7 +754,8 @@ export class Composer {
       undo = { literal, inserted: committed + trailing, tail: this.before().slice(-128), learnsKeep: !smiley, receipt: null };
       this.undo = undo;
     }
-    const receipt = !smiley && !literalMode ? this.learn(committed === literal ? 0 : 1, before, committed) : null;
+    const word = /[A-Za-z]/.test(keys);
+    const receipt = !smiley && !literalMode && word ? this.learn(committed === literal ? 0 : 1, before, committed) : null;
     if (undo) undo.receipt = receipt;
     this.result.committed = { word: committed, by, keys };
     return true;
@@ -770,6 +817,26 @@ export class Composer {
       }
     }
     this.previousSpace = false;
+  }
+
+  /** `.` in a Bangla field: a dari, with the dot offered in the bar; a second `.` right after gives `..`. */
+  private pressDot(): void {
+    const before = this.before();
+    if (this.keys === '' && this.dot !== null && this.dot === before) {
+      this.deleteBefore();
+      this.insert('..');
+      this.previousSpace = false;
+      return;
+    }
+    if (this.keys === '' && before.endsWith('.')) {
+      this.pressSymbol('.');
+      return;
+    }
+    this.pressSymbol(DARI);
+    if (this.before().endsWith(DARI)) {
+      this.dot = this.before();
+      this.dotOffered = true;
+    }
   }
 
   private pressSpace(quick: boolean): void {
@@ -847,6 +914,13 @@ export class Composer {
     const wordEmoji = offer.kind === 'emoji' && this.emojiShown() !== null;
     this.undo = null;
     this.carry = null;
+    if (this.keys === '' && offer.kind === 'literal' && this.dot !== null && this.dot === this.before()) {
+      // The dot the dari came from.
+      this.deleteBefore();
+      this.insert(offer.text);
+      this.result.committed = { word: offer.text, by: 'literal', keys: null };
+      return;
+    }
     if (this.keys !== '') {
       if (wordEmoji) {
         this.pickWordEmoji(offer.text);
@@ -856,7 +930,7 @@ export class Composer {
       if (!entry) return;
       const [text, keeps] = entry;
       const keys = this.keys;
-      const learns = !this.isSmiley() && !this.literalInput;
+      const learns = !this.isSmiley() && !this.literalInput && /[A-Za-z]/.test(keys);
       const start = this.cursor - this.composed.length;
       const before = this.text.slice(0, start);
       this.setComposition(text);

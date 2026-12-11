@@ -189,7 +189,7 @@ test('the space bar takes the highlighted entry, and the word as typed otherwise
   expect(await value(page)).toBe(`${offered[first]} আমি `);
 });
 
-test('digits type digits unless the list is active, and Escape closes it', async ({ page }) => {
+test('digits type (as Bangla digits) unless the list is active, and Escape closes it', async ({ page }) => {
   await setup(page);
   await page.keyboard.type('ami');
   await answered(page);
@@ -204,7 +204,8 @@ test('digits type digits unless the list is active, and Escape closes it', async
   expect(await page.$eval('#field', (el) => el.hasAttribute('aria-activedescendant'))).toBe(false);
   await page.keyboard.press('Enter');
   await page.keyboard.type('1');
-  expect(await value(page)).toBe(`${offered[1]} আমি\n1`);
+  expect(await value(page)).toBe(`${offered[1]} আমি\n১`);
+  await expect.poll(() => options(page)).toEqual(['১', '1']);
 });
 
 test('a tap takes the entry and keeps the focus', async ({ page }) => {

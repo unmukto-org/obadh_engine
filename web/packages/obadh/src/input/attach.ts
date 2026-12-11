@@ -127,6 +127,10 @@ class Field extends EventTarget implements ObadhField {
   private composed: string | null = null;
   private lastSpace = -Infinity;
   private shown = '';
+  /** Escape put the bar away: it stays empty until the next key or caret move. */
+  private hidden = false;
+  /** How many entries the bar shows. */
+  private showing = 0;
   private detached = false;
 
   constructor(
@@ -274,11 +278,12 @@ class Field extends EventTarget implements ObadhField {
 
   private keyDown(e: KeyboardEvent): void {
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
-    const count = this.composer.offered().length;
-    if (this.composer.open && count > 0 && !e.shiftKey) {
-      // The list sits under the open word: down enters it on the entry a commit would take by
-      // choice (the first that is not the word as typed), left and right move along it and stop at
-      // its ends, up leaves it. Outside the list every arrow moves the caret.
+    const count = this.showing;
+    if (count > 0 && !e.shiftKey) {
+      // Whenever the bar shows, down enters it on the entry a commit would take by choice (the
+      // first that is not what was typed), left and right move along it and stop at its ends, up
+      // leaves it. Escape puts the bar away until the next key or caret move; outside it every
+      // arrow moves the caret.
       const along = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -292,6 +297,12 @@ class Field extends EventTarget implements ObadhField {
       if (this.active >= 0 && (e.key === 'ArrowUp' || along !== 0)) {
         e.preventDefault();
         this.active = e.key === 'ArrowUp' ? -1 : Math.min(count - 1, Math.max(0, this.active + along));
+        this.render();
+        return;
+      }
+      if (this.active < 0 && e.key === 'Escape') {
+        e.preventDefault();
+        this.hidden = true;
         this.render();
         return;
       }
@@ -380,6 +391,7 @@ class Field extends EventTarget implements ObadhField {
   private changed(): void {
     if (this.detached || !this.reconcile()) return;
     this.active = -1;
+    this.hidden = false;
     this.refresh();
   }
 
@@ -398,6 +410,7 @@ class Field extends EventTarget implements ObadhField {
 
   private report(results: EventResult[]): void {
     this.active = -1;
+    this.hidden = false;
     for (const r of results) {
       for (const call of r.learn) {
         if (!this.learns) continue;
@@ -525,7 +538,7 @@ class Field extends EventTarget implements ObadhField {
   }
 
   private render(): void {
-    const offered = this.composer.offered();
+    const offered = this.hidden ? [] : this.composer.offered();
     const quoted = this.composer.quoted();
     const keys = this.showKeys ? this.composer.open?.keys : undefined;
     if (this.active >= offered.length) this.active = -1;
@@ -535,6 +548,7 @@ class Field extends EventTarget implements ObadhField {
       ...(o.kind === 'literal' && o.text === quoted ? { quoted: true } : {}),
       ...(o.kind === 'literal' && keys ? { detail: keys } : {}),
     }));
+    this.showing = items.length;
     const shown = JSON.stringify([items, this.active, this.composer.open]);
     if (shown === this.shown) return;
     this.shown = shown;

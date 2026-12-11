@@ -688,11 +688,13 @@
   color: var(--ink-2);
 }
 
-/* ---- Next words: the ghost of the next word at the caret ------------------------------ */
+/* ---- Next words: the ghost of the bar's next word at the caret, for Tab ---------------- */
 
-.ed-candidates[data-ghost] {
-  opacity: 0;
-  pointer-events: none;
+/* A touch screen has no Tab: the bar alone offers the next words there, as on a phone keyboard. */
+@media (pointer: coarse) {
+  .ed-ghost {
+    display: none;
+  }
 }
 
 .ed-ghost {

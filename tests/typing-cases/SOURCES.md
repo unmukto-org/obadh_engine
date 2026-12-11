@@ -2086,3 +2086,49 @@ Engine fixture answers marked `"answersFrom": "engine"` were read from the engin
 - ObadhKeyboard/Sources/KeyboardViewController.swift:2690-2693 (commitActiveInputIfNeeded, carriedEmojis)
 - Shared/Sources/Engine/KeyboardComposer.swift:150-182 (resolveAutocorrectTarget)
 - obadh_engine docs/design/web-1.0.md section 2.6 (the offer after a commit is looked up for the word that committed)
+
+## Web cases
+
+The cases below apply to the web only. A browser types with a computer keyboard or a phone's system
+keyboard, where `.`, digits, `$` and `^` sit on the main keys, so the web takes these keys as the
+macOS input method does (the engine writes them) and offers what was typed in the bar, as iOS
+offers alternatives there (owner, 2026-12-10). The three `commit-symbol-*` cases for `.`, `^` and
+`$` describe the iOS symbols pages and apply to iOS only. Paths below are in the obadh-macos
+repository at commit 9c4f952.
+
+### web-period-dari
+
+- Sources/InputMethod/ObadhInputController.swift:249-268 (every key but white space feeds the engine)
+- the engine's transliteration: `.` is ।
+- tests/typing-cases commit-dari (the dari commits the open word and learns it as typed)
+- owner, 2026-12-10: the dot is offered in the bar right after it becomes a dari
+
+### web-period-twice
+
+- the engine's transliteration: `..` stays `..`
+- obadh_engine web/packages/obadh/src/input/composer.ts substitute (three dots to an ellipsis)
+
+### web-period-ends-offer
+
+- obadh_engine docs/design/web-1.0.md section 2.6 (the dot offer lasts one event)
+
+### web-digits
+
+- Sources/InputMethod/ObadhInputController.swift:249-268 (digits are input, not a selection)
+- Sources/InputMethod/CompositionSession.swift:156 (romanAlternative: the typed form beside a token the engine changed)
+- Sources/InputMethod/CompositionSession.swift:103 (isLearnable: a token without letters is never learned)
+- the engine's transliteration: a colon or a dot between digits stays (১০:৩০, ৩.৫)
+
+### web-digits-as-typed
+
+- Sources/InputMethod/CompositionSession.swift:156 (romanAlternative)
+- Sources/InputMethod/CompositionSession.swift:103 (isLearnable)
+
+### web-numbered-list
+
+- the engine's transliteration: `1.` is ১।
+
+### web-caret-dollar
+
+- Sources/InputMethod/ObadhInputController.swift:249-268 (`^` and `$` feed the engine)
+- the engine's transliteration: `^` is the chandrabindu, `$` the taka sign

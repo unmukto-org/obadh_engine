@@ -263,6 +263,15 @@ policy.
   deletion units; exact-loanword commits; smileys stay as typed with the emoji offered in the bar,
   tap only (emoji decisions A and B). A Bangla digit continues a smiley as typed (`<৩`, with ❤️
   offered) and never starts one. `attach()` takes smileys from the engine's probe.
+- Keys the engine writes: a browser types with a computer keyboard or a phone's system keyboard,
+  where these keys sit on the main page, so in a Bangla field they work as in the macOS input
+  method and the bar offers what was typed. `.` is the dari key: it commits the open word with ।,
+  and the bar offers the dot itself first until the next event (a tap puts it in the dari's
+  place); a second `.` right after gives `..`, a third the ellipsis. Digits, `$` and `^` join the
+  word as letters do and the engine writes them (১২৩, ৳, ঁ), a colon or a dot between digits
+  included (১০:৩০, ৩.৫, and ১। for a list number). A token without letters that the engine
+  changed is offered as typed beside it and is never learned. The iOS symbols pages insert these
+  marks as they are.
 - Word emoji, with the word emoji file loaded: the bar ends with up to three emoji for the word or
   phrase before the caret, in place of its last text entry (two text entries always stay), as on
   the Obadh keyboards. Before the space, an emoji for the word alone replaces the open word and
@@ -285,11 +294,13 @@ policy.
   and one-time-code fields never replace and never learn.
 - The candidate bar is a custom element, `<obadh-bar>`: a `listbox` the field controls through
   `aria-activedescendant` (an `input` as a combobox; a `textarea` keeps its textbox role, which
-  takes `aria-activedescendant`, because ARIA allows no combobox role on it). While a word is open
-  the up and down arrows move through its candidates, and then Enter or a digit takes one and
-  Escape closes the list; otherwise the arrows move the caret and digits type digits. Tab is never
-  taken: it moves focus, as everywhere on the web. Touch and a screen reader are tested paths. The options are the element's
-  own children, not shadow content, because the field's `aria-activedescendant` must reach them and
+  takes `aria-activedescendant`, because ARIA allows no combobox role on it). Whenever the bar
+  shows, as a desktop input method's prediction window works: down enters it on the entry a commit
+  would take by choice, left and right move along it, up leaves it, and Return, the space bar or a
+  digit takes an entry; Escape puts the bar away until the next key or caret move. Outside the
+  bar the arrows move the caret and digits type. Tab is never taken: it moves focus, as everywhere
+  on the web. Touch and a screen reader are tested paths. The options are the element's own
+  children, not shadow content, because the field's `aria-activedescendant` must reach them and
   an ID reference does not cross into a shadow root; styling is through CSS custom properties and
   plain selectors on the options (`obadh-bar [data-kind=literal]`).
 - Writing text: `setRangeText` with an `input` event, so controlled fields of frameworks see the

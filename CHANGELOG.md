@@ -42,7 +42,9 @@ before) and 92.60% of Wikipedia words (91.43%); in the first five, 95.22% (94.69
 - The `obadh` npm library: the engine in a worker, model tiers downloaded from Hugging Face and
   checked by SHA-256, a content-keyed Cache API store, the personal store in IndexedDB. `obadh/input`
   types Bangla in a textarea or text input with `attach()` and the `<obadh-bar>` candidate bar;
-  typing cases shared with the keyboards (`tests/typing-cases`) state its behaviour.
+  typing cases shared with the keyboards (`tests/typing-cases`) state its behaviour. In a Bangla
+  field `.` types the dari with the dot offered in the bar, and the engine writes digits, `$` and
+  `^` (১২৩, ৳, ঁ), with the typed form offered beside them.
 - The playground (`web/apps/playground`): a Bangla plain-text editor on the library, with an
   inspector for every answer, published at https://obadh.im.
 - `models.lock` and `tools/fetch-models.sh` (`make models`): the six model files from a pinned

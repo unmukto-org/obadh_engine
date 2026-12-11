@@ -872,8 +872,7 @@
     "category": "commit",
     "description": "The . key (numbers and symbols pages) commits the open word first and then inserts the mark through smart punctuation, outside the commit.",
     "appliesTo": [
-      "ios",
-      "web"
+      "ios"
     ],
     "field": "text",
     "fieldOptions": {},
@@ -3065,8 +3064,7 @@
     "category": "commit",
     "description": "The ^ key (symbols page) commits the open word first and then inserts the mark through smart punctuation, outside the commit.",
     "appliesTo": [
-      "ios",
-      "web"
+      "ios"
     ],
     "field": "text",
     "fieldOptions": {},
@@ -4484,8 +4482,7 @@
     "category": "commit",
     "description": "The $ key (symbols page) commits the open word first and then inserts the mark through smart punctuation, outside the commit.",
     "appliesTo": [
-      "ios",
-      "web"
+      "ios"
     ],
     "field": "text",
     "fieldOptions": {},
@@ -20828,6 +20825,896 @@
               "word": "ভালো"
             }
           ],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "web-period-dari",
+    "category": "commit",
+    "description": "On the web, . in a Bangla field is the dari key: it commits the open word with ।, and the bar offers the dot itself first until the next event. Tapping it puts the dot in the dari's place and learns nothing more.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "a": "আ",
+        "am": "আম",
+        "ami": "আমি"
+      },
+      "answers": {
+        "ami": {
+          "literalFrequency": "158737",
+          "gate": [
+            {
+              "text": "আমার",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "151126",
+              "confidence": 0
+            },
+            {
+              "text": "অ্যামি",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "647",
+              "confidence": 0
+            },
+            {
+              "text": "অমি",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "203",
+              "confidence": 0
+            },
+            {
+              "text": "আমিও",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "3968",
+              "confidence": 0
+            }
+          ]
+        }
+      },
+      "alternatives": {},
+      "nextWords": {
+        "আমি।": [
+          "আমি",
+          "কিন্তু"
+        ]
+      },
+      "smileys": {},
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "ami"
+        },
+        "expect": {
+          "text": "আমি",
+          "cursor": 3,
+          "open": {
+            "keys": "ami",
+            "literal": "আমি",
+            "replacement": null,
+            "protection": {
+              "literal": false,
+              "top": false
+            }
+          },
+          "offered": [
+            "আমি",
+            "আমার",
+            "অ্যামি"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "."
+        },
+        "expect": {
+          "text": "আমি।",
+          "cursor": 4,
+          "open": null,
+          "offered": [
+            ".",
+            "আমি",
+            "কিন্তু"
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "আমি",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "আমি"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "tap",
+          "index": 0
+        },
+        "expect": {
+          "text": "আমি.",
+          "cursor": 4,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": ".",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "web-period-twice",
+    "category": "commit",
+    "description": "On the web, a second . right after a dari typed with . turns it into .., and a third makes the ellipsis through smart punctuation.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "a": "আ",
+        "am": "আম",
+        "ami": "আমি"
+      },
+      "answers": {
+        "ami": {
+          "literalFrequency": "158737",
+          "gate": [
+            {
+              "text": "আমার",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "151126",
+              "confidence": 0
+            },
+            {
+              "text": "অ্যামি",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "647",
+              "confidence": 0
+            },
+            {
+              "text": "অমি",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "203",
+              "confidence": 0
+            },
+            {
+              "text": "আমিও",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "3968",
+              "confidence": 0
+            }
+          ]
+        }
+      },
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "ami"
+        },
+        "expect": {
+          "text": "আমি",
+          "cursor": 3,
+          "open": {
+            "keys": "ami",
+            "literal": "আমি",
+            "replacement": null,
+            "protection": {
+              "literal": false,
+              "top": false
+            }
+          },
+          "offered": [
+            "আমি",
+            "আমার",
+            "অ্যামি"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "."
+        },
+        "expect": {
+          "text": "আমি।",
+          "cursor": 4,
+          "open": null,
+          "offered": [
+            "."
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "আমি",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "আমি"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "."
+        },
+        "expect": {
+          "text": "আমি..",
+          "cursor": 5,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "."
+        },
+        "expect": {
+          "text": "আমি…",
+          "cursor": 4,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "web-period-ends-offer",
+    "category": "commit",
+    "description": "On the web, the dot offer after a dari lasts one event: a space ends it and the bar shows the next words.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "a": "আ",
+        "am": "আম",
+        "ami": "আমি"
+      },
+      "answers": {
+        "ami": {
+          "literalFrequency": "158737",
+          "gate": [
+            {
+              "text": "আমার",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "151126",
+              "confidence": 0
+            },
+            {
+              "text": "অ্যামি",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "647",
+              "confidence": 0
+            },
+            {
+              "text": "অমি",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "203",
+              "confidence": 0
+            },
+            {
+              "text": "আমিও",
+              "source": 12,
+              "editCost": 0,
+              "romanRepairCost": null,
+              "frequency": "3968",
+              "confidence": 0
+            }
+          ]
+        }
+      },
+      "alternatives": {},
+      "nextWords": {
+        "আমি। ": [
+          "আমি",
+          "কিন্তু",
+          "এই"
+        ]
+      },
+      "smileys": {},
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "ami"
+        },
+        "expect": {
+          "text": "আমি",
+          "cursor": 3,
+          "open": {
+            "keys": "ami",
+            "literal": "আমি",
+            "replacement": null,
+            "protection": {
+              "literal": false,
+              "top": false
+            }
+          },
+          "offered": [
+            "আমি",
+            "আমার",
+            "অ্যামি"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "."
+        },
+        "expect": {
+          "text": "আমি।",
+          "cursor": 4,
+          "open": null,
+          "offered": [
+            "."
+          ],
+          "quoted": null,
+          "committed": {
+            "word": "আমি",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "আমি"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "আমি। ",
+          "cursor": 5,
+          "open": null,
+          "offered": [
+            "আমি",
+            "কিন্তু",
+            "এই"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "web-digits",
+    "category": "commit",
+    "description": "On the web, digits join the word in a Bangla field and the engine writes them, a colon or a dot between digits included; the bar also offers the digits as typed. A token without letters asks for no corrections and is never learned.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "1": "১",
+        "3": "৩",
+        "10": "১০",
+        "10:": "১০ঃ",
+        "10:3": "১০:৩",
+        "10:30": "১০:৩০",
+        "3.": "৩।",
+        "3.5": "৩.৫"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "10:30"
+        },
+        "expect": {
+          "text": "১০:৩০",
+          "cursor": 5,
+          "open": {
+            "keys": "10:30",
+            "literal": "১০:৩০",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "১০:৩০",
+            "10:30"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "১০:৩০ ",
+          "cursor": 6,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "১০:৩০",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "3.5"
+        },
+        "expect": {
+          "text": "১০:৩০ ৩.৫",
+          "cursor": 9,
+          "open": {
+            "keys": "3.5",
+            "literal": "৩.৫",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "৩.৫",
+            "3.5"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "১০:৩০ ৩.৫ ",
+          "cursor": 10,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "৩.৫",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "web-digits-as-typed",
+    "category": "commit",
+    "description": "On the web, tapping the digits as typed commits them in Latin, with nothing learned.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "1": "১",
+        "12": "১২",
+        "123": "১২৩"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "123"
+        },
+        "expect": {
+          "text": "১২৩",
+          "cursor": 3,
+          "open": {
+            "keys": "123",
+            "literal": "১২৩",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "১২৩",
+            "123"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "tap",
+          "index": 1
+        },
+        "expect": {
+          "text": "123 ",
+          "cursor": 4,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "123",
+            "by": "tapLiteral"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "web-numbered-list",
+    "category": "commit",
+    "description": "On the web, a dot right after digits joins the number: 1. is the Bangla list number ১।.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "1": "১",
+        "1.": "১।"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "1."
+        },
+        "expect": {
+          "text": "১।",
+          "cursor": 2,
+          "open": {
+            "keys": "1.",
+            "literal": "১।",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "১।",
+            "1."
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "১। ",
+          "cursor": 3,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "১।",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "web-caret-dollar",
+    "category": "commit",
+    "description": "On the web, ^ joins the word as the chandrabindu (as qq does) and $ is the taka sign; $5 is offered as typed too.",
+    "appliesTo": [
+      "web"
+    ],
+    "field": "text",
+    "fieldOptions": {},
+    "settings": {
+      "slots": 3,
+      "autoReplace": true
+    },
+    "start": {
+      "text": "",
+      "cursor": 0
+    },
+    "engine": {
+      "answersFrom": "engine",
+      "literals": {
+        "c": "চ",
+        "ch": "ছ",
+        "cha": "ছা",
+        "cha^": "ছাঁ",
+        "cha^d": "ছাঁদ",
+        "$": "৳",
+        "$5": "৳৫"
+      },
+      "answers": {},
+      "alternatives": {},
+      "nextWords": {},
+      "smileys": {},
+      "protected": []
+    },
+    "steps": [
+      {
+        "event": {
+          "type": "insert",
+          "text": "cha^d",
+          "answer": "pending"
+        },
+        "expect": {
+          "text": "ছাঁদ",
+          "cursor": 4,
+          "open": {
+            "keys": "cha^d",
+            "literal": "ছাঁদ",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "ছাঁদ"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "ছাঁদ ",
+          "cursor": 5,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "ছাঁদ",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [
+            {
+              "receipt": "r1",
+              "event": 0,
+              "eventName": "typed",
+              "committed": "",
+              "word": "ছাঁদ"
+            }
+          ],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "insert",
+          "text": "$5"
+        },
+        "expect": {
+          "text": "ছাঁদ ৳৫",
+          "cursor": 7,
+          "open": {
+            "keys": "$5",
+            "literal": "৳৫",
+            "replacement": null,
+            "protection": null
+          },
+          "offered": [
+            "৳৫",
+            "$5"
+          ],
+          "quoted": null,
+          "committed": null,
+          "undo": null,
+          "learn": [],
+          "unlearn": []
+        }
+      },
+      {
+        "event": {
+          "type": "space"
+        },
+        "expect": {
+          "text": "ছাঁদ ৳৫ ",
+          "cursor": 8,
+          "open": null,
+          "offered": [],
+          "quoted": null,
+          "committed": {
+            "word": "৳৫",
+            "by": "literal"
+          },
+          "undo": null,
+          "learn": [],
           "unlearn": []
         }
       }
