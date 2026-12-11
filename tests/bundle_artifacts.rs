@@ -44,7 +44,13 @@ fn release_artifacts_open_as_one_bound_bundle() {
     std::fs::remove_dir_all(&dir).unwrap();
     let p = b.parts();
     assert_eq!(
-        (p.loanwords, p.transliteration, p.language_model, p.ranker, p.word_emoji),
+        (
+            p.loanwords,
+            p.transliteration,
+            p.language_model,
+            p.ranker,
+            p.word_emoji
+        ),
         (Status::Ok, Status::Ok, Status::Ok, Status::Ok, Status::Ok)
     );
     assert_eq!(p.mask() & 0xff, 0b1_1111);

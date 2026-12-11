@@ -316,6 +316,17 @@ test("after the space the word's emoji stay until the next letter", async ({ pag
   expect(await value(page)).toBe('আমি শুভ ✨');
 });
 
+test('a phrase after a long text and an attached comma', async ({ page }) => {
+  await setup(page, {}, undefined, { wordEmoji: true });
+  await page.$eval('#field', (el) => {
+    const t = el as HTMLTextAreaElement;
+    t.value = `${'ক'.repeat(1500)},`;
+    t.setSelectionRange(t.value.length, t.value.length);
+  });
+  await page.keyboard.type('shubho kamona');
+  await expect.poll(() => options(page)).toContain('🍀');
+});
+
 test('no word emoji without the word emoji file', async ({ page }) => {
   await setup(page);
   await page.keyboard.type('ami');

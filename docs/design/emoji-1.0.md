@@ -125,7 +125,8 @@ is empty or starts with white space or a delimiter.
 
 The phrase is read backward from the end. A run is a maximal sequence of letters, digits,
 combining marks and joiners; every other character that is not white space (punctuation, a
-symbol, an emoji) is a delimiter. Horizontal white space (spaces, tabs, other space separators)
+symbol, an emoji) is a delimiter. An emoji's variation selectors and keycap mark (U+FE00 to
+U+FE0F, U+20E3, U+E0100 to U+E01EF) delimit with it, so ❤️শুভ কামনা reads শুভ কামনা. Horizontal white space (spaces, tabs, other space separators)
 separates the words of a phrase and may follow the last word. The phrase ends at a line break
 (LF, CR, VT, FF, NEL, U+2028, U+2029), at a delimiter, or at a run that is not a Bangla word after
 normalization (a Bangla letter, then Bangla letters and combining marks), and that run is not

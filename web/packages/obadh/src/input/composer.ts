@@ -180,6 +180,12 @@ const isSpace = (c: string) => /^\s$/u.test(c);
 const isLetterOrDigit = (c: string) => /^[\p{L}\p{Nd}]$/u.test(c);
 const isBoundary = (c: string) => isSpace(c) || /^[\p{P}\p{S}]$/u.test(c);
 const isAsciiLetter = (c: string) => /^[A-Za-z]$/.test(c);
+/**
+ * A character of a word as the engine's word emoji lookup reads one: a letter, a digit, a mark or
+ * a joiner, but not an emoji's variation selector or keycap mark.
+ */
+const isWordChar = (c: string) =>
+  /^[\p{L}\p{N}\p{M}\u200C\u200D]$/u.test(c) && !/^[\uFE00-\uFE0F\u20E3\u{E0100}-\u{E01EF}]$/u.test(c);
 const lastChar = (s: string) => (s ? (Array.from(s.slice(-2)).pop() ?? '') : '');
 
 /** Bangla digits as their ASCII keys. */
@@ -380,9 +386,13 @@ export class Composer {
     this.emojiFor = { text, answer };
   }
 
-  /** The model changed: word emoji answers from the one before are asked again. */
+  /**
+   * The model changed: the open word's emoji are asked again, and a committed word's offer ends
+   * rather than appear late.
+   */
   modelChanged(): void {
     this.emojiFor = null;
+    this.carry = null;
   }
 
   // ----------------------------------------------------------------------------- state
@@ -448,8 +458,8 @@ export class Composer {
     const start = this.cursor - this.composed.length;
     const previous = lastChar(this.text.slice(0, start));
     const next = Array.from(this.text.slice(this.cursor, this.cursor + 2))[0];
-    if (previous !== '' && !isBoundary(previous)) return null;
-    if (next !== undefined && !isBoundary(next)) return null;
+    if (previous !== '' && isWordChar(previous)) return null;
+    if (next !== undefined && isWordChar(next)) return null;
     return this.before();
   }
 

@@ -72,10 +72,16 @@ fn is_joiner(c: char) -> bool {
     c == '\u{200C}' || c == '\u{200D}'
 }
 
+/// The variation selectors and the keycap mark: they belong to the emoji before them (❤️, 1️⃣),
+/// so they delimit like it rather than start a run.
+fn is_emoji_extender(c: char) -> bool {
+    matches!(c, '\u{FE00}'..='\u{FE0F}' | '\u{20E3}' | '\u{E0100}'..='\u{E01EF}')
+}
+
 /// A character of a run: a letter, a digit, a combining mark or a joiner. White space separates
-/// runs; every other character (punctuation, symbols, emoji) is a delimiter.
+/// runs; every other character (punctuation, symbols, emoji with their extenders) is a delimiter.
 fn is_run_char(c: char) -> bool {
-    c.is_alphanumeric() || is_combining_mark(c) || is_joiner(c)
+    !is_emoji_extender(c) && (c.is_alphanumeric() || is_combining_mark(c) || is_joiner(c))
 }
 
 /// White space that ends a line: no phrase reaches back across one.
@@ -435,6 +441,12 @@ mod tests {
             ("হ্যাঁ,শুভ কামনা", (2, vec!["🍀"])),
             ("“শুভ কামনা", (2, vec!["🍀"])),
             ("😀শুভ কামনা", (2, vec!["🍀"])),
+            // An emoji's variation selector or keycap mark delimits with it.
+            ("❤️শুভ কামনা", (2, vec!["🍀"])),
+            ("1️⃣শুভ কামনা", (2, vec!["🍀"])),
+            ("#️⃣কামনা", (1, vec!["🙏"])),
+            ("শুভ কামনা\u{FE0F}", (0, vec![])),
+            ("শুভ\u{FE0F}কামনা", (1, vec!["🙏"])),
             // A delimiter after the last word leaves nothing to look up.
             ("শুভ কামনা।", (0, vec![])),
             ("শুভ কামনা!", (0, vec![])),

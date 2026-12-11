@@ -52,6 +52,38 @@ describe('word emoji', () => {
     expect(c.wants().emoji).toBe('রাগ');
   });
 
+  test("a model change ends a committed word's offer", () => {
+    const c = composer();
+    type(c, 'rag');
+    c.wordEmoji('রাগ', RAG);
+    c.space();
+    expect(c.offered().map((o) => o.kind)).toContain('emoji');
+    c.modelChanged();
+    expect(c.wants().emoji).toBeNull();
+    expect(c.offered()).toEqual([]);
+  });
+
+  test('a commit by a mark, Return or a double-space dari keeps the offer, as on iOS', () => {
+    for (const end of [(c: Composer) => c.press('!'), (c: Composer) => c.enter('\n'), (c: Composer) => (c.space(), c.space(true))]) {
+      const c = composer('text', {});
+      type(c, 'rag');
+      c.wordEmoji('রাগ', RAG);
+      end(c);
+      expect(c.offered().map((o) => o.text)).toEqual(['😠', '😡', '💢']);
+    }
+  });
+
+  test("an emoji's variation selector or keycap mark is not part of the word after it", () => {
+    for (const start of ['❤️', '1️⃣']) {
+      const c = new Composer(engine, 'text', { autocorrection: false }, { slots: 3, autoReplace: false }, {
+        text: start,
+        cursor: start.length,
+      });
+      type(c, 'rag');
+      expect(c.wants().emoji).toBe(`${start}রাগ`);
+    }
+  });
+
   test('a tap on an offered emoji ends the offer', () => {
     const c = composer();
     type(c, 'rag');

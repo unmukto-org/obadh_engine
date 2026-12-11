@@ -69,8 +69,12 @@ export interface CommitDetail {
 
 /** The engine reads at most this much committed text; longer text is cut to its end first. */
 const COMMITTED_UNITS = 4096;
-/** A word emoji key is at most three words: the lookup is sent this much of the text's end, cut at a space. */
-const EMOJI_CONTEXT_UNITS = 256;
+/**
+ * The word emoji lookup reads the last 4,096 bytes of its text and needs the character before them
+ * to tell a word that window cuts: it is sent at least 4,097 bytes, which this many UTF-16 units
+ * always are, even after a split surrogate pair is dropped.
+ */
+const EMOJI_CONTEXT_UNITS = 4098;
 /** A second space within this time after a space is a double space (dari). */
 const DOUBLE_SPACE_MS = 350;
 /** Receipts kept for undo. Only the latest commit can be undone. */
@@ -581,22 +585,16 @@ class Field extends EventTarget implements ObadhField {
   }
 }
 
-/** The end of the committed text the engine reads. */
-function tail(text: string): string {
-  if (text.length <= COMMITTED_UNITS) return text;
-  const cut = text.slice(-COMMITTED_UNITS);
+/** The end of the committed text the engine reads, at most `units` UTF-16 units. */
+function tail(text: string, units = COMMITTED_UNITS): string {
+  if (text.length <= units) return text;
+  const cut = text.slice(-units);
   return isLowSurrogate(cut.charCodeAt(0)) ? cut.slice(1) : cut;
 }
 
-/**
- * The end of `text` a word emoji lookup needs: its last words, never a word cut short (a cut word's
- * end could itself be a key). Empty when the last word alone is longer than the bound.
- */
+/** The end of `text` a word emoji lookup reads, with what the engine needs to see where its words begin. */
 function emojiContext(text: string): string {
-  if (text.length <= EMOJI_CONTEXT_UNITS) return text;
-  const cut = text.slice(-EMOJI_CONTEXT_UNITS);
-  const space = cut.search(/\s/u);
-  return space < 0 ? '' : cut.slice(space);
+  return text.length <= EMOJI_CONTEXT_UNITS ? text : tail(text, EMOJI_CONTEXT_UNITS);
 }
 
 function isLowSurrogate(code: number): boolean {

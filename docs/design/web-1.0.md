@@ -267,10 +267,11 @@ policy.
   phrase before the caret, in place of its last text entry (two text entries always stay), as on
   the Obadh keyboards. Before the space, an emoji for the word alone replaces the open word and
   nothing is learned; an emoji for a phrase follows the phrase, whose open word commits as its
-  literal and is learned once as typed. After a commit the emoji are looked up again for the word
-  that committed (a replacement has its own) and stay beside the next words; a pick inserts at the
-  caret. They go at the next key other than a space, any tap, a backspace, a model change and any
-  change the composer did not make. An answer counts only for the exact text it was asked for, and
+  literal and is learned once as typed. After a commit by a space, Return or a mark, as on iOS
+  and Android, the emoji are looked up again for the word that committed (a replacement has its
+  own) and stay beside the next words; a pick inserts at the caret. More spaces keep them, a
+  double-space dari included. They go at the next key other than a space, any tap, a backspace, a
+  model change and any change the composer did not make. An answer counts only for the exact text it was asked for, and
   only a whole word is asked about: nothing attached before the open word or after the caret.
 - A commit before the worker answers commits the current literal and is never rewritten later.
   This can differ from iOS, which answers synchronously, for an exact loanword; the difference is
