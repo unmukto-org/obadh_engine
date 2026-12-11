@@ -129,8 +129,9 @@ class Field extends EventTarget implements ObadhField {
   private shown = '';
   /** Escape put the bar away: it stays empty until the next key or caret move. */
   private hidden = false;
-  /** How many entries the bar shows. */
+  /** How many entries the bar shows, and their texts. */
   private showing = 0;
+  private shownTexts: string[] = [];
   private detached = false;
 
   constructor(
@@ -541,7 +542,12 @@ class Field extends EventTarget implements ObadhField {
     const offered = this.hidden ? [] : this.composer.offered();
     const quoted = this.composer.quoted();
     const keys = this.showKeys ? this.composer.open?.keys : undefined;
+    // When the entries change under the highlight (an answer arriving), it stays on its text, or
+    // goes when that text has gone.
+    const was = this.active >= 0 ? this.shownTexts[this.active] : undefined;
+    if (was !== undefined && offered[this.active]?.text !== was) this.active = offered.findIndex((o) => o.text === was);
     if (this.active >= offered.length) this.active = -1;
+    this.shownTexts = offered.map((o) => o.text);
     const items: BarItem[] = offered.map((o) => ({
       text: o.text,
       kind: o.kind === 'alternative' ? 'correction' : o.kind,

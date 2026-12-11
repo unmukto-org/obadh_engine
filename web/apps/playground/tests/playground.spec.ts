@@ -7,7 +7,8 @@ const options = (page: Page) => page.locator('obadh-bar [role=option]');
 async function open(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // WebKit on Linux reports a viewport key it does not know (interactive-widget) as an error.
+  page.on('console', (m) => m.type() === 'error' && !/^Viewport argument key/.test(m.text()) && errors.push(m.text()));
   await page.goto('/');
   await expect(page.locator('[data-island]')).toHaveAttribute('data-tiers', /1:ready.*2:ready/);
   await field(page).click();
@@ -88,13 +89,14 @@ test('. types the dari with the dot in the bar, and Tab still writes the next wo
 
 test('the ghost stays beside a word\'s emoji', async ({ page }) => {
   await open(page);
-  await type(page, 'ful ');
+  // শুভ has emoji in the release map and in the test bundle.
+  await type(page, 'shubho ');
   await expect(page.locator('obadh-bar [role=option][data-kind=emoji]').first()).toBeVisible();
   const ghost = page.locator('.ed-ghost__word');
   await expect(ghost).toBeVisible();
   const word = (await ghost.textContent())!.trim();
   await page.keyboard.press('Tab');
-  await expect(field(page)).toHaveValue(`ফুল ${word} `);
+  await expect(field(page)).toHaveValue(`শুভ ${word} `);
 });
 
 test('after a space the arrows work the bar, the ghost follows them, and Escape puts the bar away', async ({ page }) => {
