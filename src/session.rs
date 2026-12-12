@@ -10,6 +10,7 @@
 use std::mem::ManuallyDrop;
 use std::sync::{Arc, OnceLock};
 
+use crate::generator::TypingMemo;
 use crate::neural::{NeuralLm, NeuralLoadError, NeuralState};
 use crate::neural_text;
 use crate::safety;
@@ -108,11 +109,20 @@ pub struct Session {
     state: Option<NeuralState>,
     /// The state after `<s>` alone, for scores without context (built on first use).
     start: Option<NeuralState>,
+    /// The generator's and the channel's work from the keystrokes before this one.
+    typing: TypingMemo,
 }
 
 /// Fewest next-word candidates one request may draw from the model before giving up on refilling
 /// (a request may draw up to four times its limit).
 const MAX_DRAW: usize = 256;
+
+/// The fewest words the model's list is computed to in a context: what a ranking's proposals draw
+/// ([`Session::next_words`] draws twice its limit). A prediction at a word boundary then leaves
+/// the list the next keystroke's ranking reads, instead of that keystroke computing the band
+/// logits over again. The `k` best words are always the start of a longer list, so a request
+/// reads the same words from it.
+const LIST_FLOOR: usize = 2 * crate::rank::Proposals::DEFAULT.draw;
 
 impl Session {
     /// A session over `model`; `None` gives a session that answers nothing (every feature then
@@ -123,11 +133,22 @@ impl Session {
             model,
             state,
             start: None,
+            typing: TypingMemo::default(),
         }
     }
 
     pub fn has_model(&self) -> bool {
         self.model.is_some()
+    }
+
+    /// The work kept from earlier keystrokes, taken out for one ranking ([`crate::api::rank`]),
+    /// which hands it back with [`Session::keep_typing`].
+    pub(crate) fn take_typing(&mut self) -> TypingMemo {
+        std::mem::take(&mut self.typing)
+    }
+
+    pub(crate) fn keep_typing(&mut self, typing: TypingMemo) {
+        self.typing = typing;
     }
 
     /// The model input for `committed` (the committed text before the cursor, without the
@@ -155,17 +176,7 @@ impl Session {
             return false;
         };
         let lm = model.lm();
-        let want = Self::window(lm, committed);
-        let common = state
-            .tokens()
-            .iter()
-            .zip(&want)
-            .take_while(|(a, b)| a == b)
-            .count();
-        state.truncate(common);
-        for &id in &want[common..] {
-            lm.push(state, id);
-        }
+        lm.sync(state, &Self::window(lm, committed));
         true
     }
 
@@ -247,8 +258,9 @@ impl Session {
         let mut draw = limit.saturating_mul(2).min(cap);
         loop {
             let out: Vec<(String, f32)> = lm
-                .top_k_cached(state, draw)
+                .top_k_cached(state, draw.max(LIST_FLOOR))
                 .into_iter()
+                .take(draw)
                 .filter_map(|(id, lp)| lm.word(id).map(|w| (w, lp)))
                 .filter(|(w, _)| allowed(w))
                 .take(limit)
@@ -411,5 +423,37 @@ mod tests {
         assert_eq!(next.len(), 5);
         assert!(next.windows(2).all(|w| w[0].1 >= w[1].1));
         assert!(s.next_words("", 0).is_empty());
+    }
+
+    #[test]
+    fn sessions_move_and_share_across_threads() {
+        fn send_sync<T: Send + Sync>() {}
+        send_sync::<Session>();
+    }
+
+    /// A list computed past a request (to the ranking's draw) answers every later request in
+    /// that context, of any length, like a list computed for that request alone.
+    #[test]
+    fn next_words_read_a_longer_list_like_their_own() {
+        let m = model();
+        let words: Vec<String> = (4..40u32)
+            .filter_map(|i| m.lm().word(i).map(str::to_string))
+            .collect();
+        let mut kept = Session::new(Some(m.clone()));
+        for n in 0..6 {
+            let committed: String = words[n * 3..n * 3 + n]
+                .iter()
+                .map(|w| format!("{w} "))
+                .collect();
+            let _ = kept.next_words(&committed, 3);
+            for limit in [1, 3, 8, 50, 200, 500] {
+                let mut fresh = Session::new(Some(m.clone()));
+                assert_eq!(
+                    kept.next_words(&committed, limit),
+                    fresh.next_words(&committed, limit),
+                    "{committed:?} {limit}"
+                );
+            }
+        }
     }
 }

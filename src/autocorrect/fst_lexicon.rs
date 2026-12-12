@@ -76,11 +76,48 @@ const ENGLISH_LOANWORD_PREFIX_TRUNCATION_PENALTY: i64 = 12_288;
 #[derive(Debug)]
 pub struct FstLexicon<D: AsRef<[u8]> = Vec<u8>> {
     map: fst::Map<D>,
+    /// This load's identity, for the work a [`SkeletonMemo`] keeps.
+    instance: u64,
 }
+
+/// Skeleton walks already made over one lexicon, so a keystroke that keeps the skeleton (a vowel
+/// after a consonant) reads nothing, and one that adds a consonant walks on from where the walk
+/// for the shorter skeleton stopped. Matches depend on the skeleton alone.
+#[derive(Default)]
+pub(crate) struct SkeletonMemo {
+    /// The lexicon they were read from (0: none yet).
+    lexicon: u64,
+    /// The most recent last.
+    walks: Vec<SkeletonWalk>,
+}
+
+struct SkeletonWalk {
+    skeleton: Vec<u8>,
+    limit: usize,
+    matches: Vec<super::skeleton::SkeletonMatch>,
+    exits: Option<super::skeleton::Exits>,
+}
+
+/// Skeleton walks a [`SkeletonMemo`] keeps, and how many of the latest keep their exits.
+const SKELETON_MEMO_ENTRIES: usize = 8;
+const SKELETON_MEMO_EXITS: usize = 3;
+
+/// The most bytes of words a kept walk's matches hold; a walk whose matches hold more is not
+/// kept (the next read walks again). Over the release lexicon a walk's matches hold at most
+/// about 700 bytes.
+const SKELETON_MEMO_MATCH_BYTES: usize = 4 * 1024;
 
 impl<D: AsRef<[u8]>> FstLexicon<D> {
     pub fn from_map(map: fst::Map<D>) -> Self {
-        Self { map }
+        Self {
+            map,
+            instance: crate::fingerprint::next_instance(),
+        }
+    }
+
+    /// This load's identity (see [`crate::fingerprint`]).
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
     }
 
     /// Content fingerprint of the backing FST bytes. A downstream pinning
@@ -118,8 +155,9 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         &self,
         baseline: &str,
         limit: usize,
+        memo: Option<&mut SkeletonMemo>,
     ) -> Vec<super::skeleton::SkeletonMatch> {
-        use super::skeleton::{SkeletonAutomaton, SkeletonMatch};
+        use super::skeleton::SkeletonAutomaton;
 
         if limit == 0 {
             return Vec::new();
@@ -127,6 +165,57 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         let Some(automaton) = SkeletonAutomaton::for_baseline(baseline) else {
             return Vec::new();
         };
+        let Some(memo) = memo else {
+            return self.read_skeleton_matches(automaton, limit);
+        };
+        if memo.lexicon != self.instance {
+            memo.lexicon = self.instance;
+            memo.walks.clear();
+        }
+        let key = automaton.skeleton();
+        if let Some(i) = memo
+            .walks
+            .iter()
+            .position(|w| w.skeleton.as_slice() == key && w.limit == limit)
+        {
+            let walk = memo.walks.remove(i);
+            let matches = walk.matches.clone();
+            memo.walks.push(walk);
+            return matches;
+        }
+        // Walk on from the longest kept skeleton this one extends.
+        let from = memo
+            .walks
+            .iter()
+            .filter_map(|w| w.exits.as_ref())
+            .filter(|e| e.lead_to(key))
+            .max_by_key(|e| e.skeleton_len());
+        let (mut matches, exits) =
+            super::skeleton::walk(self.map.as_fst(), &automaton, from, SKELETON_MATCH_SCAN_CAP);
+        sort_skeleton_matches(&mut matches, limit);
+        if matches.iter().map(|m| m.word.len()).sum::<usize>() > SKELETON_MEMO_MATCH_BYTES {
+            return matches;
+        }
+        if memo.walks.len() >= SKELETON_MEMO_ENTRIES {
+            memo.walks.remove(0);
+        }
+        memo.walks.push(SkeletonWalk {
+            skeleton: key.to_vec(),
+            limit,
+            matches: matches.clone(),
+            exits,
+        });
+        let older = memo.walks.len().saturating_sub(SKELETON_MEMO_EXITS);
+        memo.walks[..older].iter_mut().for_each(|w| w.exits = None);
+        matches
+    }
+
+    fn read_skeleton_matches(
+        &self,
+        automaton: super::skeleton::SkeletonAutomaton,
+        limit: usize,
+    ) -> Vec<super::skeleton::SkeletonMatch> {
+        use super::skeleton::SkeletonMatch;
 
         let mut stream = self.map.search(automaton).into_stream();
         let mut collected: Vec<SkeletonMatch> = Vec::new();
@@ -141,12 +230,7 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
                 });
             }
         }
-        collected.sort_by(|a, b| {
-            b.frequency
-                .cmp(&a.frequency)
-                .then_with(|| a.word.cmp(&b.word))
-        });
-        collected.truncate(limit);
+        sort_skeleton_matches(&mut collected, limit);
         collected
     }
 
@@ -190,6 +274,25 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         repaired_baselines: &[FstRepairedBaseline<'_>],
         loanword_matches: &[FstLoanwordMatch<'_>],
         options: FstSuggestOptions,
+    ) -> Result<FstSuggestResult, FstSuggestError> {
+        self.suggest_kept(
+            baseline,
+            repaired_baselines,
+            loanword_matches,
+            options,
+            None,
+        )
+    }
+
+    /// [`FstLexicon::suggest_with_repaired_baselines_and_loanwords`], reading skeleton matches
+    /// through `skeletons` when given.
+    pub(crate) fn suggest_kept(
+        &self,
+        baseline: &str,
+        repaired_baselines: &[FstRepairedBaseline<'_>],
+        loanword_matches: &[FstLoanwordMatch<'_>],
+        options: FstSuggestOptions,
+        skeletons: Option<&mut SkeletonMemo>,
     ) -> Result<FstSuggestResult, FstSuggestError> {
         if options.max_distance > FST_MAX_LEVENSHTEIN_DISTANCE {
             return Err(FstSuggestError::MaxDistanceTooLarge {
@@ -238,9 +341,15 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         // the skeleton/consonant channels need consonants, so none of them fire here.
         if has_bengali_letter(baseline) {
             let levenshtein = UnicodeLevenshtein::new(baseline, options.max_distance);
-            let mut edit_stream = self.map.search(levenshtein).into_stream();
-            while let Some((key, frequency)) = edit_stream.next() {
-                let text = std::str::from_utf8(key).map_err(FstSuggestError::InvalidUtf8)?;
+            let mut failed = None;
+            levenshtein.walk(self.map.as_fst(), |key, frequency| {
+                let text = match std::str::from_utf8(key) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        failed = Some(FstSuggestError::InvalidUtf8(error));
+                        return false;
+                    }
+                };
                 insert_fst_candidate(
                     &mut seeds,
                     text,
@@ -251,8 +360,12 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
                 );
                 if seeds.len() >= retrieval_limit {
                     truncated = true;
-                    break;
+                    return false;
                 }
+                true
+            });
+            if let Some(error) = failed {
+                return Err(error);
             }
         }
 
@@ -333,7 +446,7 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         let baseline_is_weak =
             exact_frequency.is_none_or(|freq| freq < SKELETON_BASELINE_FREQUENCY_FLOOR);
         if baseline_is_weak {
-            for candidate in self.skeleton_matches(baseline, SKELETON_MATCH_LIMIT) {
+            for candidate in self.skeleton_matches(baseline, SKELETON_MATCH_LIMIT, skeletons) {
                 if candidate.word == baseline {
                     continue;
                 }
@@ -433,6 +546,16 @@ pub struct FstLoanwordMatch<'a> {
     pub frequency: u64,
     pub repair_kind: &'static str,
     pub repair_cost: u16,
+}
+
+/// The `limit` best of the first skeleton matches a walk read: most frequent first, then by word.
+fn sort_skeleton_matches(matches: &mut Vec<super::skeleton::SkeletonMatch>, limit: usize) {
+    matches.sort_by(|a, b| {
+        b.frequency
+            .cmp(&a.frequency)
+            .then_with(|| a.word.cmp(&b.word))
+    });
+    matches.truncate(limit);
 }
 
 impl FstLexicon<Vec<u8>> {
@@ -1089,6 +1212,159 @@ impl UnicodeLevenshtein {
             pending_len: 0,
             expected_len: 0,
             dead: false,
+        }
+    }
+}
+
+impl UnicodeLevenshtein {
+    /// Every key of `fst` within the distance of the query, in key order, with its output, as
+    /// `fst::Map::search(self)` streams them, until `each` returns false. A branch whose row is
+    /// at the distance in every cell stays alive only through a character of the query that the
+    /// row allows, so the walk follows those characters' bytes alone instead of reading every
+    /// child; no branch it leaves out holds a key within the distance.
+    fn walk<D: AsRef<[u8]>>(
+        &self,
+        fst: &fst::raw::Fst<D>,
+        mut each: impl FnMut(&[u8], u64) -> bool,
+    ) {
+        struct Frame<'f> {
+            node: fst::raw::Node<'f>,
+            out: u64,
+            state: UnicodeLevenshteinState,
+            key_len: usize,
+            /// Every transition from `next` on, or the allowed characters `next..end`, which
+            /// this frame holds at `first..end` of `allowed`.
+            targeted: bool,
+            first: usize,
+            next: usize,
+            end: usize,
+        }
+
+        let start = self.start();
+        let root = fst.root();
+        if root.is_final() && self.is_match(&start) && !each(&[], root.final_output().value()) {
+            return;
+        }
+        let mut key: Vec<u8> = Vec::new();
+        let mut allowed: Vec<char> = Vec::new();
+        let mut stack: Vec<Frame<'_>> = Vec::new();
+        fn push<'f>(
+            lev: &UnicodeLevenshtein,
+            stack: &mut Vec<Frame<'f>>,
+            allowed: &mut Vec<char>,
+            node: fst::raw::Node<'f>,
+            out: u64,
+            state: UnicodeLevenshteinState,
+            key_len: usize,
+        ) {
+            let mut frame = Frame {
+                node,
+                out,
+                state,
+                key_len,
+                targeted: false,
+                first: 0,
+                next: 0,
+                end: 0,
+            };
+            let row: &[u8] = &frame.state.row;
+            let floor = row.iter().copied().min().unwrap_or(u8::MAX);
+            if frame.state.is_between_codepoints() && floor == lev.distance {
+                // Only a character equal to a query character whose cell is within the
+                // distance keeps the row there.
+                let start = allowed.len();
+                allowed.extend(
+                    lev.query
+                        .iter()
+                        .zip(row.iter())
+                        .filter(|(_, &cell)| cell <= lev.distance)
+                        .map(|(&ch, _)| ch),
+                );
+                allowed[start..].sort_unstable();
+                let mut end = start;
+                for i in start..allowed.len() {
+                    if i == start || allowed[i] != allowed[end - 1] {
+                        allowed[end] = allowed[i];
+                        end += 1;
+                    }
+                }
+                allowed.truncate(end);
+                frame.targeted = true;
+                frame.first = start;
+                frame.next = start;
+                frame.end = end;
+            }
+            stack.push(frame);
+        }
+        push(self, &mut stack, &mut allowed, root, 0, start, 0);
+        while let Some(frame) = stack.last_mut() {
+            key.truncate(frame.key_len);
+            if frame.targeted {
+                if frame.next == frame.end {
+                    // Its children have gone, so its characters are the last in `allowed`.
+                    allowed.truncate(frame.first);
+                    stack.pop();
+                    continue;
+                }
+                let ch = allowed[frame.next];
+                frame.next += 1;
+                let mut buf = [0u8; 4];
+                let bytes = ch.encode_utf8(&mut buf).as_bytes();
+                let mut node = frame.node;
+                let mut out = frame.out;
+                let mut state = frame.state.clone();
+                let mut found = true;
+                for &byte in bytes {
+                    match node.find_input(byte) {
+                        Some(i) => {
+                            let t = node.transition(i);
+                            out += t.out.value();
+                            node = fst.node(t.addr);
+                            state = self.accept_decoded_byte(&state, byte);
+                            key.push(byte);
+                        }
+                        None => {
+                            found = false;
+                            break;
+                        }
+                    }
+                }
+                if !found || state.dead {
+                    continue;
+                }
+                if node.is_final()
+                    && self.is_match(&state)
+                    && !each(&key, out + node.final_output().value())
+                {
+                    return;
+                }
+                if self.can_match(&state) {
+                    let key_len = key.len();
+                    push(self, &mut stack, &mut allowed, node, out, state, key_len);
+                }
+                continue;
+            }
+            if frame.next == frame.node.len() {
+                stack.pop();
+                continue;
+            }
+            let t = frame.node.transition(frame.next);
+            frame.next += 1;
+            let state = self.accept_decoded_byte(&frame.state, t.inp);
+            if !self.can_match(&state) {
+                continue;
+            }
+            let out = frame.out + t.out.value();
+            key.push(t.inp);
+            let node = fst.node(t.addr);
+            if node.is_final()
+                && self.is_match(&state)
+                && !each(&key, out + node.final_output().value())
+            {
+                return;
+            }
+            let key_len = key.len();
+            push(self, &mut stack, &mut allowed, node, out, state, key_len);
         }
     }
 }
@@ -1924,6 +2200,295 @@ mod tests {
         FstLexicon::from_map(builder.into_map())
     }
 
+    fn lexicon_of(words: &[(String, u64)]) -> FstLexicon<Vec<u8>> {
+        let mut words = words.to_vec();
+        words.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        words.dedup_by(|a, b| a.0 == b.0);
+        let mut builder = fst::MapBuilder::memory();
+        for (word, frequency) in words {
+            builder.insert(word.as_bytes(), frequency).unwrap();
+        }
+        FstLexicon::from_map(builder.into_map())
+    }
+
+    /// Types each word a character at a time through one memo and checks every skeleton read
+    /// against the walk from the root. Returns how many reads walked on from a kept walk.
+    fn check_skeleton_typing(lexicon: &FstLexicon<Vec<u8>>, words: &[String]) -> usize {
+        let mut memo = SkeletonMemo::default();
+        let mut resumed = 0;
+        for word in words {
+            let chars: Vec<char> = word.chars().collect();
+            let mut prefixes: Vec<String> = (1..=chars.len())
+                .map(|n| chars[..n].iter().collect())
+                .collect();
+            // Delete back two characters and type them again.
+            if prefixes.len() >= 3 {
+                let n = prefixes.len();
+                prefixes.extend([n - 2, n - 3, n - 2, n - 1].map(|i| prefixes[i].clone()));
+            }
+            for prefix in prefixes {
+                let kept_before = memo.walks.iter().any(|w| {
+                    w.exits.as_ref().is_some_and(|e| {
+                        let s = consonant_skeleton(&prefix);
+                        e.lead_to(s.as_bytes())
+                    })
+                }) && !memo
+                    .walks
+                    .iter()
+                    .any(|w| w.skeleton == consonant_skeleton(&prefix).as_bytes());
+                let kept = lexicon.skeleton_matches(&prefix, SKELETON_MATCH_LIMIT, Some(&mut memo));
+                let fresh = lexicon.skeleton_matches(&prefix, SKELETON_MATCH_LIMIT, None);
+                assert_eq!(kept, fresh, "skeleton matches for {prefix}");
+                if kept_before && is_indexable_skeleton(&consonant_skeleton(&prefix)) {
+                    resumed += 1;
+                }
+            }
+        }
+        resumed
+    }
+
+    use super::super::skeleton::{consonant_skeleton, is_indexable_skeleton};
+    use super::{
+        SkeletonMemo, FST_MAX_LEVENSHTEIN_DISTANCE, SKELETON_MATCH_LIMIT, SKELETON_MEMO_MATCH_BYTES,
+    };
+
+    #[test]
+    fn skeleton_walks_resume_to_the_matches_of_a_walk_from_the_root() {
+        // Many mates per skeleton (more than a walk reads for some), phota letters, a held
+        // consonant at the end, and words that leave a skeleton by one letter.
+        let leads = ["", "অ", "আ", "ই", "উ", "এ", "ও"];
+        let signs = ["", "া", "ি", "ী", "ু", "ূ", "ে", "ৈ", "ো", "ৌ", "্", "ং", "ঁ"];
+        let mut words: Vec<(String, u64)> = Vec::new();
+        let mut frequency = 1u64;
+        for (first, second) in [("ক", "র"), ("ক", "ল"), ("ড়", "ক"), ("ড", "ক"), ("য়", "ন")]
+        {
+            // Only ক-র has more mates than a walk reads.
+            let leads = if first == "ক" && second == "র" {
+                &leads[..]
+            } else {
+                &leads[..1]
+            };
+            for lead in leads {
+                for a in signs {
+                    for b in signs {
+                        frequency = frequency * 31 % 1009 + 1;
+                        words.push((format!("{lead}{first}{a}{second}{b}"), frequency));
+                        words.push((format!("{lead}{first}{a}{second}{b}ম"), frequency + 7));
+                        words.push((format!("{lead}{first}{a}{second}{b}মা"), frequency + 3));
+                        words.push((format!("{lead}{first}{a}{second}{b}মন"), frequency + 5));
+                    }
+                }
+            }
+        }
+        let lexicon = lexicon_of(&words);
+        let typed: Vec<String> = [
+            "করমন",
+            "কারমান",
+            "ক্রম",
+            "কলম",
+            "কলমন",
+            "আকরমা",
+            "ড়কম",
+            "ডকম",
+            "ড়ক",
+            "য়নমন",
+            "করম্",
+        ]
+        .iter()
+        .map(|w| w.to_string())
+        .collect();
+        let resumed = check_skeleton_typing(&lexicon, &typed);
+        assert!(resumed > 0, "no read walked on from a kept walk");
+    }
+
+    /// A memo keeps bounded bytes whatever the lexicon holds, and answers as the walk from the
+    /// root: 2,000 words run from কত through a kilobyte of ASCII and a distinct suffix to ল, so
+    /// each is an exit of the walk for কত that holds its whole path, and the walk for কতল finds
+    /// them all as matches.
+    #[test]
+    fn a_skeleton_memo_keeps_bounded_bytes_of_any_lexicon() {
+        use super::super::skeleton::MAX_EXITS_HELD;
+        let padding = "x".repeat(1024);
+        let mut words: Vec<(String, u64)> = (0..2000u64)
+            .map(|i| (format!("কত{padding}{i:05}ল"), 1 + i))
+            .collect();
+        words.extend([("কত".to_string(), 5000), ("কতল".to_string(), 7000)]);
+        let lexicon = lexicon_of(&words);
+        let mut memo = SkeletonMemo::default();
+        for prefix in ["কত", "কতা", "কতল", "কতলা", "কতল", "কত"] {
+            let kept = lexicon.skeleton_matches(prefix, SKELETON_MATCH_LIMIT, Some(&mut memo));
+            let fresh = lexicon.skeleton_matches(prefix, SKELETON_MATCH_LIMIT, None);
+            assert_eq!(kept, fresh, "skeleton matches for {prefix}");
+            for walk in &memo.walks {
+                let exits = walk.exits.as_ref().map_or(0, |e| e.held_bytes());
+                let matches: usize = walk.matches.iter().map(|m| m.word.len()).sum();
+                assert!(
+                    exits <= MAX_EXITS_HELD,
+                    "exits hold {exits} bytes after {prefix}"
+                );
+                assert!(
+                    matches <= SKELETON_MEMO_MATCH_BYTES,
+                    "matches hold {matches} bytes after {prefix}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn skeleton_memo_belongs_to_one_lexicon() {
+        let a = test_lexicon([("করম", 10), ("কারম", 20)]);
+        let b = test_lexicon([("করম", 10), ("কোরম", 30)]);
+        let mut memo = SkeletonMemo::default();
+        let from_a = a.skeleton_matches("করম", SKELETON_MATCH_LIMIT, Some(&mut memo));
+        let from_b = b.skeleton_matches("করম", SKELETON_MATCH_LIMIT, Some(&mut memo));
+        assert_eq!(
+            from_a,
+            a.skeleton_matches("করম", SKELETON_MATCH_LIMIT, None)
+        );
+        assert_eq!(
+            from_b,
+            b.skeleton_matches("করম", SKELETON_MATCH_LIMIT, None)
+        );
+        assert_ne!(from_a, from_b);
+    }
+
+    /// The same check on the release lexicon, when models/bn.fst is resolved.
+    #[test]
+    fn skeleton_walks_resume_on_the_release_lexicon() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/models/bn.fst");
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("skip: {path} not resolved");
+            return;
+        };
+        let lexicon = FstLexicon::from_bytes(bytes).expect("load fst");
+        let mut words = Vec::new();
+        let mut stream = lexicon.map.stream();
+        let mut index = 0usize;
+        while let Some((key, _)) = fst::Streamer::next(&mut stream) {
+            if index % 40_009 == 0 {
+                words.push(String::from_utf8(key.to_vec()).unwrap());
+            }
+            index += 1;
+        }
+        words.extend(["ভালবাশি", "বাংলাদেশে", "পরিক্ষা", "করলাম", "প্রয়জন"].map(String::from));
+        let resumed = check_skeleton_typing(&lexicon, &words);
+        assert!(resumed > 0, "no read walked on from a kept walk");
+    }
+
+    /// What the targeted walk reads against what the fst's own stream reads, for each query
+    /// and distance, in full and stopped after a few keys.
+    fn check_levenshtein_walk(lexicon: &FstLexicon<Vec<u8>>, queries: &[String]) -> usize {
+        let mut keys_read = 0;
+        for query in queries {
+            for distance in 0..=FST_MAX_LEVENSHTEIN_DISTANCE {
+                let automaton = UnicodeLevenshtein::new(query, distance);
+                let mut streamed: Vec<(Vec<u8>, u64)> = Vec::new();
+                let mut stream = lexicon.map.search(&automaton).into_stream();
+                while let Some((key, out)) = stream.next() {
+                    streamed.push((key.to_vec(), out));
+                }
+                let mut walked: Vec<(Vec<u8>, u64)> = Vec::new();
+                automaton.walk(lexicon.map.as_fst(), |key, out| {
+                    walked.push((key.to_vec(), out));
+                    true
+                });
+                assert_eq!(walked, streamed, "query {query:?} at distance {distance}");
+                let mut first: Vec<(Vec<u8>, u64)> = Vec::new();
+                automaton.walk(lexicon.map.as_fst(), |key, out| {
+                    first.push((key.to_vec(), out));
+                    first.len() < 3
+                });
+                assert_eq!(first, streamed[..streamed.len().min(3)].to_vec());
+                keys_read += streamed.len();
+            }
+        }
+        keys_read
+    }
+
+    #[test]
+    fn levenshtein_walk_reads_what_the_stream_reads() {
+        let words = [
+            "",
+            "a",
+            "ab",
+            "কর",
+            "করা",
+            "করে",
+            "কাজ",
+            "কর্ম",
+            "কম",
+            "ক",
+            "আকর",
+            "করম",
+            "করমা",
+            "খর",
+            "গর",
+            "কলম",
+            "কর1",
+            "x",
+            "ড়",
+            "ড়ক",
+            "য়",
+            "\u{9a1}\u{9bc}ক",
+            "ক্ষ",
+            "ক্ষমা",
+            "করলাম",
+            "করলাম্",
+            "কোর",
+            "করুক",
+            "কেন",
+            "কেননা",
+        ];
+        let entries: Vec<(String, u64)> = words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (w.to_string(), 10 + i as u64))
+            .collect();
+        let lexicon = lexicon_of(&entries);
+        let queries: Vec<String> = [
+            "কর",
+            "ক",
+            "করম",
+            "a",
+            "কলাম",
+            "ড়ক",
+            "কর্মা",
+            "x1",
+            "ক্ষম",
+            "কেনন",
+        ]
+        .iter()
+        .map(|q| q.to_string())
+        .collect();
+        assert!(check_levenshtein_walk(&lexicon, &queries) > 0);
+    }
+
+    /// The same check on the release lexicon, when models/bn.fst is resolved.
+    #[test]
+    fn levenshtein_walk_reads_what_the_stream_reads_on_the_release_lexicon() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/models/bn.fst");
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("skip: {path} not resolved");
+            return;
+        };
+        let lexicon = FstLexicon::from_bytes(bytes).expect("load fst");
+        let mut queries = Vec::new();
+        let mut stream = lexicon.map.stream();
+        let mut index = 0usize;
+        while let Some((key, _)) = fst::Streamer::next(&mut stream) {
+            if index % 90_001 == 0 {
+                let word = String::from_utf8(key.to_vec()).unwrap();
+                let chars: Vec<char> = word.chars().collect();
+                // The word, and the word less its last character (a misspelling of it).
+                queries.push(word.clone());
+                queries.push(chars[..chars.len().saturating_sub(1)].iter().collect());
+            }
+            index += 1;
+        }
+        queries.extend(["ভালবাশি", "বাংলাদেশে", "পরিক্ষা", "ক"].map(String::from));
+        assert!(check_levenshtein_walk(&lexicon, &queries) > 0);
+    }
+
     #[test]
     fn damaged_lexicon_bytes_are_rejected_at_load() {
         let mut builder = fst::MapBuilder::memory();
@@ -1999,14 +2564,14 @@ mod tests {
         for baseline in ["ক্রল্ম", "দখলম", "প্রয়জন", "ক্র"]
         {
             for _ in 0..200 {
-                let _ = lexicon.skeleton_matches(baseline, super::SKELETON_MATCH_LIMIT);
+                let _ = lexicon.skeleton_matches(baseline, super::SKELETON_MATCH_LIMIT, None);
             }
             let n = 5000;
             let start = Instant::now();
             let mut sink = 0usize;
             for _ in 0..n {
                 sink += lexicon
-                    .skeleton_matches(baseline, super::SKELETON_MATCH_LIMIT)
+                    .skeleton_matches(baseline, super::SKELETON_MATCH_LIMIT, None)
                     .len();
             }
             let per_us = start.elapsed().as_secs_f64() * 1e6 / n as f64;
