@@ -8,7 +8,7 @@ and a model update does not change the expected results.
 
 | file | what it holds |
 |---|---|
-| `cases.json` | 159 cases, a JSON array |
+| `cases.json` | the cases, a JSON array |
 | `gate.json` | the automatic replacement rule, every threshold and constant, with source lines |
 | `SOURCES.md` | for every case id, the iOS code and tests it is derived from |
 
