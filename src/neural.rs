@@ -916,11 +916,13 @@ impl<'a> NeuralLm<'a> {
         if st.kept.len() >= KEPT_CONTEXTS {
             st.kept.remove(0);
         }
-        let (top, top_asked) = if st.top.len() <= KEPT_TOP {
+        let (mut top, top_asked) = if st.top.len() <= KEPT_TOP {
             (std::mem::take(&mut st.top), st.top_asked)
         } else {
             (Vec::new(), 0)
         };
+        // A list may sit in room a longer one left; it is kept at its own size.
+        top.shrink_to_fit();
         let context = KeptContext {
             tokens: st.tokens.clone(),
             k,
@@ -1073,10 +1075,13 @@ impl<'a> NeuralLm<'a> {
     }
 
     fn head(&self, hv: &[f32]) -> Vec<f32> {
-        let mut head = self.band_logits(0, hv);
-        let mut cl = vec![0.0; self.cluster.rows];
-        self.cluster.matvec(hv, &mut cl);
-        head.extend_from_slice(&cl);
+        // The first band's logits, then the clusters', in one vector of their own length.
+        let mut z = vec![0.0; self.proj[0].rows];
+        self.proj[0].matvec(hv, &mut z);
+        let mut head = vec![0.0; self.emb[0].rows + self.cluster.rows];
+        let (band, clusters) = head.split_at_mut(self.emb[0].rows);
+        self.emb[0].matvec(&z, band);
+        self.cluster.matvec(hv, clusters);
         log_softmax(&mut head);
         head
     }
