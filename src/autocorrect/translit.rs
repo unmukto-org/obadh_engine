@@ -523,10 +523,15 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         let Some(map) = kept.map.as_ref() else {
             return Vec::new();
         };
-        self.decode_from(map, roman, beam, limit, &mut kept.pass, logp)
+        let best = self
+            .decode_from(map, roman, beam, limit, &mut kept.pass, logp)
             .into_iter()
             .map(|c| (c.frequency as usize, c.channel_logp))
-            .collect()
+            .collect();
+        if kept.words.iter().map(String::len).sum::<usize>() > PROPOSAL_KEPT_BYTES {
+            *kept = ProposalSearch::default();
+        }
+        best
     }
 
     /// Joint log-probability of `roman` (lowercase ASCII letters, as [`translit_channel_input`]
@@ -547,7 +552,15 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         let (input, target) = forward_input(roman, word)?;
         let t = self.tables();
         let mut logp = LogpCache::new(LOGP_CALL_BITS);
-        let (total, _) = forward(t, &mut logp, &Chunks::new(t, input), &target, margin, None);
+        let (total, _) = forward(
+            t,
+            &mut logp,
+            &Chunks::new(t, input),
+            &target,
+            margin,
+            None,
+            0,
+        );
         total.is_finite().then_some(total)
     }
 
@@ -573,12 +586,15 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
             &target,
             FORCED_MARGIN,
             from.map(|(q, i)| (&memo.forward[i], q)),
+            FORWARD_KEPT_BYTES,
         );
-        memo.forward.retain(|p| p.target != pass.target);
-        if memo.forward.len() >= FORWARD_PASSES {
-            memo.forward.remove(0);
+        if let Some(pass) = pass {
+            memo.forward.retain(|p| p.target != pass.target);
+            if memo.forward.len() >= FORWARD_PASSES {
+                memo.forward.remove(0);
+            }
+            memo.forward.push(pass);
         }
-        memo.forward.push(pass);
         total.is_finite().then_some(total)
     }
 }
@@ -607,7 +623,8 @@ fn common_prefix(a: &[u8], b: &[u8]) -> usize {
 /// The forward pass of [`TranslitModel::score_word_with_margin`] for `input` and `target`, from
 /// the start or from position `q` of a kept pass whose layers up to `q` are this pass's
 /// ([`ForwardPass::resume_point`]). Returns the log-probability (minus infinity when the channel
-/// cannot produce the target) and the pass.
+/// cannot produce the target) and, when its layers hold at most `keep` bytes, the pass. A layer
+/// is let go of once it is done when the pass is not kept (`keep` 0, or past it).
 fn forward(
     t: Tables<'_>,
     logp: &mut LogpCache,
@@ -615,7 +632,8 @@ fn forward(
     target: &[u8],
     margin: f32,
     from: Option<(&ForwardPass, usize)>,
-) -> (f32, ForwardPass) {
+    keep: usize,
+) -> (f32, Option<ForwardPass>) {
     let input = chunks.input.as_slice();
     let n = input.len();
     let Chunks {
@@ -651,9 +669,13 @@ fn forward(
             });
         }
     };
+    let bytes = |layer: &Vec<Forward>| layer.capacity() * std::mem::size_of::<Forward>();
+    // The bytes the done layers hold while the pass is kept.
+    let mut held = (keep > 0).then_some(0usize);
     let first = match from {
         Some((pass, q)) => {
             layers[..=q].clone_from_slice(&pass.layers[..=q]);
+            held = held.map(|h| h + layers[..=q].iter().map(bytes).sum::<usize>());
             reach[..=q].copy_from_slice(&pass.reach[..=q]);
             // What the kept positions push into the positions after them, in the order a pass
             // from the start pushes it.
@@ -729,7 +751,17 @@ fn forward(
                 );
             }
         }
-        done[p] = layer;
+        match held {
+            Some(h) if h + bytes(&layer) <= keep => {
+                held = Some(h + bytes(&layer));
+                done[p] = layer;
+            }
+            Some(_) => {
+                held = None;
+                done.iter_mut().for_each(|l| *l = Vec::new());
+            }
+            None => {}
+        }
     }
     if first > n {
         for s in &layers[n] {
@@ -738,12 +770,12 @@ fn forward(
             }
         }
     }
-    let pass = ForwardPass {
+    let pass = held.map(|_| ForwardPass {
         input: input.to_vec(),
         target: target.to_vec(),
         layers,
         reach,
-    };
+    });
     (total, pass)
 }
 
@@ -830,6 +862,13 @@ impl Continuations {
 
 /// How many forward passes a [`ChannelMemo`] keeps: more than the items of one ranking.
 const FORWARD_PASSES: usize = 32;
+/// The most heap bytes the layers of one kept forward pass hold; a pass whose layers hold more
+/// is not kept. Over typing six romanization sets with the release model, a pass's layers hold
+/// at most 166 KB and at the 99.99th percentile 56 KB.
+const FORWARD_KEPT_BYTES: usize = 64 * 1024;
+/// The most bytes of words a kept proposal search holds; a search over more is not kept. The
+/// generator proposes at most 200 words, about 4.8 KB over the same typing.
+const PROPOSAL_KEPT_BYTES: usize = 16 * 1024;
 /// Slots of the trigram cache a single search makes for itself, and of a kept one, as powers of
 /// two.
 const LOGP_CALL_BITS: u32 = 10;
@@ -1451,6 +1490,81 @@ mod tests {
             ("r", "র", -1.0),
         ]))
         .unwrap()
+    }
+
+    /// The heap bytes a memo's forward passes, search and proposals hold.
+    fn held(memo: &ChannelMemo) -> (usize, usize, usize) {
+        let forward = memo
+            .forward
+            .iter()
+            .map(|p| {
+                p.layers
+                    .iter()
+                    .map(|l| l.capacity() * std::mem::size_of::<Forward>())
+                    .sum::<usize>()
+            })
+            .max()
+            .unwrap_or(0);
+        let search = |pass: &DecodePass| -> usize {
+            pass.layers
+                .iter()
+                .flatten()
+                .map(|l| l.capacity() * std::mem::size_of::<State>())
+                .sum()
+        };
+        let decode = search(&memo.decode).max(search(&memo.proposals.pass));
+        let proposals = memo.proposals.words.iter().map(String::len).sum();
+        (forward, decode, proposals)
+    }
+
+    /// A memo keeps bounded bytes whatever the model and words, and answers as the search from
+    /// the start. 32 graphones read `a` as nothing at no cost, so every pair of them is a state
+    /// at every position of 24 `a`s: a forward pass's positions hold megabytes, and a search
+    /// holds its beam at each position. The proposals are 200 words of 1 KB each.
+    #[test]
+    fn a_channel_memo_keeps_bounded_bytes_of_any_model() {
+        let mut graphones = vec![("a", "", 0.0f32); 32];
+        graphones.extend([("a", "ক", 0.0), ("k", "ক", 0.0)]);
+        let model = TranslitModel::from_data(artifact(&graphones)).unwrap();
+        let roman = "a".repeat(24);
+        let mut memo = ChannelMemo::default();
+        let kept = model.score_word_memo(&roman, "ক", &mut memo);
+        assert_eq!(
+            kept.map(f32::to_bits),
+            model.score_word(&roman, "ক").map(f32::to_bits)
+        );
+        let lexicon = lexicon(&[("ক", 10), ("কক", 5)]);
+        let kept = model.candidates_in(&lexicon, &roman, "", 8, Some((&mut memo, 1)));
+        assert_eq!(
+            format!("{kept:?}"),
+            format!("{:?}", model.candidates(&lexicon, &roman, "", 8))
+        );
+        let long: Vec<String> = (0..200)
+            .map(|i| format!("ক{}{i}", "া".repeat(340)))
+            .collect();
+        let words: Vec<&str> = long.iter().map(String::as_str).chain(["ক"]).collect();
+        let kept = model.best_of_memo(&roman, &words, TRANSLIT_BEAM, 8, &mut memo);
+        assert_eq!(
+            kept.iter()
+                .map(|&(i, p)| (i, p.to_bits()))
+                .collect::<Vec<_>>(),
+            model
+                .best_of(&roman, &words, TRANSLIT_BEAM, 8)
+                .iter()
+                .map(|&(i, p)| (i, p.to_bits()))
+                .collect::<Vec<_>>()
+        );
+        let (forward, decode, proposals) = held(&memo);
+        let search = 2 * TRANSLIT_BEAM * (TRANSLIT_MAX_INPUT + 1) * std::mem::size_of::<State>();
+        assert!(
+            forward <= FORWARD_KEPT_BYTES,
+            "a forward pass holds {forward} bytes"
+        );
+        assert!(decode <= search, "a search holds {decode} bytes");
+        assert!(
+            proposals <= PROPOSAL_KEPT_BYTES,
+            "proposals hold {proposals} bytes"
+        );
     }
 
     #[test]
