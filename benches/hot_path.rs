@@ -371,6 +371,119 @@ fn bench_rank(c: &mut Criterion) {
     group.finish();
 }
 
+/// Scoring 32 rare words (all in the model's last band, so a context the state has no answers
+/// for computes that band's normalizer) after the words of [`PROSE`], as a swipe asks for it:
+/// for a new context (the state one word behind it), for a context one word off a cached one
+/// (its last word replaced), and back to a context the session held before; then a swipe's
+/// whole sequence after the next words at the boundary (its context, two look-back alternatives
+/// and its context again). Prints each one's p50 and p99 over several passes, then times them
+/// in turn. Skipped without the release files.
+fn bench_score(c: &mut Criterion) {
+    use obadh_engine::api;
+    use obadh_engine::session::Session;
+    use std::time::Instant;
+    let Some(model) = obadh_engine::bundle::Bundle::open_dir(std::path::Path::new("models"))
+        .ok()
+        .and_then(|b| b.language_model().cloned())
+    else {
+        eprintln!("skipping score benches: models/ not resolved");
+        return;
+    };
+    let lm = model.lm();
+    let rare: Vec<String> = (0..32u32)
+        .filter_map(|i| {
+            lm.word(lm.vocab_size as u32 - 1 - i * 7)
+                .map(str::to_string)
+        })
+        .collect();
+    let rare: Vec<&str> = rare.iter().map(String::as_str).collect();
+    // Common words, as a swipe's alternatives for the last word.
+    let alts: Vec<String> = (10..40u32)
+        .filter_map(|i| lm.word(i * 13).map(str::to_string))
+        .collect();
+    // (a context, the context with its last word replaced, with another one).
+    let mut contexts: Vec<(String, String, String)> = Vec::new();
+    for sentence in PROSE {
+        let mut before = String::new();
+        for (_, word) in sentence.iter() {
+            let n = contexts.len();
+            contexts.push((
+                format!("{before}{word} "),
+                format!("{before}{} ", alts[n % alts.len()]),
+                format!("{before}{} ", alts[(n + 7) % alts.len()]),
+            ));
+            before.push_str(word);
+            before.push(' ');
+        }
+    }
+    let score = |s: &mut Session, context: &str| {
+        black_box(api::score(s, context, &rare).ok());
+    };
+    let timed = |s: &mut Session, context: &str| {
+        let t = Instant::now();
+        score(s, context);
+        t.elapsed()
+    };
+    type Case<'c> = (
+        &'static str,
+        &'c dyn Fn(&mut Session, &(String, String, String)) -> Duration,
+    );
+    let new_context =
+        |s: &mut Session, (context, _, _): &(String, String, String)| timed(s, context);
+    let one_word_off = |s: &mut Session, (context, off, _): &(String, String, String)| {
+        score(s, context);
+        timed(s, off)
+    };
+    let back = |s: &mut Session, (context, off, _): &(String, String, String)| {
+        score(s, context);
+        score(s, off);
+        timed(s, context)
+    };
+    let swipe = |s: &mut Session, (context, off, off2): &(String, String, String)| {
+        black_box(api::next_words(s, None, context, "", 8, 0).ok());
+        let t = Instant::now();
+        for c in [context, off, off2, context] {
+            score(s, c);
+        }
+        t.elapsed()
+    };
+    let cases: [Case<'_>; 4] = [
+        ("rare_32_new_context", &new_context),
+        ("rare_32_one_word_off", &one_word_off),
+        ("rare_32_back", &back),
+        ("swipe_sequence", &swipe),
+    ];
+    let mut group = c.benchmark_group("score");
+    for (name, case) in cases {
+        let mut session = Session::new(Some(model.clone()));
+        let mut times: Vec<Duration> = Vec::new();
+        for _ in 0..5 {
+            times.extend(contexts.iter().map(|c| case(&mut session, c)));
+        }
+        times.sort();
+        let at =
+            |p: f64| times[((times.len() - 1) as f64 * p).round() as usize].as_secs_f64() * 1e3;
+        eprintln!(
+            "score/{name}: p50 {:.3} ms, p99 {:.3} ms over {} calls",
+            at(0.5),
+            at(0.99),
+            times.len()
+        );
+        let mut i = 0usize;
+        group.bench_function(name, |b| {
+            b.iter_custom(|iters| {
+                let mut total = Duration::ZERO;
+                for _ in 0..iters {
+                    total += case(&mut session, &contexts[i % contexts.len()]);
+                    i += 1;
+                }
+                total
+            })
+        });
+    }
+    group.finish();
+}
+
 criterion_group! {
     name = hot_path;
     config = Criterion::default()
@@ -378,6 +491,6 @@ criterion_group! {
         .warm_up_time(Duration::from_millis(500))
         .measurement_time(Duration::from_secs(1));
     targets = bench_tokenizer, bench_transliterator, bench_fst_lexicon, bench_loanword_lookup,
-        bench_personal, bench_neural, bench_rank
+        bench_personal, bench_neural, bench_rank, bench_score
 }
 criterion_main!(hot_path);
