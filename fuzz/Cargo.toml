@@ -27,6 +27,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "session_contexts"
+path = "fuzz_targets/session_contexts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "ranker_load"
 path = "fuzz_targets/ranker_load.rs"
 test = false
