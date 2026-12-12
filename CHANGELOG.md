@@ -13,6 +13,16 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 - `obadh-engine/input`: the field's edits go through the browser's editing commands, so its undo and
   redo step through what was typed. A browser that refuses the command gets the text set directly,
   without an undo step.
+- Ranking a keystroke costs about the same at every letter of a word. Each keystroke ran the
+  generator's and the transliteration channel's searches from the first letter, so a ranking grew
+  by about 1 ms a letter on an M3 Max (11.2 ms at the tenth letter of `bhalobashi`). A session
+  keeps those searches and resumes them at the next keystroke; the edit-distance and skeleton
+  searches read only the lexicon branches that can still match; and the next words asked at a
+  word boundary leave the list that the next keystroke's ranking reads. Over 100 sentences of
+  prose with context on an M3 Max, a keystroke's ranking takes 0.91 ms at p50 and 1.74 ms at p99
+  (3.89 ms and 13.8 ms before), and the tenth letter of `bhalobashi` 1.8 ms. Every answer has the
+  same bits as before, compared over 2.8 million calls on the romanization benchmark's dev and
+  test inputs and the typing cases. A session holds up to about 0.8 MB more.
 
 ## [1.0.0] - 2026-12-10
 
