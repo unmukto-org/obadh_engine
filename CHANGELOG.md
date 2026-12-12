@@ -22,14 +22,19 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
   prose with context on an M3 Max, a keystroke's ranking takes 0.91 ms at p50 and 1.74 ms at p99
   (3.89 ms and 13.8 ms before), and the tenth letter of `bhalobashi` 1.8 ms. Every answer has the
   same bits as before, compared over 2.8 million calls on the romanization benchmark's dev and
-  test inputs and the typing cases. A session holds up to about 0.8 MB more.
+  test inputs and the typing cases. On that typing a session holds up to about 0.8 MB more, and
+  at most about 3 MB more whatever the lexicon and transliteration model hold: a kept skeleton
+  search holds at most 64 KiB of paths and 4 KiB of words, a kept transliteration pass 64 KiB
+  of states and a kept proposal search 16 KiB of words. A search past these is not kept, and the
+  next keystroke runs it from the start.
 - Scoring words after a context the session held before takes 0.04 ms instead of about 3.5 ms
   on an M3 Max, and after a new context about 15% less. A session's model state held one
   context, so a swipe's scoring (its own context, the look-back contexts that replace its last
   word, then its own context again) ran a model step and the rare-word normalizer at every move.
   A state keeps the last four contexts it left, with their answers, and restores one it comes
   back to; the last band's half-float weights convert a block of rows at a time; and the model's
-  exponentials run over several values at once, with the bits of `libm::expf`. Scoring 32 rare
+  exponentials run over several values at once, with the bits of `libm::expf`, on targets whose
+  `f32` arithmetic is single precision (aarch64, x86_64, x86 with SSE2). Scoring 32 rare
   words on an M3 Max takes 3.01 ms at p50 for a new context or one a word off a cached one
   (3.54 ms and 3.51 ms before), 0.04 ms back at a kept context (3.51 ms), and a swipe's four
   calls 5.8 ms (10.8 ms). Every answer has the same bits as before, compared over 381,034 calls
