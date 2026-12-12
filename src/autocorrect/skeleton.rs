@@ -350,6 +350,12 @@ impl Exits {
     pub(crate) fn skeleton_len(&self) -> usize {
         self.skeleton.len()
     }
+
+    /// The heap bytes these hold: the exits and their paths.
+    #[cfg(test)]
+    pub(crate) fn held_bytes(&self) -> usize {
+        self.exits.capacity() * std::mem::size_of::<Exit>() + self.keys.capacity()
+    }
 }
 
 /// The most exits a walk keeps; past this it keeps none (and the next walk starts from the root).
@@ -357,12 +363,22 @@ impl Exits {
 /// at most about 1,600.
 pub(crate) const MAX_EXITS: usize = 4096;
 
+/// The most bytes of paths a walk's exits keep; past this it keeps none, as past [`MAX_EXITS`].
+/// Over the release lexicon a walk's exits hold at most about 24 KiB of paths; a lexicon whose
+/// words run long past a skeleton could make them hold any amount.
+pub(crate) const MAX_EXIT_KEY_BYTES: usize = 64 * 1024;
+
+/// The most heap bytes one walk's [`Exits`] hold.
+#[cfg(test)]
+pub(crate) const MAX_EXITS_HELD: usize =
+    MAX_EXITS * std::mem::size_of::<Exit>() + MAX_EXIT_KEY_BYTES;
+
 /// The lexicon words whose skeleton is `automaton`'s, in key order, at most `cap` of them (the
 /// first ones), with their outputs: what `fst::Map::search(automaton)` streams, read with the
 /// fst's raw nodes so the walk can stop at each [`Exit`] and keep it. With `from` (made for a
 /// proper prefix of this skeleton), the walk starts at those exits instead of the root. Returns
-/// the words and, when the walk went through the whole lexicon and kept at most
-/// [`MAX_EXITS`], its own exits.
+/// the words and, when the walk went through the whole lexicon and its exits stayed within
+/// [`MAX_EXITS`] and [`MAX_EXIT_KEY_BYTES`], its own exits.
 pub(crate) fn walk<D: AsRef<[u8]>>(
     fst: &fst::raw::Fst<D>,
     automaton: &SkeletonAutomaton,
@@ -460,7 +476,11 @@ pub(crate) fn walk<D: AsRef<[u8]>>(
             }
             if state.matched == target && state.pending_len == 0 {
                 if let Some(held) = state.held {
-                    if exits.exits.len() < MAX_EXITS {
+                    if !complete {
+                        // Past a bound: no exits are kept.
+                    } else if exits.exits.len() < MAX_EXITS
+                        && exits.keys.len() + key.len() <= MAX_EXIT_KEY_BYTES
+                    {
                         let start = exits.keys.len() as u32;
                         exits.keys.extend_from_slice(&key);
                         exits.exits.push(Exit {
@@ -471,6 +491,8 @@ pub(crate) fn walk<D: AsRef<[u8]>>(
                         });
                     } else {
                         complete = false;
+                        exits.exits = Vec::new();
+                        exits.keys = Vec::new();
                     }
                     continue;
                 }
@@ -484,6 +506,8 @@ pub(crate) fn walk<D: AsRef<[u8]>>(
             });
         }
     }
+    exits.exits.shrink_to_fit();
+    exits.keys.shrink_to_fit();
     (found, complete.then_some(exits))
 }
 

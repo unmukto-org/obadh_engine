@@ -102,6 +102,11 @@ struct SkeletonWalk {
 const SKELETON_MEMO_ENTRIES: usize = 8;
 const SKELETON_MEMO_EXITS: usize = 3;
 
+/// The most bytes of words a kept walk's matches hold; a walk whose matches hold more is not
+/// kept (the next read walks again). Over the release lexicon a walk's matches hold at most
+/// about 700 bytes.
+const SKELETON_MEMO_MATCH_BYTES: usize = 4 * 1024;
+
 impl<D: AsRef<[u8]>> FstLexicon<D> {
     pub fn from_map(map: fst::Map<D>) -> Self {
         Self {
@@ -188,6 +193,9 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         let (mut matches, exits) =
             super::skeleton::walk(self.map.as_fst(), &automaton, from, SKELETON_MATCH_SCAN_CAP);
         sort_skeleton_matches(&mut matches, limit);
+        if matches.iter().map(|m| m.word.len()).sum::<usize>() > SKELETON_MEMO_MATCH_BYTES {
+            return matches;
+        }
         if memo.walks.len() >= SKELETON_MEMO_ENTRIES {
             memo.walks.remove(0);
         }
@@ -2240,7 +2248,9 @@ mod tests {
     }
 
     use super::super::skeleton::{consonant_skeleton, is_indexable_skeleton};
-    use super::{SkeletonMemo, FST_MAX_LEVENSHTEIN_DISTANCE, SKELETON_MATCH_LIMIT};
+    use super::{
+        SkeletonMemo, FST_MAX_LEVENSHTEIN_DISTANCE, SKELETON_MATCH_LIMIT, SKELETON_MEMO_MATCH_BYTES,
+    };
 
     #[test]
     fn skeleton_walks_resume_to_the_matches_of_a_walk_from_the_root() {
@@ -2289,6 +2299,39 @@ mod tests {
         .collect();
         let resumed = check_skeleton_typing(&lexicon, &typed);
         assert!(resumed > 0, "no read walked on from a kept walk");
+    }
+
+    /// A memo keeps bounded bytes whatever the lexicon holds, and answers as the walk from the
+    /// root: 2,000 words run from কত through a kilobyte of ASCII and a distinct suffix to ল, so
+    /// each is an exit of the walk for কত that holds its whole path, and the walk for কতল finds
+    /// them all as matches.
+    #[test]
+    fn a_skeleton_memo_keeps_bounded_bytes_of_any_lexicon() {
+        use super::super::skeleton::MAX_EXITS_HELD;
+        let padding = "x".repeat(1024);
+        let mut words: Vec<(String, u64)> = (0..2000u64)
+            .map(|i| (format!("কত{padding}{i:05}ল"), 1 + i))
+            .collect();
+        words.extend([("কত".to_string(), 5000), ("কতল".to_string(), 7000)]);
+        let lexicon = lexicon_of(&words);
+        let mut memo = SkeletonMemo::default();
+        for prefix in ["কত", "কতা", "কতল", "কতলা", "কতল", "কত"] {
+            let kept = lexicon.skeleton_matches(prefix, SKELETON_MATCH_LIMIT, Some(&mut memo));
+            let fresh = lexicon.skeleton_matches(prefix, SKELETON_MATCH_LIMIT, None);
+            assert_eq!(kept, fresh, "skeleton matches for {prefix}");
+            for walk in &memo.walks {
+                let exits = walk.exits.as_ref().map_or(0, |e| e.held_bytes());
+                let matches: usize = walk.matches.iter().map(|m| m.word.len()).sum();
+                assert!(
+                    exits <= MAX_EXITS_HELD,
+                    "exits hold {exits} bytes after {prefix}"
+                );
+                assert!(
+                    matches <= SKELETON_MEMO_MATCH_BYTES,
+                    "matches hold {matches} bytes after {prefix}"
+                );
+            }
+        }
     }
 
     #[test]
