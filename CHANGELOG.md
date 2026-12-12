@@ -8,6 +8,8 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-12
+
 ### Fixed
 
 - `obadh-engine/input`: the field's edits go through the browser's editing commands, so its undo and
