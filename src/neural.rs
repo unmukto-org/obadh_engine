@@ -999,6 +999,7 @@ impl<'a> NeuralLm<'a> {
         let mut att = vec![0.0; d];
         let mut tmp = vec![0.0; d];
         let mut scores = vec![0.0; pos + 1];
+        let mut silu_exp = Vec::with_capacity(self.layers.first().map_or(0, |l| l.down.cols));
         for (l, layer) in self.layers.iter().enumerate() {
             rms(&x, &layer.n1, &mut xn);
             layer.qkv.matvec(&xn, &mut qkv);
@@ -1046,8 +1047,12 @@ impl<'a> NeuralLm<'a> {
             let mut gu = vec![0.0; 2 * ff];
             layer.up.matvec(&xn, &mut gu);
             let (g, u) = gu.split_at_mut(ff);
-            for (gg, uu) in g.iter_mut().zip(u.iter()) {
-                *gg = *gg / (1.0 + (-*gg).libm_exp()) * uu;
+            // SiLU(g) * u, with the exponentials computed together through `expf_each` first.
+            silu_exp.clear();
+            silu_exp.extend(g.iter().map(|v| -v));
+            crate::math::expf_each(&mut silu_exp);
+            for ((gg, uu), e) in g.iter_mut().zip(u.iter()).zip(&silu_exp) {
+                *gg = *gg / (1.0 + e) * uu;
             }
             layer.down.matvec(g, &mut tmp);
             x.iter_mut().zip(&tmp).for_each(|(a, b)| *a += b);
@@ -1377,7 +1382,21 @@ fn rotate(x: &mut [f32], cos: &[f32], sin: &[f32]) {
 
 fn log_sum_exp(z: &[f32]) -> f32 {
     let mx = z.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    mx + z.iter().map(|v| (v - mx).libm_exp()).sum::<f32>().libm_ln()
+    // The exponentials a chunk at a time through `expf_each`, summed in order from where
+    // `Iterator::sum` starts: the sum of `exp(v - mx)` over `z`, the same bits.
+    let mut sum: f32 = std::iter::empty::<f32>().sum();
+    let mut e = [0.0f32; 64];
+    for chunk in z.chunks(e.len()) {
+        let e = &mut e[..chunk.len()];
+        for (e, &v) in e.iter_mut().zip(chunk) {
+            *e = v - mx;
+        }
+        crate::math::expf_each(e);
+        for &v in e.iter() {
+            sum += v;
+        }
+    }
+    mx + sum.libm_ln()
 }
 
 fn log_softmax(z: &mut [f32]) {
