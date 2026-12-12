@@ -773,7 +773,115 @@ impl<'a> NeuralLm<'a> {
             head: Vec::new(),
             top: Vec::new(),
             top_asked: 0,
+            kept: Vec::new(),
         }
+    }
+
+    /// Bring `st` to the ids `want`: the positions it shares with `want` are kept and the rest
+    /// fed. Before `st` leaves a context it keeps that context's last position and answers (see
+    /// [`KeptContext`]), and a context it comes back to is restored from them rather than computed
+    /// again. A position depends only on the ids up to it, so a restored state is the state the
+    /// ids give: the same bits.
+    pub(crate) fn sync(&self, st: &mut NeuralState, want: &[u32]) {
+        if !self.owns(st) {
+            *st = self.new_state();
+        }
+        let common = st
+            .tokens
+            .iter()
+            .zip(want)
+            .take_while(|(a, b)| a == b)
+            .count();
+        if common == st.tokens.len() && common == want.len() {
+            return;
+        }
+        self.keep_context(st);
+        st.truncate(common);
+        if common == want.len() {
+            self.restore_context(st, want);
+            return;
+        }
+        for &id in &want[common..want.len() - 1] {
+            self.push(st, id);
+        }
+        if !self.restore_context(st, want) {
+            self.push(st, want[want.len() - 1]);
+        }
+    }
+
+    /// Keep the context `st` holds (its last position and answers) before `st` leaves it.
+    fn keep_context(&self, st: &mut NeuralState) {
+        let Some(pos) = st.tokens.len().checked_sub(1) else {
+            return;
+        };
+        if !st.has_hidden {
+            return;
+        }
+        let kvd = self.kv_heads * (self.dim / self.heads);
+        let rows = |kv: &[f32]| -> Vec<f32> {
+            (0..self.layers_n)
+                .flat_map(|l| {
+                    let base = (l * self.ctx + pos) * kvd;
+                    kv[base..base + kvd].iter().copied()
+                })
+                .collect()
+        };
+        let (k, v) = (rows(&st.k), rows(&st.v));
+        st.kept.retain(|c| c.tokens != st.tokens);
+        if st.kept.len() >= KEPT_CONTEXTS {
+            st.kept.remove(0);
+        }
+        let (top, top_asked) = if st.top.len() <= KEPT_TOP {
+            (std::mem::take(&mut st.top), st.top_asked)
+        } else {
+            (Vec::new(), 0)
+        };
+        let context = KeptContext {
+            tokens: st.tokens.clone(),
+            k,
+            v,
+            hidden: st.hidden.clone(),
+            lse_tail: std::mem::take(&mut st.lse_tail),
+            head: std::mem::take(&mut st.head),
+            top,
+            top_asked,
+        };
+        st.forget_context_caches();
+        st.kept.push(context);
+    }
+
+    /// Restore the kept context `want` into `st` when there is one, from a state at its first
+    /// `want.len() - 1` ids or at `want` itself. Returns whether it was kept.
+    fn restore_context(&self, st: &mut NeuralState, want: &[u32]) -> bool {
+        let Some(pos) = want.len().checked_sub(1) else {
+            return false;
+        };
+        let at_prefix = st.tokens.len() == pos && st.tokens[..] == want[..pos];
+        if !(at_prefix || st.tokens == want) || pos >= self.ctx {
+            return false;
+        }
+        let Some(i) = st.kept.iter().position(|c| c.tokens == want) else {
+            return false;
+        };
+        let c = st.kept.remove(i);
+        let kvd = self.kv_heads * (self.dim / self.heads);
+        for l in 0..self.layers_n {
+            let base = (l * self.ctx + pos) * kvd;
+            st.k[base..base + kvd].copy_from_slice(&c.k[l * kvd..(l + 1) * kvd]);
+            st.v[base..base + kvd].copy_from_slice(&c.v[l * kvd..(l + 1) * kvd]);
+        }
+        let d = self.dim;
+        st.hiddens[pos * d..(pos + 1) * d].copy_from_slice(&c.hidden);
+        st.hidden = c.hidden;
+        st.has_hidden = true;
+        if at_prefix {
+            st.tokens.push(want[pos]);
+        }
+        st.lse_tail = c.lse_tail;
+        st.head = c.head;
+        st.top = c.top;
+        st.top_asked = c.top_asked;
+        true
     }
 
     /// Feed one word id. When the window is full, the older half is dropped and the rest replayed.
@@ -1090,6 +1198,31 @@ pub struct NeuralState {
     has_hidden: bool,
     // Per-context caches, emptied whenever the hidden vector changes: each tail band's
     // normalizer, the head's log-probabilities, and the longest top list asked for.
+    lse_tail: Vec<Option<f32>>,
+    head: Vec<f32>,
+    top: Vec<(u32, f32)>,
+    top_asked: usize,
+    /// Contexts the state held before, most recent last.
+    kept: Vec<KeptContext>,
+}
+
+/// How many contexts a state keeps besides its own: a keyboard moves between a few contexts that
+/// differ in the last word (the text before the cursor and the alternatives a swipe looks back
+/// at), and each costs a model step and the band normalizers to compute again.
+const KEPT_CONTEXTS: usize = 4;
+
+/// A kept list longer than this is dropped from a [`KeptContext`] (it is computed again when
+/// asked for) so that a large next-word request does not multiply what the state holds.
+const KEPT_TOP: usize = 1024;
+
+/// One context's last position (its keys and values in every layer and its hidden vector) and
+/// the answers computed for it: everything a state at that context holds that a state at its
+/// first `n - 1` ids does not.
+struct KeptContext {
+    tokens: Vec<u32>,
+    k: Vec<f32>,
+    v: Vec<f32>,
+    hidden: Vec<f32>,
     lse_tail: Vec<Option<f32>>,
     head: Vec<f32>,
     top: Vec<(u32, f32)>,
@@ -1466,5 +1599,70 @@ mod tests {
             assert_eq!(lm.top_k_cached(&mut st, 3), reference_top[..3]);
             assert_eq!(lm.log_probs_of(&mut st, &ids).unwrap(), reference_lp);
         }
+    }
+
+    /// A state moved between contexts by `sync` (words replaced, added and dropped, back and
+    /// forth past what it keeps) answers every question with the bits of a state fed its
+    /// context from empty, with its answers asked in any order and only some of them asked.
+    #[test]
+    fn kept_contexts_answer_like_fresh_states() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let ids: Vec<u32> = (0..lm.vocab_size as u32).collect();
+        let mut st = lm.new_state();
+        let mut seed = 7u64;
+        let mut next = |n: usize| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % n
+        };
+        let mut want = vec![lm.bos];
+        let mut restored = 0;
+        for step in 0..400 {
+            match next(6) {
+                // Another last word, as a swipe's alternatives are.
+                0 | 1 if want.len() > 1 => {
+                    let n = want.len();
+                    want[n - 1] = 2 + next(6) as u32;
+                }
+                2 | 3 if want.len() < lm.ctx => want.push(2 + next(6) as u32),
+                4 if want.len() > 1 => {
+                    want.pop();
+                }
+                _ => want.truncate(1 + next(want.len())),
+            }
+            let was_kept = st.tokens() != &want[..] && st.kept.iter().any(|c| c.tokens == want);
+            lm.sync(&mut st, &want);
+            assert_eq!(st.tokens(), &want[..]);
+            // A kept context is restored, not computed again.
+            assert!(!st.kept.iter().any(|c| c.tokens == want));
+            restored += usize::from(was_kept);
+            let mut fresh = lm.new_state();
+            for &id in &want {
+                lm.push(&mut fresh, id);
+            }
+            let bits = |v: Vec<f32>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            // Some questions, so that a context is left with some of its answers computed.
+            for _ in 0..next(3) {
+                if next(2) == 0 {
+                    let k = [1, 2, 3, 4, 5, 8, 1 + next(lm.vocab_size)][next(7)];
+                    assert_eq!(
+                        lm.top_k_cached(&mut st, k),
+                        lm.top_k(&fresh, k),
+                        "step {step}"
+                    );
+                } else {
+                    let from = next(ids.len());
+                    let some = &ids[from..from + next(ids.len() - from) + 1];
+                    assert_eq!(
+                        bits(lm.log_probs_of(&mut st, some).unwrap()),
+                        bits(lm.log_probs_of(&mut fresh, some).unwrap()),
+                        "step {step}: {want:?}"
+                    );
+                }
+            }
+        }
+        assert!(st.kept.len() <= KEPT_CONTEXTS);
+        assert!(restored > 50, "{restored} contexts restored");
     }
 }

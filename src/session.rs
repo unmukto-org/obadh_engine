@@ -176,17 +176,7 @@ impl Session {
             return false;
         };
         let lm = model.lm();
-        let want = Self::window(lm, committed);
-        let common = state
-            .tokens()
-            .iter()
-            .zip(&want)
-            .take_while(|(a, b)| a == b)
-            .count();
-        state.truncate(common);
-        for &id in &want[common..] {
-            lm.push(state, id);
-        }
+        lm.sync(state, &Self::window(lm, committed));
         true
     }
 
