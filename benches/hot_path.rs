@@ -249,6 +249,128 @@ fn bench_neural(c: &mut Criterion) {
     group.finish();
 }
 
+/// Everyday prose as typed: Roman keys per word, with the word committed for it.
+const PROSE: &[&[(&str, &str)]] = &[
+    &[
+        ("ami", "আমি"),
+        ("tomake", "তোমাকে"),
+        ("khub", "খুব"),
+        ("bhalobashi", "ভালোবাসি"),
+    ],
+    &[
+        ("ajke", "আজকে"),
+        ("amra", "আমরা"),
+        ("bangladesher", "বাংলাদেশের"),
+        ("itihash", "ইতিহাস"),
+        ("niye", "নিয়ে"),
+        ("porikkha", "পরীক্ষা"),
+        ("dibo", "দিব"),
+    ],
+    &[("tumi", "তুমি"), ("kemon", "কেমন"), ("acho", "আছো")],
+    &[
+        ("bishwobidyaloyer", "বিশ্ববিদ্যালয়ের"),
+        ("chhatrora", "ছাত্ররা"),
+        ("ekhon", "এখন"),
+        ("chhutite", "ছুটিতে"),
+        ("bari", "বাড়ি"),
+        ("jacche", "যাচ্ছে"),
+    ],
+    &[
+        ("kalke", "কালকে"),
+        ("shokale", "সকালে"),
+        ("bajare", "বাজারে"),
+        ("giye", "গিয়ে"),
+        ("kichhu", "কিছু"),
+        ("shobji", "সবজি"),
+        ("kinechhi", "কিনেছি"),
+    ],
+    &[
+        ("amar", "আমার"),
+        ("bondhu", "বন্ধু"),
+        ("dhakay", "ঢাকায়"),
+        ("ekta", "একটা"),
+        ("notun", "নতুন"),
+        ("chakri", "চাকরি"),
+        ("peyechhe", "পেয়েছে"),
+    ],
+    &[
+        ("brishti", "বৃষ্টি"),
+        ("hole", "হলে"),
+        ("rastay", "রাস্তায়"),
+        ("onek", "অনেক"),
+        ("jam", "জ্যাম"),
+        ("hoy", "হয়"),
+    ],
+    &[
+        ("shondhay", "সন্ধ্যায়"),
+        ("ammur", "আম্মুর"),
+        ("shathe", "সাথে"),
+        ("kotha", "কথা"),
+        ("bolbo", "বলবো"),
+    ],
+];
+
+/// One ranking per keystroke while typing [`PROSE`], as a keyboard asks for them: each word a
+/// letter at a time after the words committed before it, with the model's next words asked at
+/// every word boundary (not timed). Prints the per-keystroke p50 and p99 over several passes,
+/// then times keystrokes in turn. Skipped without the release files.
+fn bench_rank(c: &mut Criterion) {
+    use obadh_engine::api;
+    use obadh_engine::bundle::Bundle;
+    use obadh_engine::session::Session;
+    use std::time::Instant;
+    let Ok(bundle) = Bundle::open_dir(std::path::Path::new("models")) else {
+        eprintln!("skipping rank benches: models/ not resolved");
+        return;
+    };
+    // (text before the word, keys so far, whether the word boundary comes first).
+    let mut steps: Vec<(String, String, bool)> = Vec::new();
+    for sentence in PROSE {
+        let mut before = String::new();
+        for (roman, word) in sentence.iter() {
+            for n in 1..=roman.len() {
+                steps.push((before.clone(), roman[..n].to_string(), n == 1));
+            }
+            before.push_str(word);
+            before.push(' ');
+        }
+    }
+    let keystroke = |s: &mut Session, (before, keys, boundary): &(String, String, bool)| {
+        if *boundary {
+            black_box(api::next_words(s, None, before, "", 8, 0).ok());
+        }
+        let t = Instant::now();
+        black_box(api::rank(&bundle, s, before, keys, api::MODE_GATE, 8).ok());
+        t.elapsed()
+    };
+    let mut session = Session::new(bundle.language_model().cloned());
+    let mut times: Vec<Duration> = Vec::new();
+    for _ in 0..5 {
+        times.extend(steps.iter().map(|step| keystroke(&mut session, step)));
+    }
+    times.sort();
+    let at = |p: f64| times[((times.len() - 1) as f64 * p).round() as usize].as_secs_f64() * 1e3;
+    eprintln!(
+        "rank/keystroke_prose: p50 {:.3} ms, p99 {:.3} ms over {} keystrokes",
+        at(0.5),
+        at(0.99),
+        times.len()
+    );
+    let mut group = c.benchmark_group("rank");
+    let mut i = 0usize;
+    group.bench_function("keystroke_prose", |b| {
+        b.iter_custom(|iters| {
+            let mut total = Duration::ZERO;
+            for _ in 0..iters {
+                total += keystroke(&mut session, &steps[i % steps.len()]);
+                i += 1;
+            }
+            total
+        })
+    });
+    group.finish();
+}
+
 criterion_group! {
     name = hot_path;
     config = Criterion::default()
@@ -256,6 +378,6 @@ criterion_group! {
         .warm_up_time(Duration::from_millis(500))
         .measurement_time(Duration::from_secs(1));
     targets = bench_tokenizer, bench_transliterator, bench_fst_lexicon, bench_loanword_lookup,
-        bench_personal, bench_neural
+        bench_personal, bench_neural, bench_rank
 }
 criterion_main!(hot_path);
