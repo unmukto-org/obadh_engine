@@ -39,6 +39,7 @@ pub use roman_repair::{
 // `FstCandidateSource` variants on the results.
 pub(crate) use fst_lexicon::SkeletonMemo;
 pub use qwerty::key_slip_repaired_outputs;
+pub(crate) use translit::ChannelMemo;
 pub use translit::{
     is_deliberate_roman_input, keep_deliberate_word, merge_transliteration, translit_channel_input,
     TranslitArtifactError, TranslitCandidate, TranslitModel, TRANSLIT_BASELINE_BONUS,

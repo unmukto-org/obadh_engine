@@ -79,6 +79,8 @@ impl std::error::Error for TranslitArtifactError {}
 /// and reads every table in place.
 pub struct TranslitModel<D: AsRef<[u8]> = Vec<u8>> {
     data: D,
+    /// This load's identity, for the work a [`ChannelMemo`] keeps.
+    instance: u64,
     graphones: usize,
     table: usize,
     unigrams: usize,
@@ -169,6 +171,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         let (rl, bl) = (rl as usize, bl as usize);
         let model = Self {
             data,
+            instance: crate::fingerprint::next_instance(),
             graphones: g,
             table,
             unigrams,
@@ -179,7 +182,7 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
             bangla_blob,
         };
         for id in 0..g {
-            let (ro, bo, rn, bn) = model.entry(id);
+            let (ro, bo, rn, bn) = model.tables().entry(id);
             if ro + rn > rl || bo + bn > bl || rn > MAX_ROMAN_CHUNK {
                 return Err(TranslitArtifactError::BadBlobRange);
             }
@@ -196,100 +199,19 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         self.graphones
     }
 
-    fn entry(&self, id: usize) -> (usize, usize, usize, usize) {
-        let b = self.data.as_ref();
-        let o = self.table + 12 * id;
-        (
-            u32_at(b, o) as usize,
-            u32_at(b, o + 4) as usize,
-            b[o + 8] as usize,
-            b[o + 9] as usize,
-        )
-    }
-
-    fn roman(&self, id: usize) -> &[u8] {
-        let (ro, _, rn, _) = self.entry(id);
-        &self.data.as_ref()[self.roman_blob + ro..self.roman_blob + ro + rn]
-    }
-
-    fn bangla(&self, id: usize) -> &[u8] {
-        let (_, bo, _, bn) = self.entry(id);
-        &self.data.as_ref()[self.bangla_blob + bo..self.bangla_blob + bo + bn]
-    }
-
-    /// The contiguous id range whose Roman chunk equals `chunk`.
-    fn roman_range(&self, chunk: &[u8]) -> std::ops::Range<usize> {
-        let (mut lo, mut hi) = (2, self.graphones);
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            if self.roman(mid) < chunk {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
+    /// The tables over the artifact bytes, fetched once for a whole search.
+    fn tables(&self) -> Tables<'_> {
+        Tables {
+            b: self.data.as_ref(),
+            graphones: self.graphones,
+            table: self.table,
+            unigrams: self.unigrams,
+            bigrams: self.bigrams,
+            trigrams: self.trigrams,
+            bows: self.bows,
+            roman_blob: self.roman_blob,
+            bangla_blob: self.bangla_blob,
         }
-        let start = lo;
-        let mut hi = self.graphones;
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            if self.roman(mid) <= chunk {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        start..lo
-    }
-
-    fn search_u32(&self, (base, n): (usize, usize), stride: usize, key: u32) -> Option<f32> {
-        let b = self.data.as_ref();
-        let (mut lo, mut hi) = (0, n);
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            let k = u32_at(b, base + stride * mid);
-            match k.cmp(&key) {
-                std::cmp::Ordering::Less => lo = mid + 1,
-                std::cmp::Ordering::Greater => hi = mid,
-                std::cmp::Ordering::Equal => return Some(f32_at(b, base + stride * mid + 4)),
-            }
-        }
-        None
-    }
-
-    fn trigram(&self, key: u64) -> Option<f32> {
-        let b = self.data.as_ref();
-        let (base, n) = self.trigrams;
-        let (mut lo, mut hi) = (0, n);
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            let k = u64_at(b, base + 12 * mid);
-            match k.cmp(&key) {
-                std::cmp::Ordering::Less => lo = mid + 1,
-                std::cmp::Ordering::Greater => hi = mid,
-                std::cmp::Ordering::Equal => return Some(f32_at(b, base + 12 * mid + 8)),
-            }
-        }
-        None
-    }
-
-    /// log P(g | h1 h2), backing off to the bigram and unigram.
-    fn logp(&self, h1: u16, h2: u16, g: u16) -> f32 {
-        let key3 = (u64::from(h1) << 32) | (u64::from(h2) << 16) | u64::from(g);
-        if let Some(lp) = self.trigram(key3) {
-            return lp;
-        }
-        let bow3 = self
-            .search_u32(self.bows, 8, (u32::from(h1) << 16) | u32::from(h2))
-            .unwrap_or(0.0);
-        let b = self.data.as_ref();
-        let bi = match self.search_u32(self.bigrams, 8, (u32::from(h2) << 16) | u32::from(g)) {
-            Some(lp) => lp,
-            None => {
-                let bow2 = f32_at(b, self.unigrams + 8 * h2 as usize + 4);
-                bow2 + f32_at(b, self.unigrams + 8 * g as usize)
-            }
-        };
-        bow3 + bi
     }
 
     /// Decode `roman` (lowercase ASCII letters) against `lexicon`, returning up
@@ -301,61 +223,172 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         beam: usize,
         limit: usize,
     ) -> Vec<TranslitCandidate> {
+        let mut logp = LogpCache::new(LOGP_CALL_BITS);
+        self.decode_from(
+            lexicon,
+            roman,
+            beam,
+            limit,
+            &mut DecodePass::default(),
+            &mut logp,
+        )
+    }
+
+    /// [`TranslitModel::decode`], resuming `pass`: the search this model last made over
+    /// `lexicon` with this beam. The positions of the input it shares with that search are
+    /// taken from it, and `pass` then holds this search. The result is the same bits as a
+    /// search from the start.
+    fn decode_from<L: AsRef<[u8]>>(
+        &self,
+        lexicon: &fst::Map<L>,
+        roman: &str,
+        beam: usize,
+        limit: usize,
+        pass: &mut DecodePass,
+        logp: &mut LogpCache,
+    ) -> Vec<TranslitCandidate> {
         let input = roman.as_bytes();
         let n = input.len();
         if n == 0 || n > TRANSLIT_MAX_INPUT || !input.iter().all(u8::is_ascii_lowercase) {
             return Vec::new();
         }
         let fst = lexicon.as_fst();
+        let t = self.tables();
         // Id ranges for every (position, chunk length) of this input.
         let mut ranges = [[(0usize, 0usize); MAX_ROMAN_CHUNK + 1]; TRANSLIT_MAX_INPUT + 1];
         for (p, row) in ranges.iter_mut().enumerate().take(n + 1) {
             for (k, range) in row.iter_mut().enumerate() {
                 if p + k <= n {
-                    let r = self.roman_range(&input[p..p + k]);
+                    let r = t.roman_range(&input[p..p + k]);
                     *range = (r.start, r.end);
                 }
             }
         }
 
+        // A position's states depend only on the input before it, so the positions this input
+        // shares with the kept search are kept, and the search resumes after them.
+        if pass.beam != beam || pass.layers.is_empty() {
+            pass.beam = beam;
+            pass.input.clear();
+            pass.layers.clear();
+        }
+        let shared = pass.layers.len().min(common_prefix(&pass.input, input) + 1);
+        pass.layers.truncate(shared);
+        pass.input.clear();
+        pass.input.extend_from_slice(input);
+
+        // What each kept state pushes into a position after the kept ones, in the order the
+        // search from the start pushes it: by position, then pass, then state.
+        let push = |s: &State,
+                    p: usize,
+                    ks: std::ops::RangeInclusive<usize>,
+                    logp: &mut LogpCache,
+                    out: &mut [Vec<State>]| {
+            let at = fst.node(s.node);
+            for k in ks {
+                let range = ranges[p][k];
+                for id in range.0..range.1 {
+                    let chunk = t.bangla(id);
+                    let mut node = at;
+                    let mut out_value = s.out;
+                    let mut ok = (s.len as usize) + chunk.len() <= MAX_WORD_BYTES;
+                    for &byte in chunk {
+                        if !ok {
+                            break;
+                        }
+                        match node.find_input(byte) {
+                            Some(i) => {
+                                let tr = node.transition(i);
+                                out_value += tr.out.value();
+                                node = fst.node(tr.addr);
+                            }
+                            None => ok = false,
+                        }
+                    }
+                    if !ok {
+                        continue;
+                    }
+                    let mut next = State {
+                        node: node.addr(),
+                        out: out_value,
+                        h1: s.h2,
+                        h2: id as u16,
+                        score: s.score + logp.get(t, s.h1, s.h2, id as u16),
+                        len: s.len + chunk.len() as u8,
+                        bytes: s.bytes,
+                    };
+                    next.bytes[s.len as usize..next.len as usize].copy_from_slice(chunk);
+                    out[p + k].push(next);
+                }
+            }
+        };
+
         let mut buckets: Vec<Vec<State>> = (0..=n).map(|_| Vec::new()).collect();
-        buckets[0].push(State {
-            node: fst.root().addr(),
-            out: 0,
-            h1: BOS,
-            h2: BOS,
-            score: 0.0,
-            len: 0,
-            bytes: [0; MAX_WORD_BYTES],
-        });
+        let first = if shared == 0 {
+            buckets[0].push(State {
+                node: fst.root().addr(),
+                out: 0,
+                h1: BOS,
+                h2: BOS,
+                score: 0.0,
+                len: 0,
+                bytes: [0; MAX_WORD_BYTES],
+            });
+            0
+        } else {
+            let q = shared - 1;
+            for p in q.saturating_sub(MAX_ROMAN_CHUNK - 1)..=q {
+                let lo = q + 1 - p;
+                let hi = MAX_ROMAN_CHUNK.min(n - p);
+                if lo > hi {
+                    continue;
+                }
+                for layer in &pass.layers[p] {
+                    for s in layer {
+                        push(s, p, lo..=hi, logp, &mut buckets);
+                    }
+                }
+            }
+            shared
+        };
+
         let mut finals: Vec<(Vec<u8>, f32, u64)> = Vec::new();
+        let final_states = |s: &State, logp: &mut LogpCache, finals: &mut Vec<_>| {
+            let node = fst.node(s.node);
+            if node.is_final() {
+                let score = s.score + logp.get(t, s.h1, s.h2, EOS);
+                finals.push((
+                    s.bytes[..s.len as usize].to_vec(),
+                    score,
+                    s.out + node.final_output().value(),
+                ));
+            }
+        };
+        if first > n {
+            for layer in &pass.layers[n] {
+                for s in layer {
+                    final_states(s, logp, &mut finals);
+                }
+            }
+        }
         let mut inserted = Vec::new();
-        for p in 0..=n {
+        for p in first..=n {
             let mut layer = std::mem::take(&mut buckets[p]);
-            for pass in 0..2 {
+            let mut kept: [Vec<State>; 2] = [Vec::new(), Vec::new()];
+            for (pass_index, keep) in kept.iter_mut().enumerate() {
                 prune(&mut layer, beam);
                 for s in &layer {
                     if p == n {
-                        let node = fst.node(s.node);
-                        if node.is_final() {
-                            let score = s.score + self.logp(s.h1, s.h2, EOS);
-                            finals.push((
-                                s.bytes[..s.len as usize].to_vec(),
-                                score,
-                                s.out + node.final_output().value(),
-                            ));
-                        }
+                        final_states(s, logp, &mut finals);
                     }
+                    let at = fst.node(s.node);
                     // A Roman-empty graphone (a Bangla insertion) may not follow
                     // another one, which bounds the search.
-                    let first_k = if pass == 0 { 0 } else { 1 };
-                    for (k, range) in ranges[p].iter().enumerate().skip(first_k) {
-                        if p + k > n {
-                            break;
-                        }
+                    if pass_index == 0 {
+                        let range = ranges[p][0];
                         for id in range.0..range.1 {
-                            let chunk = self.bangla(id);
-                            let mut node = fst.node(s.node);
+                            let chunk = t.bangla(id);
+                            let mut node = at;
                             let mut out = s.out;
                             let mut ok = (s.len as usize) + chunk.len() <= MAX_WORD_BYTES;
                             for &byte in chunk {
@@ -364,9 +397,9 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
                                 }
                                 match node.find_input(byte) {
                                     Some(i) => {
-                                        let t = node.transition(i);
-                                        out += t.out.value();
-                                        node = fst.node(t.addr);
+                                        let tr = node.transition(i);
+                                        out += tr.out.value();
+                                        node = fst.node(tr.addr);
                                     }
                                     None => ok = false,
                                 }
@@ -379,24 +412,26 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
                                 out,
                                 h1: s.h2,
                                 h2: id as u16,
-                                score: s.score + self.logp(s.h1, s.h2, id as u16),
+                                score: s.score + logp.get(t, s.h1, s.h2, id as u16),
                                 len: s.len + chunk.len() as u8,
                                 bytes: s.bytes,
                             };
                             next.bytes[s.len as usize..next.len as usize].copy_from_slice(chunk);
-                            if k == 0 {
-                                inserted.push(next);
-                            } else {
-                                buckets[p + k].push(next);
-                            }
+                            inserted.push(next);
                         }
                     }
+                    let hi = MAX_ROMAN_CHUNK.min(n - p);
+                    if hi >= 1 {
+                        push(s, p, 1..=hi, logp, &mut buckets);
+                    }
                 }
+                *keep = std::mem::take(&mut layer);
                 layer = std::mem::take(&mut inserted);
                 if layer.is_empty() {
                     break;
                 }
             }
+            pass.layers.push(kept);
         }
 
         // Sum each word's surviving segmentations.
@@ -435,26 +470,60 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         beam: usize,
         limit: usize,
     ) -> Vec<(usize, f32)> {
+        let mut logp = LogpCache::new(LOGP_CALL_BITS);
+        self.best_of_in(
+            roman,
+            words,
+            beam,
+            limit,
+            &mut ProposalSearch::default(),
+            &mut logp,
+        )
+    }
+
+    /// [`TranslitModel::best_of`], keeping the lexicon of `words` and its search in `kept`:
+    /// the same words again reuse that lexicon and resume that search.
+    fn best_of_in(
+        &self,
+        roman: &str,
+        words: &[&str],
+        beam: usize,
+        limit: usize,
+        kept: &mut ProposalSearch,
+        logp: &mut LogpCache,
+    ) -> Vec<(usize, f32)> {
         use unicode_normalization::UnicodeNormalization;
 
-        let mut forms: Vec<(String, usize)> = words
-            .iter()
-            .enumerate()
-            .map(|(i, w)| (w.nfc().collect::<String>(), i))
-            .filter(|(f, _)| !f.is_empty() && f.len() <= MAX_WORD_BYTES)
-            .collect();
-        forms.sort();
-        forms.dedup_by(|a, b| a.0 == b.0);
-        let mut builder = fst::MapBuilder::memory();
-        for (form, i) in &forms {
-            if builder.insert(form.as_bytes(), *i as u64).is_err() {
-                return Vec::new();
+        let same = kept.map.is_some()
+            && kept.words.len() == words.len()
+            && kept.words.iter().zip(words).all(|(a, b)| a == b);
+        if !same {
+            kept.words = words.iter().map(|w| w.to_string()).collect();
+            kept.pass = DecodePass::default();
+            kept.map = None;
+            let mut forms: Vec<(String, usize)> = words
+                .iter()
+                .enumerate()
+                .map(|(i, w)| (w.nfc().collect::<String>(), i))
+                .filter(|(f, _)| !f.is_empty() && f.len() <= MAX_WORD_BYTES)
+                .collect();
+            forms.sort();
+            forms.dedup_by(|a, b| a.0 == b.0);
+            let mut builder = fst::MapBuilder::memory();
+            for (form, i) in &forms {
+                if builder.insert(form.as_bytes(), *i as u64).is_err() {
+                    return Vec::new();
+                }
             }
+            let Ok(map) = fst::Map::new(builder.into_inner().unwrap_or_default()) else {
+                return Vec::new();
+            };
+            kept.map = Some(map);
         }
-        let Ok(map) = fst::Map::new(builder.into_inner().unwrap_or_default()) else {
+        let Some(map) = kept.map.as_ref() else {
             return Vec::new();
         };
-        self.decode(&map, roman, beam, limit)
+        self.decode_from(map, roman, beam, limit, &mut kept.pass, logp)
             .into_iter()
             .map(|c| (c.frequency as usize, c.channel_logp))
             .collect()
@@ -475,75 +544,469 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
     /// [`TranslitModel::score_word`] with an explicit pruning margin (`f32::INFINITY` for the
     /// exact sum over every segmentation).
     pub fn score_word_with_margin(&self, roman: &str, word: &str, margin: f32) -> Option<f32> {
-        use unicode_normalization::UnicodeNormalization;
-
-        let input = roman.as_bytes();
-        let n = input.len();
-        if n == 0 || n > TRANSLIT_MAX_INPUT || !input.iter().all(u8::is_ascii_lowercase) {
-            return None;
-        }
-        // The graphones hold NFC text (nukta letters decomposed, as NFC requires).
-        let target: String = word.nfc().collect();
-        let target = target.as_bytes();
-        if target.is_empty() || target.len() > MAX_WORD_BYTES {
-            return None;
-        }
-        // States per Roman position: (bytes of the word produced, h1, h2, log score).
-        let mut layers: Vec<Vec<Forward>> = vec![Vec::new(); n + 1];
-        layers[0].push(Forward {
-            at: 0,
-            h1: BOS,
-            h2: BOS,
-            score: 0.0,
-        });
-        let mut total = f32::NEG_INFINITY;
-        let mut inserted = Vec::new();
-        for p in 0..=n {
-            let mut layer = std::mem::take(&mut layers[p]);
-            merge_forward(&mut layer, margin);
-            // Roman-empty graphones (Bangla insertions), never two in a row.
-            let empty = self.roman_range(&[]);
-            inserted.clear();
-            for s in &layer {
-                if s.h2 != BOS && self.roman(s.h2 as usize).is_empty() {
-                    continue;
-                }
-                for id in empty.clone() {
-                    let chunk = self.bangla(id);
-                    if !chunk.is_empty() && target[s.at as usize..].starts_with(chunk) {
-                        inserted.push(Forward {
-                            at: s.at + chunk.len() as u8,
-                            h1: s.h2,
-                            h2: id as u16,
-                            score: s.score + self.logp(s.h1, s.h2, id as u16),
-                        });
-                    }
-                }
-            }
-            if !inserted.is_empty() {
-                layer.extend_from_slice(&inserted);
-                merge_forward(&mut layer, margin);
-            }
-            for s in &layer {
-                if p == n && s.at as usize == target.len() {
-                    total = log_add(total, s.score + self.logp(s.h1, s.h2, EOS));
-                }
-                for k in 1..=MAX_ROMAN_CHUNK.min(n - p) {
-                    for id in self.roman_range(&input[p..p + k]) {
-                        let chunk = self.bangla(id);
-                        if target[s.at as usize..].starts_with(chunk) {
-                            layers[p + k].push(Forward {
-                                at: s.at + chunk.len() as u8,
-                                h1: s.h2,
-                                h2: id as u16,
-                                score: s.score + self.logp(s.h1, s.h2, id as u16),
-                            });
-                        }
-                    }
-                }
-            }
-        }
+        let (input, target) = forward_input(roman, word)?;
+        let t = self.tables();
+        let mut logp = LogpCache::new(LOGP_CALL_BITS);
+        let (total, _) = forward(t, &mut logp, &Chunks::new(t, input), &target, margin, None);
         total.is_finite().then_some(total)
+    }
+
+    /// [`TranslitModel::score_word`], resuming the kept pass that shares the most of its work
+    /// with this one and keeping this pass in turn. The result is the same bits.
+    fn score_word_in(&self, roman: &str, word: &str, memo: &mut ChannelMemo) -> Option<f32> {
+        let (input, target) = forward_input(roman, word)?;
+        let from = memo
+            .forward
+            .iter()
+            .enumerate()
+            .filter_map(|(i, pass)| Some((pass.resume_point(input, &target)?, i)))
+            .max();
+        let t = self.tables();
+        if memo.chunks.as_ref().is_none_or(|c| c.input != input) {
+            memo.chunks = Some(Box::new(Chunks::new(t, input)));
+        }
+        let chunks = memo.chunks.as_deref()?;
+        let (total, pass) = forward(
+            t,
+            &mut memo.logp,
+            chunks,
+            &target,
+            FORCED_MARGIN,
+            from.map(|(q, i)| (&memo.forward[i], q)),
+        );
+        memo.forward.retain(|p| p.target != pass.target);
+        if memo.forward.len() >= FORWARD_PASSES {
+            memo.forward.remove(0);
+        }
+        memo.forward.push(pass);
+        total.is_finite().then_some(total)
+    }
+}
+
+/// The input and target bytes [`TranslitModel::score_word`] reads, or `None` for input it does
+/// not read. The graphones hold NFC text (nukta letters decomposed, as NFC requires).
+fn forward_input<'r>(roman: &'r str, word: &str) -> Option<(&'r [u8], Vec<u8>)> {
+    use unicode_normalization::UnicodeNormalization;
+
+    let input = roman.as_bytes();
+    let n = input.len();
+    if n == 0 || n > TRANSLIT_MAX_INPUT || !input.iter().all(u8::is_ascii_lowercase) {
+        return None;
+    }
+    let target: String = word.nfc().collect();
+    if target.is_empty() || target.len() > MAX_WORD_BYTES {
+        return None;
+    }
+    Some((input, target.into_bytes()))
+}
+
+fn common_prefix(a: &[u8], b: &[u8]) -> usize {
+    a.iter().zip(b).take_while(|(x, y)| x == y).count()
+}
+
+/// The forward pass of [`TranslitModel::score_word_with_margin`] for `input` and `target`, from
+/// the start or from position `q` of a kept pass whose layers up to `q` are this pass's
+/// ([`ForwardPass::resume_point`]). Returns the log-probability (minus infinity when the channel
+/// cannot produce the target) and the pass.
+fn forward(
+    t: Tables<'_>,
+    logp: &mut LogpCache,
+    chunks: &Chunks,
+    target: &[u8],
+    margin: f32,
+    from: Option<(&ForwardPass, usize)>,
+) -> (f32, ForwardPass) {
+    let input = chunks.input.as_slice();
+    let n = input.len();
+    let Chunks {
+        ranges,
+        longest,
+        empty,
+        empty_longest,
+        ..
+    } = chunks;
+    let empty = *empty;
+    let empty_longest = *empty_longest;
+    let mut inserts = Continuations::new(true);
+    let mut pushes: [Continuations; MAX_ROMAN_CHUNK + 1] =
+        std::array::from_fn(|_| Continuations::new(false));
+
+    // States per Roman position: (bytes of the word produced, h1, h2, log score).
+    let mut layers: Vec<Vec<Forward>> = vec![Vec::new(); n + 1];
+    let mut reach = vec![0usize; n + 1];
+    let push = |s: &Forward,
+                p: usize,
+                k: usize,
+                pushes: &mut [Continuations; MAX_ROMAN_CHUNK + 1],
+                logp: &mut LogpCache,
+                layer: &mut Vec<Forward>,
+                reach: &mut usize| {
+        *reach = (*reach).max(s.at as usize + longest[p][k]);
+        for &id in pushes[k].get(t, ranges[p][k], target, s.at) {
+            layer.push(Forward {
+                at: s.at + t.bangla(id as usize).len() as u8,
+                h1: s.h2,
+                h2: id,
+                score: s.score + logp.get(t, s.h1, s.h2, id),
+            });
+        }
+    };
+    let first = match from {
+        Some((pass, q)) => {
+            layers[..=q].clone_from_slice(&pass.layers[..=q]);
+            reach[..=q].copy_from_slice(&pass.reach[..=q]);
+            // What the kept positions push into the positions after them, in the order a pass
+            // from the start pushes it.
+            for p in q.saturating_sub(MAX_ROMAN_CHUNK - 1)..=q {
+                pushes.iter_mut().for_each(Continuations::clear);
+                let (done, rest) = layers.split_at_mut(p + 1);
+                for s in &done[p] {
+                    for k in (q + 1 - p)..=MAX_ROMAN_CHUNK.min(n - p) {
+                        push(
+                            s,
+                            p,
+                            k,
+                            &mut pushes,
+                            logp,
+                            &mut rest[k - 1],
+                            &mut reach[p + k],
+                        );
+                    }
+                }
+            }
+            q + 1
+        }
+        None => {
+            layers[0].push(Forward {
+                at: 0,
+                h1: BOS,
+                h2: BOS,
+                score: 0.0,
+            });
+            0
+        }
+    };
+    let mut total = f32::NEG_INFINITY;
+    let mut inserted = Vec::new();
+    for p in first..=n {
+        let mut layer = std::mem::take(&mut layers[p]);
+        merge_forward(&mut layer, margin);
+        // Roman-empty graphones (Bangla insertions), never two in a row.
+        inserted.clear();
+        for s in &layer {
+            if s.h2 != BOS && t.roman(s.h2 as usize).is_empty() {
+                continue;
+            }
+            reach[p] = reach[p].max(s.at as usize + empty_longest);
+            for &id in inserts.get(t, empty, target, s.at) {
+                inserted.push(Forward {
+                    at: s.at + t.bangla(id as usize).len() as u8,
+                    h1: s.h2,
+                    h2: id,
+                    score: s.score + logp.get(t, s.h1, s.h2, id),
+                });
+            }
+        }
+        if !inserted.is_empty() {
+            layer.extend_from_slice(&inserted);
+            merge_forward(&mut layer, margin);
+        }
+        pushes.iter_mut().for_each(Continuations::clear);
+        let (done, rest) = layers.split_at_mut(p + 1);
+        for s in &layer {
+            if p == n && s.at as usize == target.len() {
+                total = log_add(total, s.score + logp.get(t, s.h1, s.h2, EOS));
+            }
+            for k in 1..=MAX_ROMAN_CHUNK.min(n - p) {
+                push(
+                    s,
+                    p,
+                    k,
+                    &mut pushes,
+                    logp,
+                    &mut rest[k - 1],
+                    &mut reach[p + k],
+                );
+            }
+        }
+        done[p] = layer;
+    }
+    if first > n {
+        for s in &layers[n] {
+            if s.at as usize == target.len() {
+                total = log_add(total, s.score + logp.get(t, s.h1, s.h2, EOS));
+            }
+        }
+    }
+    let pass = ForwardPass {
+        input: input.to_vec(),
+        target: target.to_vec(),
+        layers,
+        reach,
+    };
+    (total, pass)
+}
+
+/// The graphones that can read each part of one input: the id range per position and Roman chunk
+/// length, with the longest Bangla chunk in each, and the Roman-empty ones. Every word scored
+/// against the input reads these.
+struct Chunks {
+    input: Vec<u8>,
+    ranges: [[(usize, usize); MAX_ROMAN_CHUNK + 1]; TRANSLIT_MAX_INPUT + 1],
+    longest: [[usize; MAX_ROMAN_CHUNK + 1]; TRANSLIT_MAX_INPUT + 1],
+    empty: (usize, usize),
+    empty_longest: usize,
+}
+
+impl Chunks {
+    fn new(t: Tables<'_>, input: &[u8]) -> Self {
+        let n = input.len();
+        let mut ranges = [[(0usize, 0usize); MAX_ROMAN_CHUNK + 1]; TRANSLIT_MAX_INPUT + 1];
+        let mut longest = [[0usize; MAX_ROMAN_CHUNK + 1]; TRANSLIT_MAX_INPUT + 1];
+        for p in 0..n {
+            for k in 1..=MAX_ROMAN_CHUNK.min(n - p) {
+                let r = t.roman_range(&input[p..p + k]);
+                longest[p][k] = r.clone().map(|id| t.bangla(id).len()).max().unwrap_or(0);
+                ranges[p][k] = (r.start, r.end);
+            }
+        }
+        let empty = t.roman_range(&[]);
+        let empty_longest = empty
+            .clone()
+            .map(|id| t.bangla(id).len())
+            .max()
+            .unwrap_or(0);
+        Self {
+            input: input.to_vec(),
+            ranges,
+            longest,
+            empty: (empty.start, empty.end),
+            empty_longest,
+        }
+    }
+}
+
+/// The graphones of one id range whose Bangla chunk continues the target at a byte offset,
+/// found once per offset rather than once per state (every state at an offset gets the same
+/// answer), in id order.
+struct Continuations {
+    /// Per offset, `(start, end)` into `ids`; `start == u32::MAX` until found.
+    span: [(u32, u32); MAX_WORD_BYTES + 1],
+    ids: Vec<u16>,
+    /// Only chunks that write something (the insertions' rule).
+    nonempty: bool,
+}
+
+impl Continuations {
+    fn new(nonempty: bool) -> Self {
+        Self {
+            span: [(u32::MAX, 0); MAX_WORD_BYTES + 1],
+            ids: Vec::new(),
+            nonempty,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.span.fill((u32::MAX, 0));
+        self.ids.clear();
+    }
+
+    fn get(&mut self, t: Tables<'_>, range: (usize, usize), target: &[u8], at: u8) -> &[u16] {
+        let at = at as usize;
+        if self.span[at].0 == u32::MAX {
+            let start = self.ids.len();
+            for id in range.0..range.1 {
+                let chunk = t.bangla(id);
+                if (!self.nonempty || !chunk.is_empty()) && target[at..].starts_with(chunk) {
+                    self.ids.push(id as u16);
+                }
+            }
+            self.span[at] = (start as u32, self.ids.len() as u32);
+        }
+        let (start, end) = self.span[at];
+        &self.ids[start as usize..end as usize]
+    }
+}
+
+/// How many forward passes a [`ChannelMemo`] keeps: more than the items of one ranking.
+const FORWARD_PASSES: usize = 32;
+/// Slots of the trigram cache a single search makes for itself, and of a kept one, as powers of
+/// two.
+const LOGP_CALL_BITS: u32 = 10;
+const LOGP_KEPT_BITS: u32 = 13;
+
+/// Answers of `Tables::logp`, so that a search reads the trigram tables once per history and
+/// graphone. A slot holds the last answer whose key hashed to it; every answer is the table's.
+pub(crate) struct LogpCache {
+    bits: u32,
+    slots: Vec<(u64, f32)>,
+}
+
+impl LogpCache {
+    fn new(bits: u32) -> Self {
+        Self {
+            bits,
+            slots: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn get(&mut self, t: Tables<'_>, h1: u16, h2: u16, g: u16) -> f32 {
+        if self.slots.is_empty() {
+            self.slots = vec![(0, 0.0); 1 << self.bits];
+        }
+        let key = (u64::from(h1) << 32) | (u64::from(h2) << 16) | u64::from(g);
+        // Keys are below 2^48, so key + 1 is never 0, the mark of an empty slot.
+        let tag = key + 1;
+        let slot = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - self.bits)) as usize;
+        if self.slots[slot].0 == tag {
+            return self.slots[slot].1;
+        }
+        let v = t.logp(h1, h2, g);
+        self.slots[slot] = (tag, v);
+        v
+    }
+}
+
+/// One word's forward pass, kept so that a later input sharing a prefix with this one, for this
+/// word or another, resumes it ([`ForwardPass::resume_point`]).
+#[derive(Clone)]
+struct ForwardPass {
+    input: Vec<u8>,
+    target: Vec<u8>,
+    /// The final states at each Roman position, `0..=input.len()`.
+    layers: Vec<Vec<Forward>>,
+    /// Per position, the furthest target byte that any test for a graphone pushed into its layer
+    /// or inserted there could read.
+    reach: Vec<usize>,
+}
+
+impl ForwardPass {
+    /// The last position whose layer a pass for `input` and `target` shares with this one, if
+    /// any. A layer depends on the input before its position and on the target only through
+    /// the tests of whether a chunk continues it: a layer every one of whose tests, and every
+    /// earlier layer's, read only bytes the two targets share is the same for both.
+    fn resume_point(&self, input: &[u8], target: &[u8]) -> Option<usize> {
+        let last = common_prefix(&self.input, input);
+        if self.target == target {
+            return Some(last);
+        }
+        let shared = common_prefix(&self.target, target);
+        let mut reach = 0;
+        let mut point = None;
+        for q in 0..=last {
+            reach = reach.max(self.reach[q]);
+            if reach > shared {
+                break;
+            }
+            point = Some(q);
+        }
+        point
+    }
+}
+
+/// One search of [`TranslitModel::decode`], kept so that the next search over the same lexicon
+/// resumes it.
+#[derive(Clone, Default)]
+struct DecodePass {
+    input: Vec<u8>,
+    beam: usize,
+    /// Per Roman position, the pruned states read from its bucket, then those its insertions
+    /// made.
+    layers: Vec<[Vec<State>; 2]>,
+}
+
+/// The lexicon [`TranslitModel::best_of`] builds for its words, and its last search.
+#[derive(Default)]
+struct ProposalSearch {
+    words: Vec<String>,
+    map: Option<fst::Map<Vec<u8>>>,
+    pass: DecodePass,
+}
+
+/// Work the channel keeps between searches over one model, so that typing a word one key at a
+/// time resumes each search instead of starting it over: the trigram cache, each scored word's
+/// forward pass, the search over the lexicon, and the lexicon of proposals with its search.
+/// Every answer is the same bits as the search from the start.
+pub(crate) struct ChannelMemo {
+    /// The model these were made with (0: none yet).
+    model: u64,
+    logp: LogpCache,
+    /// The graphones of the input last scored against.
+    chunks: Option<Box<Chunks>>,
+    forward: Vec<ForwardPass>,
+    /// The lexicon the search was made over (0: none yet), and the search.
+    lexicon: u64,
+    decode: DecodePass,
+    proposals: ProposalSearch,
+}
+
+impl Default for ChannelMemo {
+    fn default() -> Self {
+        Self {
+            model: 0,
+            logp: LogpCache::new(LOGP_KEPT_BITS),
+            chunks: None,
+            forward: Vec::new(),
+            lexicon: 0,
+            decode: DecodePass::default(),
+            proposals: ProposalSearch::default(),
+        }
+    }
+}
+
+impl ChannelMemo {
+    /// This memo for `model`: emptied first when it was made with another model.
+    fn bind<D: AsRef<[u8]>>(&mut self, model: &TranslitModel<D>) -> &mut Self {
+        if self.model != model.instance {
+            *self = Self {
+                model: model.instance,
+                ..Self::default()
+            };
+        }
+        self
+    }
+
+    /// The kept search over the lexicon `lexicon` (an [`crate::FstLexicon`] instance), emptied
+    /// first when it was made over another one, and the trigram cache.
+    fn lexicon_search(&mut self, lexicon: u64) -> (&mut DecodePass, &mut LogpCache) {
+        if self.lexicon != lexicon {
+            self.lexicon = lexicon;
+            self.decode = DecodePass::default();
+        }
+        (&mut self.decode, &mut self.logp)
+    }
+}
+
+impl<D: AsRef<[u8]>> TranslitModel<D> {
+    /// [`TranslitModel::score_word`], resuming the work `memo` keeps.
+    pub(crate) fn score_word_memo(
+        &self,
+        roman: &str,
+        word: &str,
+        memo: &mut ChannelMemo,
+    ) -> Option<f32> {
+        self.score_word_in(roman, word, memo.bind(self))
+    }
+
+    /// [`TranslitModel::best_of`], resuming the work `memo` keeps.
+    pub(crate) fn best_of_memo(
+        &self,
+        roman: &str,
+        words: &[&str],
+        beam: usize,
+        limit: usize,
+        memo: &mut ChannelMemo,
+    ) -> Vec<(usize, f32)> {
+        let memo = memo.bind(self);
+        self.best_of_in(
+            roman,
+            words,
+            beam,
+            limit,
+            &mut memo.proposals,
+            &mut memo.logp,
+        )
     }
 }
 
@@ -670,12 +1133,39 @@ impl<D: AsRef<[u8]>> TranslitModel<D> {
         baseline: &str,
         limit: usize,
     ) -> Vec<FstCandidate> {
+        self.candidates_in(lexicon, roman, baseline, limit, None)
+    }
+
+    /// [`TranslitModel::candidates`]; with `memo` (made for `lexicon`, see
+    /// [`ChannelMemo::lexicon_search`]), the search resumes the last one it kept.
+    pub(crate) fn candidates_in<L: AsRef<[u8]>>(
+        &self,
+        lexicon: &fst::Map<L>,
+        roman: &str,
+        baseline: &str,
+        limit: usize,
+        memo: Option<(&mut ChannelMemo, u64)>,
+    ) -> Vec<FstCandidate> {
         let Some(input) = translit_channel_input(roman) else {
             return Vec::new();
         };
         // The channel reads the trimmed input, so compare like with like.
         let baseline = baseline.trim();
-        let words = self.decode(lexicon, &input, TRANSLIT_BEAM, TRANSLIT_DECODE_LIMIT);
+        let words = match memo {
+            Some((memo, lexicon_id)) => {
+                let memo = memo.bind(self);
+                let (pass, logp) = memo.lexicon_search(lexicon_id);
+                self.decode_from(
+                    lexicon,
+                    &input,
+                    TRANSLIT_BEAM,
+                    TRANSLIT_DECODE_LIMIT,
+                    pass,
+                    logp,
+                )
+            }
+            None => self.decode(lexicon, &input, TRANSLIT_BEAM, TRANSLIT_DECODE_LIMIT),
+        };
         let mut scored: Vec<(f32, TranslitCandidate)> = words
             .into_iter()
             .map(|w| {
@@ -755,6 +1245,119 @@ struct State {
     score: f32,
     len: u8,
     bytes: [u8; MAX_WORD_BYTES],
+}
+
+/// The model's tables read in place from its bytes. Every lookup of a search goes through one
+/// copy of this, so the bytes are fetched from their owner once per search.
+#[derive(Clone, Copy)]
+struct Tables<'a> {
+    b: &'a [u8],
+    graphones: usize,
+    table: usize,
+    unigrams: usize,
+    bigrams: (usize, usize),
+    trigrams: (usize, usize),
+    bows: (usize, usize),
+    roman_blob: usize,
+    bangla_blob: usize,
+}
+
+impl<'a> Tables<'a> {
+    fn entry(self, id: usize) -> (usize, usize, usize, usize) {
+        let b = self.b;
+        let o = self.table + 12 * id;
+        (
+            u32_at(b, o) as usize,
+            u32_at(b, o + 4) as usize,
+            b[o + 8] as usize,
+            b[o + 9] as usize,
+        )
+    }
+
+    fn roman(self, id: usize) -> &'a [u8] {
+        let (ro, _, rn, _) = self.entry(id);
+        &self.b[self.roman_blob + ro..self.roman_blob + ro + rn]
+    }
+
+    fn bangla(self, id: usize) -> &'a [u8] {
+        let (_, bo, _, bn) = self.entry(id);
+        &self.b[self.bangla_blob + bo..self.bangla_blob + bo + bn]
+    }
+
+    /// The contiguous id range whose Roman chunk equals `chunk`.
+    fn roman_range(self, chunk: &[u8]) -> std::ops::Range<usize> {
+        let (mut lo, mut hi) = (2, self.graphones);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.roman(mid) < chunk {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let start = lo;
+        let mut hi = self.graphones;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.roman(mid) <= chunk {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        start..lo
+    }
+
+    fn search_u32(self, (base, n): (usize, usize), stride: usize, key: u32) -> Option<f32> {
+        let b = self.b;
+        let (mut lo, mut hi) = (0, n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let k = u32_at(b, base + stride * mid);
+            match k.cmp(&key) {
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Greater => hi = mid,
+                std::cmp::Ordering::Equal => return Some(f32_at(b, base + stride * mid + 4)),
+            }
+        }
+        None
+    }
+
+    fn trigram(self, key: u64) -> Option<f32> {
+        let b = self.b;
+        let (base, n) = self.trigrams;
+        let (mut lo, mut hi) = (0, n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let k = u64_at(b, base + 12 * mid);
+            match k.cmp(&key) {
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Greater => hi = mid,
+                std::cmp::Ordering::Equal => return Some(f32_at(b, base + 12 * mid + 8)),
+            }
+        }
+        None
+    }
+
+    /// log P(g | h1 h2), backing off to the bigram and unigram.
+    fn logp(self, h1: u16, h2: u16, g: u16) -> f32 {
+        let key3 = (u64::from(h1) << 32) | (u64::from(h2) << 16) | u64::from(g);
+        if let Some(lp) = self.trigram(key3) {
+            return lp;
+        }
+        let bow3 = self
+            .search_u32(self.bows, 8, (u32::from(h1) << 16) | u32::from(h2))
+            .unwrap_or(0.0);
+        let b = self.b;
+        let bi = match self.search_u32(self.bigrams, 8, (u32::from(h2) << 16) | u32::from(g)) {
+            Some(lp) => lp,
+            None => {
+                let bow2 = f32_at(b, self.unigrams + 8 * h2 as usize + 4);
+                bow2 + f32_at(b, self.unigrams + 8 * g as usize)
+            }
+        };
+        bow3 + bi
+    }
 }
 
 /// Keep the best `beam` states, merging states that spell the same prefix with
@@ -907,6 +1510,209 @@ mod tests {
         let model = TranslitModel::from_data(artifact(&[("r", "ড\u{09BC}", -1.0)])).unwrap();
         let decomposed = model.score_word("r", "ড\u{09BC}").unwrap();
         assert_eq!(model.score_word("r", "\u{09DC}"), Some(decomposed));
+    }
+
+    fn decoded_bits(words: &[TranslitCandidate]) -> Vec<(String, u32, u64)> {
+        words
+            .iter()
+            .map(|w| (w.text.clone(), w.channel_logp.to_bits(), w.frequency))
+            .collect()
+    }
+
+    fn best_bits(best: &[(usize, f32)]) -> Vec<(usize, u32)> {
+        best.iter().map(|&(i, p)| (i, p.to_bits())).collect()
+    }
+
+    /// Types each input through one memo and checks every search it resumes against the same
+    /// search from the start: the lexicon search, each word's forward pass and the proposals'
+    /// search, with lists that change between keystrokes.
+    fn check_kept_searches<L: AsRef<[u8]>>(
+        model: &TranslitModel,
+        lexicon: &fst::Map<L>,
+        lexicon_id: u64,
+        inputs: &[&str],
+        words: &[&str],
+        memo: &mut ChannelMemo,
+    ) {
+        for (step, roman) in inputs.iter().enumerate() {
+            let kept = model.candidates_in(lexicon, roman, "", 16, Some((&mut *memo, lexicon_id)));
+            let fresh = model.candidates(lexicon, roman, "", 16);
+            assert_eq!(
+                format!("{kept:?}"),
+                format!("{fresh:?}"),
+                "candidates for {roman}"
+            );
+            if let Some(input) = translit_channel_input(roman) {
+                let (pass, logp) = memo.bind(model).lexicon_search(lexicon_id);
+                let kept = model.decode_from(lexicon, &input, TRANSLIT_BEAM, 64, pass, logp);
+                let fresh = model.decode(lexicon, &input, TRANSLIT_BEAM, 64);
+                assert_eq!(decoded_bits(&kept), decoded_bits(&fresh), "decode {input}");
+            }
+            for word in words {
+                assert_eq!(
+                    model.score_word_memo(roman, word, memo).map(f32::to_bits),
+                    model.score_word(roman, word).map(f32::to_bits),
+                    "score {roman} as {word}"
+                );
+            }
+            // The proposals change with some keystrokes; the same list again resumes its
+            // search.
+            let list: Vec<&str> = words.iter().copied().skip(step % 3).collect();
+            assert_eq!(
+                best_bits(&model.best_of_memo(roman, &list, TRANSLIT_BEAM, 8, memo)),
+                best_bits(&model.best_of(roman, &list, TRANSLIT_BEAM, 8)),
+                "best of {list:?} for {roman}"
+            );
+        }
+    }
+
+    /// A channel with several segmentations of most inputs, insertions, and words that share
+    /// beginnings.
+    fn ambiguous_model() -> TranslitModel {
+        TranslitModel::from_data(artifact(&[
+            ("a", "আ", -1.2),
+            ("a", "া", -0.9),
+            ("a", "", -2.5),
+            ("am", "আম", -1.5),
+            ("m", "ম", -1.0),
+            ("m", "ম্", -2.0),
+            ("i", "ি", -1.0),
+            ("i", "ই", -1.4),
+            ("r", "র", -1.0),
+            ("ar", "ার", -1.1),
+            ("k", "ক", -1.0),
+            ("kh", "খ", -0.8),
+            ("kho", "খো", -1.6),
+            ("mar", "মার", -1.2),
+            ("ake", "াকে", -1.4),
+            ("h", "হ", -1.3),
+            ("o", "ো", -1.1),
+            ("o", "", -1.9),
+            ("t", "ত", -1.0),
+            ("e", "ে", -0.9),
+            ("", "্", -2.0),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn kept_searches_answer_like_searches_from_the_start() {
+        let model = ambiguous_model();
+        let words = [
+            "আমি",
+            "আমার",
+            "আম",
+            "আমরা",
+            "আমাকে",
+            "খোকা",
+            "খেত",
+            "কাক",
+            "আকার",
+            "মামা",
+            "মামি",
+            "হাত",
+            "খাট",
+            "আমকে",
+            "কোথা",
+        ];
+        let entries: Vec<(&str, u64)> = words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (*w, 10 + i as u64 * 7))
+            .collect();
+        let lexicon = lexicon(&entries);
+        let inputs = [
+            "a", "am", "ami", "amar", "ama", "am", "amak", "amake", "amaket", "k", "kh", "kho",
+            "khok", "khoka", "khok", "khot", "khat", "mama", "mami", "mamir", "", "Ami", "a1",
+            "kotha", "kath", "haat", "hat", "amra", "amrak",
+        ];
+        let mut memo = ChannelMemo::default();
+        check_kept_searches(&model, &lexicon, 1, &inputs, &words, &mut memo);
+        // Another lexicon on the same memo, then the first again.
+        let other = super::tests::lexicon(&[("আমি", 3), ("কাকা", 9), ("আমার", 4)]);
+        check_kept_searches(&model, &other, 2, &inputs[..6], &words, &mut memo);
+        check_kept_searches(&model, &lexicon, 1, &inputs[..9], &words, &mut memo);
+    }
+
+    #[test]
+    fn a_memo_answers_for_the_model_it_is_used_with() {
+        let (a, b) = (ambiguous_model(), ami_model());
+        let words = ["আমি", "আমার", "আম"];
+        let lexicon = lexicon(&[("আমি", 900), ("আমার", 500), ("আম", 40)]);
+        let mut memo = ChannelMemo::default();
+        for model in [&a, &b, &a, &b] {
+            check_kept_searches(
+                model,
+                &lexicon,
+                1,
+                &["a", "am", "ami", "amar"],
+                &words,
+                &mut memo,
+            );
+        }
+        // Two loads of the same bytes are two models to a memo, and answer the same.
+        let c = ambiguous_model();
+        check_kept_searches(&c, &lexicon, 1, &["a", "am", "ami"], &words, &mut memo);
+    }
+
+    /// The same checks with the release channel and lexicon, when models/ is resolved.
+    #[test]
+    fn kept_searches_answer_like_searches_from_the_start_on_the_release_files() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/models");
+        let (Ok(model), Ok(lexicon)) = (
+            std::fs::read(format!("{dir}/translit.bin")),
+            std::fs::read(format!("{dir}/bn.fst")),
+        ) else {
+            eprintln!("skip: {dir} not resolved");
+            return;
+        };
+        let model = TranslitModel::from_data(model).unwrap();
+        let lexicon = fst::Map::new(lexicon).unwrap();
+        let words = [
+            "ভালোবাসি",
+            "ভালো",
+            "ভালবাসা",
+            "বাংলাদেশ",
+            "বাংলাদেশে",
+            "বাংলা",
+            "পরীক্ষা",
+            "পরিক্ষা",
+            "পরিবার",
+            "আমি",
+            "তোমাকে",
+        ];
+        let inputs = [
+            "b",
+            "bh",
+            "bha",
+            "bhal",
+            "bhalo",
+            "bhalob",
+            "bhalobas",
+            "bhalobashi",
+            "bhalobash",
+            "bhalobas",
+            "bhalobasa",
+            "b",
+            "ba",
+            "ban",
+            "bang",
+            "bangla",
+            "banglad",
+            "bangladeshe",
+            "banglades",
+            "p",
+            "po",
+            "por",
+            "pori",
+            "porik",
+            "porikkha",
+            "poribar",
+            "ami",
+            "tomake",
+        ];
+        let mut memo = ChannelMemo::default();
+        check_kept_searches(&model, &lexicon, 1, &inputs, &words, &mut memo);
     }
 
     #[test]

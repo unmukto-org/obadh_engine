@@ -110,6 +110,11 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         }
     }
 
+    /// This load's identity (see [`crate::fingerprint`]).
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
+    }
+
     /// Content fingerprint of the backing FST bytes. A downstream pinning
     /// `bn.fst` compares this against the value published for its crate version
     /// to catch a stale or mismatched artifact. See [`crate::fingerprint`].

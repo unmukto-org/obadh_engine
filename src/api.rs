@@ -210,15 +210,15 @@ pub fn rank(
     if bundle.language_model().is_none() {
         flags |= RANK_NO_MODEL;
     }
-    // The generator resumes the work kept from the keystrokes before this one.
+    // The generator and the channel resume the work kept from the keystrokes before this one.
     let mut kept = session.take_typing();
     let typed = bundle.generator().typed_kept(keys, Some(&mut kept));
-    session.keep_typing(kept);
     let gate = (mode & MODE_GATE != 0).then(|| {
         let limit = (gate_limit as usize).clamp(1, DEPTH);
         typed.candidates.iter().take(limit).cloned().collect()
     });
     if keys.trim().is_empty() {
+        session.keep_typing(kept);
         return Ok(RankResponse {
             flags,
             none: 0.0,
@@ -226,11 +226,15 @@ pub fn rank(
             gate,
         });
     }
-    let ranking = rank::rank(
-        session,
-        bundle.ranker(),
-        &typed.query(committed, Proposals::DEFAULT),
-    );
+    let ranking = {
+        let channel = typed.kept_channel(&mut kept);
+        let query = rank::Query {
+            channel: channel.as_ref().map(|c| c as &dyn rank::Channel),
+            ..typed.query(committed, Proposals::DEFAULT)
+        };
+        rank::rank(session, bundle.ranker(), &query)
+    };
+    session.keep_typing(kept);
     let probabilities = ranking.probabilities.as_deref();
     if probabilities.is_some() {
         flags |= RANK_PROBABILITIES;
