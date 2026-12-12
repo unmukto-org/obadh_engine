@@ -238,9 +238,15 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
         // the skeleton/consonant channels need consonants, so none of them fire here.
         if has_bengali_letter(baseline) {
             let levenshtein = UnicodeLevenshtein::new(baseline, options.max_distance);
-            let mut edit_stream = self.map.search(levenshtein).into_stream();
-            while let Some((key, frequency)) = edit_stream.next() {
-                let text = std::str::from_utf8(key).map_err(FstSuggestError::InvalidUtf8)?;
+            let mut failed = None;
+            levenshtein.walk(self.map.as_fst(), |key, frequency| {
+                let text = match std::str::from_utf8(key) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        failed = Some(FstSuggestError::InvalidUtf8(error));
+                        return false;
+                    }
+                };
                 insert_fst_candidate(
                     &mut seeds,
                     text,
@@ -251,8 +257,12 @@ impl<D: AsRef<[u8]>> FstLexicon<D> {
                 );
                 if seeds.len() >= retrieval_limit {
                     truncated = true;
-                    break;
+                    return false;
                 }
+                true
+            });
+            if let Some(error) = failed {
+                return Err(error);
             }
         }
 
@@ -1093,6 +1103,159 @@ impl UnicodeLevenshtein {
     }
 }
 
+impl UnicodeLevenshtein {
+    /// Every key of `fst` within the distance of the query, in key order, with its output, as
+    /// `fst::Map::search(self)` streams them, until `each` returns false. A branch whose row is
+    /// at the distance in every cell stays alive only through a character of the query that the
+    /// row allows, so the walk follows those characters' bytes alone instead of reading every
+    /// child; no branch it leaves out holds a key within the distance.
+    fn walk<D: AsRef<[u8]>>(
+        &self,
+        fst: &fst::raw::Fst<D>,
+        mut each: impl FnMut(&[u8], u64) -> bool,
+    ) {
+        struct Frame<'f> {
+            node: fst::raw::Node<'f>,
+            out: u64,
+            state: UnicodeLevenshteinState,
+            key_len: usize,
+            /// Every transition from `next` on, or the allowed characters `next..end`, which
+            /// this frame holds at `first..end` of `allowed`.
+            targeted: bool,
+            first: usize,
+            next: usize,
+            end: usize,
+        }
+
+        let start = self.start();
+        let root = fst.root();
+        if root.is_final() && self.is_match(&start) && !each(&[], root.final_output().value()) {
+            return;
+        }
+        let mut key: Vec<u8> = Vec::new();
+        let mut allowed: Vec<char> = Vec::new();
+        let mut stack: Vec<Frame<'_>> = Vec::new();
+        fn push<'f>(
+            lev: &UnicodeLevenshtein,
+            stack: &mut Vec<Frame<'f>>,
+            allowed: &mut Vec<char>,
+            node: fst::raw::Node<'f>,
+            out: u64,
+            state: UnicodeLevenshteinState,
+            key_len: usize,
+        ) {
+            let mut frame = Frame {
+                node,
+                out,
+                state,
+                key_len,
+                targeted: false,
+                first: 0,
+                next: 0,
+                end: 0,
+            };
+            let row: &[u8] = &frame.state.row;
+            let floor = row.iter().copied().min().unwrap_or(u8::MAX);
+            if frame.state.is_between_codepoints() && floor == lev.distance {
+                // Only a character equal to a query character whose cell is within the
+                // distance keeps the row there.
+                let start = allowed.len();
+                allowed.extend(
+                    lev.query
+                        .iter()
+                        .zip(row.iter())
+                        .filter(|(_, &cell)| cell <= lev.distance)
+                        .map(|(&ch, _)| ch),
+                );
+                allowed[start..].sort_unstable();
+                let mut end = start;
+                for i in start..allowed.len() {
+                    if i == start || allowed[i] != allowed[end - 1] {
+                        allowed[end] = allowed[i];
+                        end += 1;
+                    }
+                }
+                allowed.truncate(end);
+                frame.targeted = true;
+                frame.first = start;
+                frame.next = start;
+                frame.end = end;
+            }
+            stack.push(frame);
+        }
+        push(self, &mut stack, &mut allowed, root, 0, start, 0);
+        while let Some(frame) = stack.last_mut() {
+            key.truncate(frame.key_len);
+            if frame.targeted {
+                if frame.next == frame.end {
+                    // Its children have gone, so its characters are the last in `allowed`.
+                    allowed.truncate(frame.first);
+                    stack.pop();
+                    continue;
+                }
+                let ch = allowed[frame.next];
+                frame.next += 1;
+                let mut buf = [0u8; 4];
+                let bytes = ch.encode_utf8(&mut buf).as_bytes();
+                let mut node = frame.node;
+                let mut out = frame.out;
+                let mut state = frame.state.clone();
+                let mut found = true;
+                for &byte in bytes {
+                    match node.find_input(byte) {
+                        Some(i) => {
+                            let t = node.transition(i);
+                            out += t.out.value();
+                            node = fst.node(t.addr);
+                            state = self.accept_decoded_byte(&state, byte);
+                            key.push(byte);
+                        }
+                        None => {
+                            found = false;
+                            break;
+                        }
+                    }
+                }
+                if !found || state.dead {
+                    continue;
+                }
+                if node.is_final()
+                    && self.is_match(&state)
+                    && !each(&key, out + node.final_output().value())
+                {
+                    return;
+                }
+                if self.can_match(&state) {
+                    let key_len = key.len();
+                    push(self, &mut stack, &mut allowed, node, out, state, key_len);
+                }
+                continue;
+            }
+            if frame.next == frame.node.len() {
+                stack.pop();
+                continue;
+            }
+            let t = frame.node.transition(frame.next);
+            frame.next += 1;
+            let state = self.accept_decoded_byte(&frame.state, t.inp);
+            if !self.can_match(&state) {
+                continue;
+            }
+            let out = frame.out + t.out.value();
+            key.push(t.inp);
+            let node = fst.node(t.addr);
+            if node.is_final()
+                && self.is_match(&state)
+                && !each(&key, out + node.final_output().value())
+            {
+                return;
+            }
+            let key_len = key.len();
+            push(self, &mut stack, &mut allowed, node, out, state, key_len);
+        }
+    }
+}
+
 impl UnicodeLevenshteinState {
     fn dead(&self) -> Self {
         Self {
@@ -1923,6 +2086,133 @@ mod tests {
         }
         FstLexicon::from_map(builder.into_map())
     }
+
+    fn lexicon_of(words: &[(String, u64)]) -> FstLexicon<Vec<u8>> {
+        let mut words = words.to_vec();
+        words.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        words.dedup_by(|a, b| a.0 == b.0);
+        let mut builder = fst::MapBuilder::memory();
+        for (word, frequency) in words {
+            builder.insert(word.as_bytes(), frequency).unwrap();
+        }
+        FstLexicon::from_map(builder.into_map())
+    }
+
+    /// What the targeted walk reads against what the fst's own stream reads, for each query
+    /// and distance, in full and stopped after a few keys.
+    fn check_levenshtein_walk(lexicon: &FstLexicon<Vec<u8>>, queries: &[String]) -> usize {
+        let mut keys_read = 0;
+        for query in queries {
+            for distance in 0..=FST_MAX_LEVENSHTEIN_DISTANCE {
+                let automaton = UnicodeLevenshtein::new(query, distance);
+                let mut streamed: Vec<(Vec<u8>, u64)> = Vec::new();
+                let mut stream = lexicon.map.search(&automaton).into_stream();
+                while let Some((key, out)) = stream.next() {
+                    streamed.push((key.to_vec(), out));
+                }
+                let mut walked: Vec<(Vec<u8>, u64)> = Vec::new();
+                automaton.walk(lexicon.map.as_fst(), |key, out| {
+                    walked.push((key.to_vec(), out));
+                    true
+                });
+                assert_eq!(walked, streamed, "query {query:?} at distance {distance}");
+                let mut first: Vec<(Vec<u8>, u64)> = Vec::new();
+                automaton.walk(lexicon.map.as_fst(), |key, out| {
+                    first.push((key.to_vec(), out));
+                    first.len() < 3
+                });
+                assert_eq!(first, streamed[..streamed.len().min(3)].to_vec());
+                keys_read += streamed.len();
+            }
+        }
+        keys_read
+    }
+
+    #[test]
+    fn levenshtein_walk_reads_what_the_stream_reads() {
+        let words = [
+            "",
+            "a",
+            "ab",
+            "কর",
+            "করা",
+            "করে",
+            "কাজ",
+            "কর্ম",
+            "কম",
+            "ক",
+            "আকর",
+            "করম",
+            "করমা",
+            "খর",
+            "গর",
+            "কলম",
+            "কর1",
+            "x",
+            "ড়",
+            "ড়ক",
+            "য়",
+            "\u{9a1}\u{9bc}ক",
+            "ক্ষ",
+            "ক্ষমা",
+            "করলাম",
+            "করলাম্",
+            "কোর",
+            "করুক",
+            "কেন",
+            "কেননা",
+        ];
+        let entries: Vec<(String, u64)> = words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (w.to_string(), 10 + i as u64))
+            .collect();
+        let lexicon = lexicon_of(&entries);
+        let queries: Vec<String> = [
+            "কর",
+            "ক",
+            "করম",
+            "a",
+            "কলাম",
+            "ড়ক",
+            "কর্মা",
+            "x1",
+            "ক্ষম",
+            "কেনন",
+        ]
+        .iter()
+        .map(|q| q.to_string())
+        .collect();
+        assert!(check_levenshtein_walk(&lexicon, &queries) > 0);
+    }
+
+    /// The same check on the release lexicon, when models/bn.fst is resolved.
+    #[test]
+    fn levenshtein_walk_reads_what_the_stream_reads_on_the_release_lexicon() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/models/bn.fst");
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("skip: {path} not resolved");
+            return;
+        };
+        let lexicon = FstLexicon::from_bytes(bytes).expect("load fst");
+        let mut queries = Vec::new();
+        let mut stream = lexicon.map.stream();
+        let mut index = 0usize;
+        while let Some((key, _)) = fst::Streamer::next(&mut stream) {
+            if index % 90_001 == 0 {
+                let word = String::from_utf8(key.to_vec()).unwrap();
+                let chars: Vec<char> = word.chars().collect();
+                // The word, and the word less its last character (a misspelling of it).
+                queries.push(word.clone());
+                queries.push(chars[..chars.len().saturating_sub(1)].iter().collect());
+            }
+            index += 1;
+        }
+        queries.extend(["ভালবাশি", "বাংলাদেশে", "পরিক্ষা", "ক"].map(String::from));
+        assert!(check_levenshtein_walk(&lexicon, &queries) > 0);
+    }
+
+    use super::FST_MAX_LEVENSHTEIN_DISTANCE;
 
     #[test]
     fn damaged_lexicon_bytes_are_rejected_at_load() {
