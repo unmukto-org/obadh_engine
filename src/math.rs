@@ -78,19 +78,28 @@ impl Libm for f64 {
 }
 
 /// Values [`expf_runs`] computes in one pass.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 const EXP_LANES: usize = 64;
 
-/// Each value replaced by its `libm::expf`, with the same bits: by [`expf_runs`] in native
-/// builds, and value by value in the web build, which compiles for size without vector
-/// instructions.
+/// Whether [`expf_each`] runs [`expf_runs`]: on targets whose `f32` arithmetic is IEEE single
+/// precision with vector instructions (aarch64, x86_64, and x86 with SSE2). x86 without SSE2
+/// computes in x87 registers with excess precision, where `libm::expf`'s rounding differs from
+/// the run's; the web build compiles for size without vector instructions.
+const EXP_RUNS: bool = cfg!(any(
+    target_arch = "aarch64",
+    target_arch = "x86_64",
+    all(target_arch = "x86", target_feature = "sse2")
+));
+
+/// Each value replaced by its `libm::expf`, with the same bits: by [`expf_runs`] where
+/// [`EXP_RUNS`] allows it, otherwise value by value.
 pub(crate) fn expf_each(v: &mut [f32]) {
-    #[cfg(target_arch = "wasm32")]
-    for x in v.iter_mut() {
-        *x = libm::expf(*x);
+    if EXP_RUNS {
+        expf_runs(v);
+    } else {
+        for x in v.iter_mut() {
+            *x = libm::expf(*x);
+        }
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    expf_runs(v);
 }
 
 /// Each value replaced by its `libm::expf`, a run of values at a time. `libm::expf` (FreeBSD's
@@ -99,7 +108,6 @@ pub(crate) fn expf_each(v: &mut [f32]) {
 /// branch by selecting rather than by jumping, so the compiler uses vector instructions. Every
 /// other value (zero and tiny arguments, overflow, underflow, infinities, NaN) is passed to
 /// `libm::expf` itself. The tests compare both on every `f32`.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn expf_runs(v: &mut [f32]) {
     let mut y = [0.0f32; EXP_LANES];
     let mut main = [0u8; EXP_LANES];
@@ -118,7 +126,6 @@ fn expf_runs(v: &mut [f32]) {
 
 /// `libm::expf(x)` for `x` in its main range, and whether `x` is in it (when not, the value is
 /// not used). The constants and operations are `libm::expf`'s, in its order.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[inline(always)]
 fn expf_main(x: f32) -> (f32, bool) {
     const LN2_HI: f32 = 6.931_457_5e-1;
@@ -157,19 +164,18 @@ fn expf_main(x: f32) -> (f32, bool) {
 mod tests {
     use super::Libm;
 
-    fn check_expf_runs(xs: &mut [f32]) {
+    fn check_expf(xs: &mut [f32], f: fn(&mut [f32])) {
         let want: Vec<u32> = xs.iter().map(|&x| libm::expf(x).to_bits()).collect();
         let inputs = xs.to_vec();
-        super::expf_runs(xs);
+        f(xs);
         for ((x, got), want) in inputs.iter().zip(xs.iter()).zip(want) {
             assert_eq!(got.to_bits(), want, "expf({x:e}) bits {:#x}", x.to_bits());
         }
     }
 
-    /// Every boundary of `libm::expf`'s branches and its neighbours, the special values, and a
-    /// spread of every sign and exponent.
-    #[test]
-    fn expf_runs_are_libm_expf() {
+    /// Every boundary of `libm::expf`'s branches and its neighbours, the special values, a value
+    /// whose rounding differs under x87 excess precision, and every 257th `f32`.
+    fn expf_inputs() -> Vec<f32> {
         let mut xs = Vec::new();
         for edge in [
             0x42ae_ac50u32,
@@ -189,23 +195,55 @@ mod tests {
             }
         }
         xs.extend([f32::NAN, -f32::NAN, f32::INFINITY, f32::NEG_INFINITY]);
+        xs.push(f32::from_bits(0xbfc3_ca8e));
         let mut bits = 0u32;
         while let Some(next) = bits.checked_add(257) {
             xs.push(f32::from_bits(bits));
             bits = next;
         }
-        check_expf_runs(&mut xs);
+        xs
+    }
+
+    /// The runs are used only where `f32` arithmetic is IEEE single precision: aarch64, x86_64
+    /// and x86 with SSE2, never x86 on the x87 unit or the web build.
+    #[test]
+    fn expf_runs_only_where_f32_arithmetic_is_single_precision() {
+        let single = cfg!(target_arch = "aarch64")
+            || cfg!(target_arch = "x86_64")
+            || (cfg!(target_arch = "x86") && cfg!(target_feature = "sse2"));
+        assert_eq!(super::EXP_RUNS, single);
+        if cfg!(target_arch = "wasm32")
+            || (cfg!(target_arch = "x86") && !cfg!(target_feature = "sse2"))
+        {
+            assert!(!super::EXP_RUNS);
+        }
+    }
+
+    /// `expf_each`, by whichever path the target takes, is `libm::expf`.
+    #[test]
+    fn expf_each_is_libm_expf() {
+        check_expf(&mut expf_inputs(), super::expf_each);
+    }
+
+    #[test]
+    fn expf_runs_are_libm_expf() {
+        if super::EXP_RUNS {
+            check_expf(&mut expf_inputs(), super::expf_runs);
+        }
     }
 
     /// Every `f32`, in release builds (`cargo test --release -- --ignored expf_runs`).
     #[test]
     #[ignore]
     fn expf_runs_are_libm_expf_on_every_f32() {
+        if !super::EXP_RUNS {
+            return;
+        }
         for high in 0..=u16::MAX {
             let mut xs: Vec<f32> = (0..=u16::MAX)
                 .map(|low| f32::from_bits(u32::from(high) << 16 | u32::from(low)))
                 .collect();
-            check_expf_runs(&mut xs);
+            check_expf(&mut xs, super::expf_runs);
         }
     }
 
