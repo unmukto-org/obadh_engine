@@ -13,6 +13,32 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 - `obadh-engine/input`: the field's edits go through the browser's editing commands, so its undo and
   redo step through what was typed. A browser that refuses the command gets the text set directly,
   without an undo step.
+- Ranking a keystroke costs about the same at every letter of a word. Each keystroke ran the
+  generator's and the transliteration channel's searches from the first letter, so a ranking grew
+  by about 1 ms a letter on an M3 Max (11.2 ms at the tenth letter of `bhalobashi`). A session
+  keeps those searches and resumes them at the next keystroke; the edit-distance and skeleton
+  searches read only the lexicon branches that can still match; and the next words asked at a
+  word boundary leave the list that the next keystroke's ranking reads. Over 100 sentences of
+  prose with context on an M3 Max, a keystroke's ranking takes 0.91 ms at p50 and 1.74 ms at p99
+  (3.89 ms and 13.8 ms before), and the tenth letter of `bhalobashi` 1.8 ms. Every answer has the
+  same bits as before, compared over 2.8 million calls on the romanization benchmark's dev and
+  test inputs and the typing cases. On that typing a session holds up to about 0.8 MB more, and
+  at most about 3 MB more whatever the lexicon and transliteration model hold: a kept skeleton
+  search holds at most 64 KiB of paths and 4 KiB of words, a kept transliteration pass 64 KiB
+  of states and a kept proposal search 16 KiB of words. A search past these is not kept, and the
+  next keystroke runs it from the start.
+- Scoring words after a context the session held before takes 0.04 ms instead of about 3.5 ms
+  on an M3 Max, and after a new context about 15% less. A session's model state held one
+  context, so a swipe's scoring (its own context, the look-back contexts that replace its last
+  word, then its own context again) ran a model step and the rare-word normalizer at every move.
+  A state keeps the last four contexts it left, with their answers, and restores one it comes
+  back to; the last band's half-float weights convert a block of rows at a time; and the model's
+  exponentials run over several values at once, with the bits of `libm::expf`, on targets whose
+  `f32` arithmetic is single precision (aarch64, x86_64, x86 with SSE2). Scoring 32 rare
+  words on an M3 Max takes 3.01 ms at p50 for a new context or one a word off a cached one
+  (3.54 ms and 3.51 ms before), 0.04 ms back at a kept context (3.51 ms), and a swipe's four
+  calls 5.8 ms (10.8 ms). Every answer has the same bits as before, compared over 381,034 calls
+  on the romanization benchmark's dev sentences. A session holds up to about 0.2 MB more.
 
 ## [1.0.0] - 2026-12-10
 

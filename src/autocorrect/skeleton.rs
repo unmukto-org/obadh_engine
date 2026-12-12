@@ -152,6 +152,11 @@ impl SkeletonAutomaton {
         })
     }
 
+    /// The skeleton this automaton matches: the whole of what decides its matches.
+    pub fn skeleton(&self) -> &[u8] {
+        &self.target
+    }
+
     /// Commit a held consonant `ch` (optionally folded with a following phota): advance if it
     /// matches the next expected class, otherwise kill the branch.
     fn commit(&self, mut state: SkeletonState, ch: char, phota: bool) -> SkeletonState {
@@ -191,6 +196,16 @@ impl SkeletonAutomaton {
         // vowel / vowel-sign / hasant / other mark.
         if consonant_class(ch, false).is_some() {
             state.held = Some(ch);
+            // A consonant that cannot be the next one wanted, with or without a phota after
+            // it, ends the branch here rather than at the next character: no word through it
+            // matches.
+            if let Some(&wanted) = self.target.get(state.matched) {
+                if consonant_class(ch, false) != Some(wanted)
+                    && consonant_class(ch, true) != Some(wanted)
+                {
+                    state.dead = true;
+                }
+            }
         }
         state
     }
@@ -304,6 +319,196 @@ impl Automaton for SkeletonAutomaton {
         next.expected_len = 0;
         self.on_char(next, ch)
     }
+}
+
+/// Where a walk for a skeleton stops on a path: right after the path's first consonant past the
+/// whole skeleton (held, a phota may still follow). No word at or below such a place has the
+/// skeleton, and every word whose skeleton is longer and starts with this one is at or below one
+/// of them, so the walk for a longer skeleton goes on from these places alone ([`walk`]).
+#[derive(Clone)]
+struct Exit {
+    addr: fst::raw::CompiledAddr,
+    out: u64,
+    held: char,
+    /// The path's bytes, in [`Exits::keys`].
+    key: (u32, u32),
+}
+
+/// The places a complete walk for `skeleton` stopped at, in the lexicon's key order.
+pub(crate) struct Exits {
+    skeleton: Vec<u8>,
+    exits: Vec<Exit>,
+    keys: Vec<u8>,
+}
+
+impl Exits {
+    /// Whether a walk for `skeleton` can go on from these: theirs is a proper prefix of it.
+    pub(crate) fn lead_to(&self, skeleton: &[u8]) -> bool {
+        skeleton.len() > self.skeleton.len() && skeleton.starts_with(&self.skeleton)
+    }
+
+    pub(crate) fn skeleton_len(&self) -> usize {
+        self.skeleton.len()
+    }
+
+    /// The heap bytes these hold: the exits and their paths.
+    #[cfg(test)]
+    pub(crate) fn held_bytes(&self) -> usize {
+        self.exits.capacity() * std::mem::size_of::<Exit>() + self.keys.capacity()
+    }
+}
+
+/// The most exits a walk keeps; past this it keeps none (and the next walk starts from the root).
+/// A two-consonant skeleton, the shortest walked, has about 500 over the release lexicon and
+/// at most about 1,600.
+pub(crate) const MAX_EXITS: usize = 4096;
+
+/// The most bytes of paths a walk's exits keep; past this it keeps none, as past [`MAX_EXITS`].
+/// Over the release lexicon a walk's exits hold at most about 24 KiB of paths; a lexicon whose
+/// words run long past a skeleton could make them hold any amount.
+pub(crate) const MAX_EXIT_KEY_BYTES: usize = 64 * 1024;
+
+/// The most heap bytes one walk's [`Exits`] hold.
+#[cfg(test)]
+pub(crate) const MAX_EXITS_HELD: usize =
+    MAX_EXITS * std::mem::size_of::<Exit>() + MAX_EXIT_KEY_BYTES;
+
+/// The lexicon words whose skeleton is `automaton`'s, in key order, at most `cap` of them (the
+/// first ones), with their outputs: what `fst::Map::search(automaton)` streams, read with the
+/// fst's raw nodes so the walk can stop at each [`Exit`] and keep it. With `from` (made for a
+/// proper prefix of this skeleton), the walk starts at those exits instead of the root. Returns
+/// the words and, when the walk went through the whole lexicon and its exits stayed within
+/// [`MAX_EXITS`] and [`MAX_EXIT_KEY_BYTES`], its own exits.
+pub(crate) fn walk<D: AsRef<[u8]>>(
+    fst: &fst::raw::Fst<D>,
+    automaton: &SkeletonAutomaton,
+    from: Option<&Exits>,
+    cap: usize,
+) -> (Vec<SkeletonMatch>, Option<Exits>) {
+    struct Frame<'f> {
+        node: fst::raw::Node<'f>,
+        trans: usize,
+        out: u64,
+        state: SkeletonState,
+        key_len: usize,
+    }
+
+    let target = automaton.target.len();
+    let mut found = Vec::new();
+    let mut exits = Exits {
+        skeleton: automaton.target.clone(),
+        exits: Vec::new(),
+        keys: Vec::new(),
+    };
+    let mut complete = true;
+    let mut key: Vec<u8> = Vec::new();
+    let mut stack: Vec<Frame<'_>> = Vec::new();
+    let roots: Vec<(fst::raw::CompiledAddr, u64, SkeletonState, &[u8])> = match from {
+        None => vec![(fst.root().addr(), 0, automaton.start(), &[][..])],
+        Some(from) => from
+            .exits
+            .iter()
+            .map(|e| {
+                let state = SkeletonState {
+                    matched: from.skeleton.len(),
+                    held: Some(e.held),
+                    ..automaton.start()
+                };
+                let key = &from.keys[e.key.0 as usize..e.key.1 as usize];
+                (e.addr, e.out, state, key)
+            })
+            .collect(),
+    };
+    'walk: for (addr, out, state, root_key) in roots {
+        key.clear();
+        key.extend_from_slice(root_key);
+        let node = fst.node(addr);
+        // An exit's own word has the longer skeleton when the held consonant ends it.
+        if from.is_some() && node.is_final() && automaton.is_match(&state) {
+            if let Ok(word) = std::str::from_utf8(&key) {
+                found.push(SkeletonMatch {
+                    word: word.to_string(),
+                    frequency: out + node.final_output().value(),
+                });
+                if found.len() >= cap {
+                    complete = false;
+                    break 'walk;
+                }
+            }
+        }
+        stack.push(Frame {
+            node,
+            trans: 0,
+            out,
+            state,
+            key_len: key.len(),
+        });
+        while let Some(frame) = stack.last_mut() {
+            if frame.trans == frame.node.len() {
+                stack.pop();
+                continue;
+            }
+            let t = frame.node.transition(frame.trans);
+            frame.trans += 1;
+            let state = automaton.accept(&frame.state, t.inp);
+            let matched = automaton.is_match(&state);
+            if state.dead && !matched {
+                continue;
+            }
+            let out = frame.out + t.out.value();
+            key.truncate(frame.key_len);
+            key.push(t.inp);
+            let node = fst.node(t.addr);
+            if matched && node.is_final() {
+                if let Ok(word) = std::str::from_utf8(&key) {
+                    found.push(SkeletonMatch {
+                        word: word.to_string(),
+                        frequency: out + node.final_output().value(),
+                    });
+                    if found.len() >= cap {
+                        complete = false;
+                        break 'walk;
+                    }
+                }
+            }
+            if state.dead {
+                continue;
+            }
+            if state.matched == target && state.pending_len == 0 {
+                if let Some(held) = state.held {
+                    if !complete {
+                        // Past a bound: no exits are kept.
+                    } else if exits.exits.len() < MAX_EXITS
+                        && exits.keys.len() + key.len() <= MAX_EXIT_KEY_BYTES
+                    {
+                        let start = exits.keys.len() as u32;
+                        exits.keys.extend_from_slice(&key);
+                        exits.exits.push(Exit {
+                            addr: t.addr,
+                            out,
+                            held,
+                            key: (start, exits.keys.len() as u32),
+                        });
+                    } else {
+                        complete = false;
+                        exits.exits = Vec::new();
+                        exits.keys = Vec::new();
+                    }
+                    continue;
+                }
+            }
+            stack.push(Frame {
+                node,
+                trans: 0,
+                out,
+                state,
+                key_len: key.len(),
+            });
+        }
+    }
+    exits.exits.shrink_to_fit();
+    exits.keys.shrink_to_fit();
+    (found, complete.then_some(exits))
 }
 
 fn utf8_expected_len(byte: u8) -> Option<u8> {
@@ -425,5 +630,56 @@ mod tests {
         assert!(automaton_accepts("বড়", "বড়ি"));
         // র (rhotic) must NOT match ড় (flap): distinct phonemes.
         assert!(!automaton_accepts("বর", "বড়"));
+    }
+
+    /// A search with the automaton finds exactly the words whose skeleton is the baseline's,
+    /// for words made of every consonant (with and without a phota) between vowel signs.
+    #[test]
+    fn search_finds_every_word_with_the_skeleton() {
+        use fst::{IntoStreamer, Streamer};
+        let consonants = [
+            "ক",
+            "র",
+            "ড",
+            "ড\u{09BC}",
+            "ঢ\u{09BC}",
+            "য",
+            "য\u{09BC}",
+            "জ",
+            "ম",
+            "\u{09DC}",
+        ];
+        let signs = ["", "া", "ি", "্", "ং"];
+        let mut words: Vec<String> = Vec::new();
+        for a in consonants {
+            for x in signs {
+                for b in consonants {
+                    for y in signs {
+                        words.push(format!("{a}{x}{b}{y}"));
+                        words.push(format!("আ{a}{x}{b}{y}ম"));
+                    }
+                }
+            }
+        }
+        words.sort();
+        words.dedup();
+        let map = fst::Map::from_iter(words.iter().map(|w| (w.as_bytes(), 1u64))).unwrap();
+        for baseline in ["কর", "কড়", "বড়", "যয়", "জয", "করম", "ড়ড", "আকম", "মম্", "ক্র"]
+        {
+            let Some(automaton) = SkeletonAutomaton::for_baseline(baseline) else {
+                continue;
+            };
+            let mut found = Vec::new();
+            let mut stream = map.search(automaton).into_stream();
+            while let Some((key, _)) = stream.next() {
+                found.push(String::from_utf8(key.to_vec()).unwrap());
+            }
+            let want: Vec<String> = words
+                .iter()
+                .filter(|w| shares_skeleton(baseline, w))
+                .cloned()
+                .collect();
+            assert_eq!(found, want, "{baseline}");
+        }
     }
 }

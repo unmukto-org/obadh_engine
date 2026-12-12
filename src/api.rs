@@ -210,12 +210,15 @@ pub fn rank(
     if bundle.language_model().is_none() {
         flags |= RANK_NO_MODEL;
     }
-    let typed = bundle.generator().typed(keys);
+    // The generator and the channel resume the work kept from the keystrokes before this one.
+    let mut kept = session.take_typing();
+    let typed = bundle.generator().typed_kept(keys, Some(&mut kept));
     let gate = (mode & MODE_GATE != 0).then(|| {
         let limit = (gate_limit as usize).clamp(1, DEPTH);
         typed.candidates.iter().take(limit).cloned().collect()
     });
     if keys.trim().is_empty() {
+        session.keep_typing(kept);
         return Ok(RankResponse {
             flags,
             none: 0.0,
@@ -223,11 +226,15 @@ pub fn rank(
             gate,
         });
     }
-    let ranking = rank::rank(
-        session,
-        bundle.ranker(),
-        &typed.query(committed, Proposals::DEFAULT),
-    );
+    let ranking = {
+        let channel = typed.kept_channel(&mut kept);
+        let query = rank::Query {
+            channel: channel.as_ref().map(|c| c as &dyn rank::Channel),
+            ..typed.query(committed, Proposals::DEFAULT)
+        };
+        rank::rank(session, bundle.ranker(), &query)
+    };
+    session.keep_typing(kept);
     let probabilities = ranking.probabilities.as_deref();
     if probabilities.is_some() {
         flags |= RANK_PROBABILITIES;
@@ -664,6 +671,129 @@ mod tests {
             [&[2u8, 2, 4][..], "😠".as_bytes(), &[6], "❤️".as_bytes()].concat()
         );
         assert_eq!(MAX_WORD_EMOJI_BYTES, 770);
+    }
+
+    /// The release files, with a lexicon of `words` in place of bn.fst when given (a bundle a
+    /// session's kept work does not belong to). `None` when models/ is not resolved.
+    fn release_bundle(words: Option<&[&str]>) -> Option<Bundle> {
+        use crate::bundle::{Input, Inputs};
+        use crate::generator::Bytes;
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/models"));
+        let read = |name: &str| std::fs::read(dir.join(name)).ok();
+        let input = |b: Option<Vec<u8>>| b.map_or(Input::Missing, |b| Input::Bytes(Bytes::new(b)));
+        let lexicon = match words {
+            None => read(crate::bundle::LEXICON)?,
+            Some(words) => {
+                let mut sorted = words.to_vec();
+                sorted.sort_unstable();
+                let mut builder = fst::MapBuilder::memory();
+                for (i, w) in sorted.iter().enumerate() {
+                    builder.insert(w, 100 + i as u64).unwrap();
+                }
+                builder.into_inner().unwrap()
+            }
+        };
+        let bundle = Bundle::load(Inputs {
+            lexicon: input(Some(lexicon)),
+            loanwords: input(read(crate::bundle::LOANWORDS)),
+            transliteration: input(Some(read(crate::bundle::TRANSLITERATION)?)),
+            language_model: input(Some(read(crate::bundle::LANGUAGE_MODEL)?)),
+            ranker: input(read(crate::bundle::RANKER)),
+            word_emoji: Input::Missing,
+        })
+        .ok()?;
+        (bundle.parts().transliteration == Status::Ok).then_some(bundle)
+    }
+
+    /// Every way a session's kept typing work could go stale, each followed by rankings that
+    /// must have the same bytes as rankings made without it: keystrokes and deletes, a cursor
+    /// moved to other text, resets, other modes, the personal store changing, and other loads
+    /// of the files used with the same session.
+    #[test]
+    fn kept_typing_work_never_changes_a_ranking() {
+        let Some(bundle) = release_bundle(None) else {
+            eprintln!("skip: models/ not resolved");
+            return;
+        };
+        let reloaded = release_bundle(None).unwrap();
+        let other = release_bundle(Some(&["আমি", "ভালো", "ভালোবাসি", "বাংলা", "পরীক্ষা"])).unwrap();
+        let model = bundle.language_model().cloned();
+        let mut kept = Session::new(model.clone());
+        let mut reference = Session::new(model);
+        let mut checked = 0;
+        let mut check = |bundle: &Bundle, kept: &mut Session, before: &str, keys: &str, mode| {
+            let got = rank(bundle, kept, before, keys, mode, 8).map(|r| pack_rank(&r));
+            drop(reference.take_typing());
+            let want = rank(bundle, &mut reference, before, keys, mode, 8).map(|r| pack_rank(&r));
+            assert_eq!(got, want, "{before:?} {keys:?} mode {mode}");
+            // Every correction the generator finds, past the ones a ranking reads.
+            let mut typing = kept.take_typing();
+            let generator = bundle.generator();
+            let got = generator.suggest_kept(&engine_keys(keys), Some(&mut typing));
+            kept.keep_typing(typing);
+            let want = generator.suggest(&engine_keys(keys));
+            assert_eq!(format!("{got:?}"), format!("{want:?}"), "{keys:?}");
+            checked += 1;
+        };
+        let typed = |word: &str| -> Vec<String> {
+            (1..=word.len()).map(|n| word[..n].to_string()).collect()
+        };
+        let context = "আমি তোমাকে ";
+        // Keystrokes, then deletes back into the word and another ending.
+        for keys in typed("bhalobashi") {
+            check(&bundle, &mut kept, context, &keys, MODE_GATE);
+        }
+        for keys in [
+            "bhalobas",
+            "bhalob",
+            "bhalo",
+            "bhalok",
+            "bhaloko",
+            "bhalobashi",
+        ] {
+            check(&bundle, &mut kept, context, keys, MODE_GATE);
+        }
+        // The cursor moved to other text, the same keys again, and text deleted before them.
+        for before in ["", "সে ", "আমি তোমাকে খুব ", "আমি "] {
+            check(&bundle, &mut kept, before, "bhalobas", MODE_GATE);
+        }
+        // The word committed and the next begun; keys the channel does not read; no keys.
+        let next = "আমি তোমাকে ভালোবাসি ";
+        for keys in [
+            "k", "kh", "khu", "khub", "Khub", "khub1", "khub", "", " ", "p",
+        ] {
+            check(&bundle, &mut kept, next, keys, MODE_GATE);
+        }
+        // A reset to an empty field, and the other mode.
+        assert!(kept.sync(""));
+        for keys in typed("porikkha") {
+            check(&bundle, &mut kept, "", &keys, 0);
+        }
+        // The personal store changes: rankings never read it, the next words read it as given.
+        let mut personal = Personal::new(crate::personal::CacheParams::DEFAULT);
+        let receipt = personal.learn(next, "খুবই", Event::Tapped, true, 10);
+        for keys in typed("khub") {
+            check(&bundle, &mut kept, next, &keys, MODE_GATE);
+        }
+        let mut fresh = Session::new(bundle.language_model().cloned());
+        let words = |s: &mut Session, p: &Personal| next_words(s, Some(p), next, "", 8, 20);
+        assert_eq!(words(&mut kept, &personal), words(&mut fresh, &personal));
+        if let Some(receipt) = receipt {
+            personal.unlearn(receipt);
+        }
+        check(&bundle, &mut kept, next, "khu", MODE_GATE);
+        assert_eq!(words(&mut kept, &personal), words(&mut fresh, &personal));
+        personal.clear(1);
+        check(&bundle, &mut kept, next, "khub", MODE_GATE);
+        assert_eq!(words(&mut kept, &personal), words(&mut fresh, &personal));
+        // Other loads used with the same session, back and forth: another lexicon, and the same
+        // files loaded again.
+        for keys in typed("bangladeshe") {
+            check(&other, &mut kept, context, &keys, MODE_GATE);
+            check(&bundle, &mut kept, context, &keys, MODE_GATE);
+            check(&reloaded, &mut kept, context, &keys, MODE_GATE);
+        }
+        assert_eq!(checked, 77);
     }
 
     fn emoji_bundle(file: Option<Vec<u8>>) -> Bundle {

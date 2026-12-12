@@ -79,6 +79,11 @@ struct Q8<'a> {
     q: &'a [u8],
     dense: Vec<f32>,
     half: &'a [u8],
+    /// For half floats, one bit per block of [`HALF_ROWS`] rows: set when every value in the
+    /// block is a normal number (no zero or subnormal), so the block converts the short way.
+    /// Native builds read it; the web build converts with its SIMD kernel.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    normal: Vec<u64>,
 }
 
 impl Q8<'_> {
@@ -127,12 +132,46 @@ impl Q8<'_> {
         debug_assert_eq!(x.len(), self.cols);
         if !self.half.is_empty() {
             // Products first, a row at a time (they vectorize), then the row summed in column
-            // order from -0.0, as `row_dot` sums it: the same bits.
+            // order from -0.0, as `row_dot` sums it: the same bits. Native builds take the
+            // products of a block of rows in one run (against `x` repeated), which leaves no
+            // short remainder per row for the vector loop, and convert the rows of a block of
+            // normal numbers the short way, to the same values.
             let mut p = vec![0.0f32; self.cols];
+            #[cfg(not(target_arch = "wasm32"))]
+            let done = {
+                let cols = self.cols;
+                let blocks = self.rows.min(out.len()) / HALF_ROWS;
+                let xs: Vec<f32> = x[..cols].repeat(HALF_ROWS);
+                let mut ps = vec![0.0f32; cols * HALF_ROWS];
+                for (i, (block, o)) in self
+                    .half
+                    .chunks_exact(2 * cols * HALF_ROWS)
+                    .zip(out.chunks_exact_mut(HALF_ROWS))
+                    .take(blocks)
+                    .enumerate()
+                {
+                    if self
+                        .normal
+                        .get(i / 64)
+                        .is_some_and(|w| w >> (i % 64) & 1 == 1)
+                    {
+                        normal_half_products(block, &xs, &mut ps);
+                    } else {
+                        half_products(block, &xs, &mut ps);
+                    }
+                    for (row, o) in ps.chunks_exact(cols).zip(o) {
+                        *o = row.iter().fold(-0.0, |s, v| s + v);
+                    }
+                }
+                blocks * HALF_ROWS
+            };
+            #[cfg(target_arch = "wasm32")]
+            let done = 0;
             for (o, row) in out
                 .iter_mut()
                 .zip(self.half.chunks_exact(2 * self.cols))
                 .take(self.rows)
+                .skip(done)
             {
                 half_products(row, x, &mut p);
                 *o = p.iter().fold(-0.0, |s, v| s + v);
@@ -230,6 +269,51 @@ fn half_products(row: &[u8], x: &[f32], p: &mut [f32]) {
     simd::half_products(row, x, p);
     #[cfg(not(target_arch = "wasm32"))]
     half_products_scalar(row, x, p);
+}
+
+/// Rows of half floats that share one bit of [`Q8::normal`].
+const HALF_ROWS: usize = 8;
+
+/// Checks `rows` rows of `cols` half floats in one pass: `None` when a value is an infinity or a
+/// NaN (exponent all ones), else [`Q8::normal`], a bit per whole block of [`HALF_ROWS`] rows, set
+/// when no value in the block has a zero exponent (a zero or a subnormal).
+fn half_blocks(half: &[u8], rows: usize, cols: usize) -> Option<Vec<u64>> {
+    let blocks = rows / HALF_ROWS;
+    let mut normal = vec![0u64; blocks.div_ceil(64)];
+    for (i, block) in half.chunks((2 * cols * HALF_ROWS).max(1)).enumerate() {
+        let (mut finite, mut all_normal) = (true, true);
+        for h in block.chunks_exact(2) {
+            // The exponent is bits 2..7 of a half's high byte.
+            let exponent = h[1] & 0x7c;
+            finite &= exponent != 0x7c;
+            all_normal &= exponent != 0;
+        }
+        if !finite {
+            return None;
+        }
+        if all_normal && i < blocks {
+            normal[i / 64] |= 1 << (i % 64);
+        }
+    }
+    Some(normal)
+}
+
+/// [`finite_f16_to_f32`] of a normal half (exponent neither 0 nor 31): the subnormal case
+/// cannot arise, which leaves the exponent's rebasing and the sign. The same value.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[inline(always)]
+fn normal_f16_to_f32(h: u16) -> f32 {
+    let h = u32::from(h);
+    f32::from_bits((((h & 0x7fff) << 13) + (112 << 23)) | ((h & 0x8000) << 16))
+}
+
+/// [`half_products`] of a row of normal halfs.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[inline]
+fn normal_half_products(row: &[u8], x: &[f32], p: &mut [f32]) {
+    for ((pc, h), &v) in p.iter_mut().zip(row.chunks_exact(2)).zip(x) {
+        *pc = normal_f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v;
+    }
 }
 
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -568,15 +652,14 @@ impl<'a> NeuralLm<'a> {
                     q: &[],
                     dense,
                     half: &[],
+                    normal: Vec::new(),
                 });
             }
             let n = rows.checked_mul(cols);
             if kind == KIND_F16 {
                 let half = bytes_at(b, off, n.and_then(|n| n.checked_mul(2)), "tensor data")?;
-                // Exponent all ones is an infinity or a NaN.
-                if half.chunks_exact(2).any(|h| h[1] & 0x7c == 0x7c) {
-                    return Err(NeuralLoadError::InvalidHeader("non-finite weight"));
-                }
+                let normal = half_blocks(half, rows, cols)
+                    .ok_or(NeuralLoadError::InvalidHeader("non-finite weight"))?;
                 return Ok(Q8 {
                     rows,
                     cols,
@@ -584,6 +667,7 @@ impl<'a> NeuralLm<'a> {
                     q: &[],
                     dense: Vec::new(),
                     half,
+                    normal,
                 });
             }
             let scale = f32s(b, off, rows, "tensor data")?;
@@ -595,6 +679,7 @@ impl<'a> NeuralLm<'a> {
                 q,
                 dense: Vec::new(),
                 half: &[],
+                normal: Vec::new(),
             })
         };
         let vecf = |name: &str, n: usize| -> Result<Vec<f32>, NeuralLoadError> {
@@ -773,7 +858,121 @@ impl<'a> NeuralLm<'a> {
             head: Vec::new(),
             top: Vec::new(),
             top_asked: 0,
+            kept: Vec::new(),
+            #[cfg(test)]
+            steps: 0,
         }
+    }
+
+    /// Bring `st` to the ids `want`: the positions it shares with `want` are kept and the rest
+    /// fed. Before `st` leaves a context it keeps that context's last position and answers (see
+    /// [`KeptContext`]), and a context it comes back to is restored from them rather than computed
+    /// again. A position depends only on the ids up to it, so a restored state is the state the
+    /// ids give: the same bits.
+    pub(crate) fn sync(&self, st: &mut NeuralState, want: &[u32]) {
+        if !self.owns(st) {
+            *st = self.new_state();
+        }
+        let common = st
+            .tokens
+            .iter()
+            .zip(want)
+            .take_while(|(a, b)| a == b)
+            .count();
+        if common == st.tokens.len() && common == want.len() {
+            return;
+        }
+        self.keep_context(st, want);
+        st.truncate(common);
+        if common == want.len() {
+            self.restore_context(st, want);
+            return;
+        }
+        for &id in &want[common..want.len() - 1] {
+            self.push(st, id);
+        }
+        if !self.restore_context(st, want) {
+            self.push(st, want[want.len() - 1]);
+        }
+    }
+
+    /// Keep the context `st` holds (its last position and answers) before `st` leaves it for
+    /// `want`. When the kept contexts are full, the oldest one other than `want` makes room.
+    fn keep_context(&self, st: &mut NeuralState, want: &[u32]) {
+        let Some(pos) = st.tokens.len().checked_sub(1) else {
+            return;
+        };
+        if !st.has_hidden {
+            return;
+        }
+        let kvd = self.kv_heads * (self.dim / self.heads);
+        let rows = |kv: &[f32]| -> Vec<f32> {
+            (0..self.layers_n)
+                .flat_map(|l| {
+                    let base = (l * self.ctx + pos) * kvd;
+                    kv[base..base + kvd].iter().copied()
+                })
+                .collect()
+        };
+        let (k, v) = (rows(&st.k), rows(&st.v));
+        st.kept.retain(|c| c.tokens != st.tokens);
+        if st.kept.len() >= KEPT_CONTEXTS {
+            let oldest = st.kept.iter().position(|c| c.tokens != want).unwrap_or(0);
+            st.kept.remove(oldest);
+        }
+        let (mut top, top_asked) = if st.top.len() <= KEPT_TOP {
+            (std::mem::take(&mut st.top), st.top_asked)
+        } else {
+            (Vec::new(), 0)
+        };
+        // A list may sit in room a longer one left; it is kept at its own size.
+        top.shrink_to_fit();
+        let context = KeptContext {
+            tokens: st.tokens.clone(),
+            k,
+            v,
+            hidden: st.hidden.clone(),
+            lse_tail: std::mem::take(&mut st.lse_tail),
+            head: std::mem::take(&mut st.head),
+            top,
+            top_asked,
+        };
+        st.forget_context_caches();
+        st.kept.push(context);
+    }
+
+    /// Restore the kept context `want` into `st` when there is one, from a state at its first
+    /// `want.len() - 1` ids or at `want` itself. Returns whether it was kept.
+    fn restore_context(&self, st: &mut NeuralState, want: &[u32]) -> bool {
+        let Some(pos) = want.len().checked_sub(1) else {
+            return false;
+        };
+        let at_prefix = st.tokens.len() == pos && st.tokens[..] == want[..pos];
+        if !(at_prefix || st.tokens == want) || pos >= self.ctx {
+            return false;
+        }
+        let Some(i) = st.kept.iter().position(|c| c.tokens == want) else {
+            return false;
+        };
+        let c = st.kept.remove(i);
+        let kvd = self.kv_heads * (self.dim / self.heads);
+        for l in 0..self.layers_n {
+            let base = (l * self.ctx + pos) * kvd;
+            st.k[base..base + kvd].copy_from_slice(&c.k[l * kvd..(l + 1) * kvd]);
+            st.v[base..base + kvd].copy_from_slice(&c.v[l * kvd..(l + 1) * kvd]);
+        }
+        let d = self.dim;
+        st.hiddens[pos * d..(pos + 1) * d].copy_from_slice(&c.hidden);
+        st.hidden = c.hidden;
+        st.has_hidden = true;
+        if at_prefix {
+            st.tokens.push(want[pos]);
+        }
+        st.lse_tail = c.lse_tail;
+        st.head = c.head;
+        st.top = c.top;
+        st.top_asked = c.top_asked;
+        true
     }
 
     /// Feed one word id. When the window is full, the older half is dropped and the rest replayed.
@@ -793,6 +992,10 @@ impl<'a> NeuralLm<'a> {
     }
 
     fn step(&self, st: &mut NeuralState, id: u32) {
+        #[cfg(test)]
+        {
+            st.steps += 1;
+        }
         let (d, h, kvh) = (self.dim, self.heads, self.kv_heads);
         let dh = d / h;
         let half = dh / 2;
@@ -806,6 +1009,7 @@ impl<'a> NeuralLm<'a> {
         let mut att = vec![0.0; d];
         let mut tmp = vec![0.0; d];
         let mut scores = vec![0.0; pos + 1];
+        let mut silu_exp = Vec::with_capacity(self.layers.first().map_or(0, |l| l.down.cols));
         for (l, layer) in self.layers.iter().enumerate() {
             rms(&x, &layer.n1, &mut xn);
             layer.qkv.matvec(&xn, &mut qkv);
@@ -853,8 +1057,12 @@ impl<'a> NeuralLm<'a> {
             let mut gu = vec![0.0; 2 * ff];
             layer.up.matvec(&xn, &mut gu);
             let (g, u) = gu.split_at_mut(ff);
-            for (gg, uu) in g.iter_mut().zip(u.iter()) {
-                *gg = *gg / (1.0 + (-*gg).libm_exp()) * uu;
+            // SiLU(g) * u, with the exponentials computed together through `expf_each` first.
+            silu_exp.clear();
+            silu_exp.extend(g.iter().map(|v| -v));
+            crate::math::expf_each(&mut silu_exp);
+            for ((gg, uu), e) in g.iter_mut().zip(u.iter()).zip(&silu_exp) {
+                *gg = *gg / (1.0 + e) * uu;
             }
             layer.down.matvec(g, &mut tmp);
             x.iter_mut().zip(&tmp).for_each(|(a, b)| *a += b);
@@ -875,10 +1083,13 @@ impl<'a> NeuralLm<'a> {
     }
 
     fn head(&self, hv: &[f32]) -> Vec<f32> {
-        let mut head = self.band_logits(0, hv);
-        let mut cl = vec![0.0; self.cluster.rows];
-        self.cluster.matvec(hv, &mut cl);
-        head.extend_from_slice(&cl);
+        // The first band's logits, then the clusters', in one vector of their own length.
+        let mut z = vec![0.0; self.proj[0].rows];
+        self.proj[0].matvec(hv, &mut z);
+        let mut head = vec![0.0; self.emb[0].rows + self.cluster.rows];
+        let (band, clusters) = head.split_at_mut(self.emb[0].rows);
+        self.emb[0].matvec(&z, band);
+        self.cluster.matvec(hv, clusters);
         log_softmax(&mut head);
         head
     }
@@ -1094,6 +1305,34 @@ pub struct NeuralState {
     head: Vec<f32>,
     top: Vec<(u32, f32)>,
     top_asked: usize,
+    /// Contexts the state held before, most recent last.
+    kept: Vec<KeptContext>,
+    /// Model steps run on this state.
+    #[cfg(test)]
+    steps: usize,
+}
+
+/// How many contexts a state keeps besides its own: a keyboard moves between a few contexts that
+/// differ in the last word (the text before the cursor and the alternatives a swipe looks back
+/// at), and each costs a model step and the band normalizers to compute again.
+const KEPT_CONTEXTS: usize = 4;
+
+/// A kept list longer than this is dropped from a [`KeptContext`] (it is computed again when
+/// asked for) so that a large next-word request does not multiply what the state holds.
+const KEPT_TOP: usize = 1024;
+
+/// One context's last position (its keys and values in every layer and its hidden vector) and
+/// the answers computed for it: everything a state at that context holds that a state at its
+/// first `n - 1` ids does not.
+struct KeptContext {
+    tokens: Vec<u32>,
+    k: Vec<f32>,
+    v: Vec<f32>,
+    hidden: Vec<f32>,
+    lse_tail: Vec<Option<f32>>,
+    head: Vec<f32>,
+    top: Vec<(u32, f32)>,
+    top_asked: usize,
 }
 
 impl NeuralState {
@@ -1159,7 +1398,21 @@ fn rotate(x: &mut [f32], cos: &[f32], sin: &[f32]) {
 
 fn log_sum_exp(z: &[f32]) -> f32 {
     let mx = z.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    mx + z.iter().map(|v| (v - mx).libm_exp()).sum::<f32>().libm_ln()
+    // The exponentials a chunk at a time through `expf_each`, summed in order from where
+    // `Iterator::sum` starts: the sum of `exp(v - mx)` over `z`, the same bits.
+    let mut sum: f32 = std::iter::empty::<f32>().sum();
+    let mut e = [0.0f32; 64];
+    for chunk in z.chunks(e.len()) {
+        let e = &mut e[..chunk.len()];
+        for (e, &v) in e.iter_mut().zip(chunk) {
+            *e = v - mx;
+        }
+        crate::math::expf_each(e);
+        for &v in e.iter() {
+            sum += v;
+        }
+    }
+    mx + sum.libm_ln()
 }
 
 fn log_softmax(z: &mut [f32]) {
@@ -1193,6 +1446,92 @@ mod tests {
             .iter()
             .map(|x| x.as_f64().unwrap() as f32)
             .collect()
+    }
+
+    /// The short conversion is the full one on every normal half.
+    #[test]
+    fn normal_halfs_convert_the_short_way_to_the_same_values() {
+        for h in 0..=u16::MAX {
+            if (1..31).contains(&((h >> 10) & 0x1f)) {
+                assert_eq!(
+                    normal_f16_to_f32(h).to_bits(),
+                    finite_f16_to_f32(h).to_bits(),
+                    "{h:#x}"
+                );
+            }
+        }
+    }
+
+    /// A half-float matrix times a vector, a block of rows at a time, gives each row the bits of
+    /// that row's own product: rows of normal numbers, blocks with zeros and subnormals (of
+    /// either sign), and rows past the last whole block.
+    #[test]
+    fn half_float_blocks_answer_like_single_rows() {
+        let cols = 20;
+        let rows = 7 * HALF_ROWS + 5;
+        let mut seed = 3u64;
+        let mut next = || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) as u16
+        };
+        let mut half = Vec::new();
+        for r in 0..rows {
+            for _ in 0..cols {
+                // A sign, an exponent from 1 to 30 and a mantissa: a normal number.
+                let bits = next();
+                let mut h = (bits & 0x83ff) | (1 + next() % 30) << 10;
+                // Zeros and subnormals in some blocks only.
+                if r / HALF_ROWS % 3 == 1 && next() % 7 == 0 {
+                    h &= if next() % 2 == 0 { 0x83ff } else { 0x8000 };
+                }
+                half.extend_from_slice(&h.to_le_bytes());
+            }
+        }
+        let normal = half_blocks(&half, rows, cols).unwrap();
+        let m = Q8 {
+            rows,
+            cols,
+            scale: Vec::new(),
+            q: &[],
+            dense: Vec::new(),
+            half: &half,
+            normal,
+        };
+        let some_normal = (0..rows / HALF_ROWS).any(|i| m.normal[i / 64] >> (i % 64) & 1 == 1);
+        let some_not = (0..rows / HALF_ROWS).any(|i| m.normal[i / 64] >> (i % 64) & 1 == 0);
+        assert!(some_normal && some_not);
+        let x: Vec<f32> = (0..cols)
+            .map(|_| f32::from(next()) / 9000.0 - 3.0)
+            .collect();
+        let mut out = vec![0.0; rows];
+        m.matvec(&x, &mut out);
+        for (r, o) in out.iter().enumerate() {
+            assert_eq!(o.to_bits(), m.row_dot(r, &x).to_bits(), "row {r}");
+        }
+    }
+
+    /// An infinity or a NaN anywhere in a half-float tensor fails its check, in a whole block
+    /// and in the rows past the last one.
+    #[test]
+    fn half_blocks_refuse_infinities_and_nans() {
+        let (rows, cols) = (2 * HALF_ROWS + 3, 5);
+        let one = 0x3c00u16.to_le_bytes();
+        let ones: Vec<u8> = one.repeat(rows * cols);
+        assert_eq!(half_blocks(&ones, rows, cols), Some(vec![0b11]));
+        for at in [0, HALF_ROWS * cols + 2, rows * cols - 1] {
+            for bad in [0x7c00u16, 0xfc00, 0x7e00, 0x7c01] {
+                let mut half = ones.clone();
+                half[2 * at..2 * at + 2].copy_from_slice(&bad.to_le_bytes());
+                assert_eq!(half_blocks(&half, rows, cols), None, "{bad:#x} at {at}");
+            }
+        }
+        // A zero clears its block's bit only.
+        let mut half = ones.clone();
+        half[2 * (HALF_ROWS * cols + 1) + 1] = 0x80;
+        half[2 * (HALF_ROWS * cols + 1)] = 0;
+        assert_eq!(half_blocks(&half, rows, cols), Some(vec![0b01]));
     }
 
     #[test]
@@ -1466,5 +1805,100 @@ mod tests {
             assert_eq!(lm.top_k_cached(&mut st, 3), reference_top[..3]);
             assert_eq!(lm.log_probs_of(&mut st, &ids).unwrap(), reference_lp);
         }
+    }
+
+    /// A state that has left as many contexts as it keeps, and one more, comes back to the
+    /// oldest of them without a step: the context it goes to is kept past the one it leaves.
+    #[test]
+    fn the_context_a_state_goes_back_to_outlasts_the_one_it_leaves() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let mut st = lm.new_state();
+        let context = |last: u32| vec![lm.bos, 2, last];
+        // A, B, C, D, E: the same first words and another last word each.
+        let contexts: Vec<Vec<u32>> = (0..=KEPT_CONTEXTS as u32).map(|i| context(3 + i)).collect();
+        for c in &contexts {
+            lm.sync(&mut st, c);
+            lm.log_probs_of(&mut st, &[1]).unwrap();
+        }
+        assert_eq!(st.kept.len(), KEPT_CONTEXTS);
+        let steps = st.steps;
+        lm.sync(&mut st, &contexts[0]);
+        assert_eq!(st.tokens(), &contexts[0][..]);
+        assert_eq!(st.steps, steps, "going back to A ran a step");
+        let mut fresh = lm.new_state();
+        for &id in &contexts[0] {
+            lm.push(&mut fresh, id);
+        }
+        let ids: Vec<u32> = (0..lm.vocab_size as u32).collect();
+        let bits = |v: Vec<f32>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(
+            bits(lm.log_probs_of(&mut st, &ids).unwrap()),
+            bits(lm.log_probs_of(&mut fresh, &ids).unwrap())
+        );
+    }
+
+    /// A state moved between contexts by `sync` (words replaced, added and dropped, back and
+    /// forth past what it keeps) answers every question with the bits of a state fed its
+    /// context from empty, with its answers asked in any order and only some of them asked.
+    #[test]
+    fn kept_contexts_answer_like_fresh_states() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let ids: Vec<u32> = (0..lm.vocab_size as u32).collect();
+        let mut st = lm.new_state();
+        let mut seed = 7u64;
+        let mut next = |n: usize| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % n
+        };
+        let mut want = vec![lm.bos];
+        let mut restored = 0;
+        for step in 0..400 {
+            match next(6) {
+                // Another last word, as a swipe's alternatives are.
+                0 | 1 if want.len() > 1 => {
+                    let n = want.len();
+                    want[n - 1] = 2 + next(6) as u32;
+                }
+                2 | 3 if want.len() < lm.ctx => want.push(2 + next(6) as u32),
+                4 if want.len() > 1 => {
+                    want.pop();
+                }
+                _ => want.truncate(1 + next(want.len())),
+            }
+            let was_kept = st.tokens() != &want[..] && st.kept.iter().any(|c| c.tokens == want);
+            lm.sync(&mut st, &want);
+            assert_eq!(st.tokens(), &want[..]);
+            // A kept context is restored, not computed again.
+            assert!(!st.kept.iter().any(|c| c.tokens == want));
+            restored += usize::from(was_kept);
+            let mut fresh = lm.new_state();
+            for &id in &want {
+                lm.push(&mut fresh, id);
+            }
+            let bits = |v: Vec<f32>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            // Some questions, so that a context is left with some of its answers computed.
+            for _ in 0..next(3) {
+                if next(2) == 0 {
+                    let k = [1, 2, 3, 4, 5, 8, 1 + next(lm.vocab_size)][next(7)];
+                    assert_eq!(
+                        lm.top_k_cached(&mut st, k),
+                        lm.top_k(&fresh, k),
+                        "step {step}"
+                    );
+                } else {
+                    let from = next(ids.len());
+                    let some = &ids[from..from + next(ids.len() - from) + 1];
+                    assert_eq!(
+                        bits(lm.log_probs_of(&mut st, some).unwrap()),
+                        bits(lm.log_probs_of(&mut fresh, some).unwrap()),
+                        "step {step}: {want:?}"
+                    );
+                }
+            }
+        }
+        assert!(st.kept.len() <= KEPT_CONTEXTS);
+        assert!(restored > 50, "{restored} contexts restored");
     }
 }
