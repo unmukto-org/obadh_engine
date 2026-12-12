@@ -79,6 +79,11 @@ struct Q8<'a> {
     q: &'a [u8],
     dense: Vec<f32>,
     half: &'a [u8],
+    /// For half floats, one bit per block of [`HALF_ROWS`] rows: set when every value in the
+    /// block is a normal number (no zero or subnormal), so the block converts the short way.
+    /// Native builds read it; the web build converts with its SIMD kernel.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    normal: Vec<u64>,
 }
 
 impl Q8<'_> {
@@ -127,12 +132,46 @@ impl Q8<'_> {
         debug_assert_eq!(x.len(), self.cols);
         if !self.half.is_empty() {
             // Products first, a row at a time (they vectorize), then the row summed in column
-            // order from -0.0, as `row_dot` sums it: the same bits.
+            // order from -0.0, as `row_dot` sums it: the same bits. Native builds take the
+            // products of a block of rows in one run (against `x` repeated), which leaves no
+            // short remainder per row for the vector loop, and convert the rows of a block of
+            // normal numbers the short way, to the same values.
             let mut p = vec![0.0f32; self.cols];
+            #[cfg(not(target_arch = "wasm32"))]
+            let done = {
+                let cols = self.cols;
+                let blocks = self.rows.min(out.len()) / HALF_ROWS;
+                let xs: Vec<f32> = x[..cols].repeat(HALF_ROWS);
+                let mut ps = vec![0.0f32; cols * HALF_ROWS];
+                for (i, (block, o)) in self
+                    .half
+                    .chunks_exact(2 * cols * HALF_ROWS)
+                    .zip(out.chunks_exact_mut(HALF_ROWS))
+                    .take(blocks)
+                    .enumerate()
+                {
+                    if self
+                        .normal
+                        .get(i / 64)
+                        .is_some_and(|w| w >> (i % 64) & 1 == 1)
+                    {
+                        normal_half_products(block, &xs, &mut ps);
+                    } else {
+                        half_products(block, &xs, &mut ps);
+                    }
+                    for (row, o) in ps.chunks_exact(cols).zip(o) {
+                        *o = row.iter().fold(-0.0, |s, v| s + v);
+                    }
+                }
+                blocks * HALF_ROWS
+            };
+            #[cfg(target_arch = "wasm32")]
+            let done = 0;
             for (o, row) in out
                 .iter_mut()
                 .zip(self.half.chunks_exact(2 * self.cols))
                 .take(self.rows)
+                .skip(done)
             {
                 half_products(row, x, &mut p);
                 *o = p.iter().fold(-0.0, |s, v| s + v);
@@ -230,6 +269,51 @@ fn half_products(row: &[u8], x: &[f32], p: &mut [f32]) {
     simd::half_products(row, x, p);
     #[cfg(not(target_arch = "wasm32"))]
     half_products_scalar(row, x, p);
+}
+
+/// Rows of half floats that share one bit of [`Q8::normal`].
+const HALF_ROWS: usize = 8;
+
+/// Checks `rows` rows of `cols` half floats in one pass: `None` when a value is an infinity or a
+/// NaN (exponent all ones), else [`Q8::normal`], a bit per whole block of [`HALF_ROWS`] rows, set
+/// when no value in the block has a zero exponent (a zero or a subnormal).
+fn half_blocks(half: &[u8], rows: usize, cols: usize) -> Option<Vec<u64>> {
+    let blocks = rows / HALF_ROWS;
+    let mut normal = vec![0u64; blocks.div_ceil(64)];
+    for (i, block) in half.chunks((2 * cols * HALF_ROWS).max(1)).enumerate() {
+        let (mut finite, mut all_normal) = (true, true);
+        for h in block.chunks_exact(2) {
+            // The exponent is bits 2..7 of a half's high byte.
+            let exponent = h[1] & 0x7c;
+            finite &= exponent != 0x7c;
+            all_normal &= exponent != 0;
+        }
+        if !finite {
+            return None;
+        }
+        if all_normal && i < blocks {
+            normal[i / 64] |= 1 << (i % 64);
+        }
+    }
+    Some(normal)
+}
+
+/// [`finite_f16_to_f32`] of a normal half (exponent neither 0 nor 31): the subnormal case
+/// cannot arise, which leaves the exponent's rebasing and the sign. The same value.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[inline(always)]
+fn normal_f16_to_f32(h: u16) -> f32 {
+    let h = u32::from(h);
+    f32::from_bits((((h & 0x7fff) << 13) + (112 << 23)) | ((h & 0x8000) << 16))
+}
+
+/// [`half_products`] of a row of normal halfs.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[inline]
+fn normal_half_products(row: &[u8], x: &[f32], p: &mut [f32]) {
+    for ((pc, h), &v) in p.iter_mut().zip(row.chunks_exact(2)).zip(x) {
+        *pc = normal_f16_to_f32(u16::from_le_bytes([h[0], h[1]])) * v;
+    }
 }
 
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -568,15 +652,14 @@ impl<'a> NeuralLm<'a> {
                     q: &[],
                     dense,
                     half: &[],
+                    normal: Vec::new(),
                 });
             }
             let n = rows.checked_mul(cols);
             if kind == KIND_F16 {
                 let half = bytes_at(b, off, n.and_then(|n| n.checked_mul(2)), "tensor data")?;
-                // Exponent all ones is an infinity or a NaN.
-                if half.chunks_exact(2).any(|h| h[1] & 0x7c == 0x7c) {
-                    return Err(NeuralLoadError::InvalidHeader("non-finite weight"));
-                }
+                let normal = half_blocks(half, rows, cols)
+                    .ok_or(NeuralLoadError::InvalidHeader("non-finite weight"))?;
                 return Ok(Q8 {
                     rows,
                     cols,
@@ -584,6 +667,7 @@ impl<'a> NeuralLm<'a> {
                     q: &[],
                     dense: Vec::new(),
                     half,
+                    normal,
                 });
             }
             let scale = f32s(b, off, rows, "tensor data")?;
@@ -595,6 +679,7 @@ impl<'a> NeuralLm<'a> {
                 q,
                 dense: Vec::new(),
                 half: &[],
+                normal: Vec::new(),
             })
         };
         let vecf = |name: &str, n: usize| -> Result<Vec<f32>, NeuralLoadError> {
@@ -1326,6 +1411,92 @@ mod tests {
             .iter()
             .map(|x| x.as_f64().unwrap() as f32)
             .collect()
+    }
+
+    /// The short conversion is the full one on every normal half.
+    #[test]
+    fn normal_halfs_convert_the_short_way_to_the_same_values() {
+        for h in 0..=u16::MAX {
+            if (1..31).contains(&((h >> 10) & 0x1f)) {
+                assert_eq!(
+                    normal_f16_to_f32(h).to_bits(),
+                    finite_f16_to_f32(h).to_bits(),
+                    "{h:#x}"
+                );
+            }
+        }
+    }
+
+    /// A half-float matrix times a vector, a block of rows at a time, gives each row the bits of
+    /// that row's own product: rows of normal numbers, blocks with zeros and subnormals (of
+    /// either sign), and rows past the last whole block.
+    #[test]
+    fn half_float_blocks_answer_like_single_rows() {
+        let cols = 20;
+        let rows = 7 * HALF_ROWS + 5;
+        let mut seed = 3u64;
+        let mut next = || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) as u16
+        };
+        let mut half = Vec::new();
+        for r in 0..rows {
+            for _ in 0..cols {
+                // A sign, an exponent from 1 to 30 and a mantissa: a normal number.
+                let bits = next();
+                let mut h = (bits & 0x83ff) | (1 + next() % 30) << 10;
+                // Zeros and subnormals in some blocks only.
+                if r / HALF_ROWS % 3 == 1 && next() % 7 == 0 {
+                    h &= if next() % 2 == 0 { 0x83ff } else { 0x8000 };
+                }
+                half.extend_from_slice(&h.to_le_bytes());
+            }
+        }
+        let normal = half_blocks(&half, rows, cols).unwrap();
+        let m = Q8 {
+            rows,
+            cols,
+            scale: Vec::new(),
+            q: &[],
+            dense: Vec::new(),
+            half: &half,
+            normal,
+        };
+        let some_normal = (0..rows / HALF_ROWS).any(|i| m.normal[i / 64] >> (i % 64) & 1 == 1);
+        let some_not = (0..rows / HALF_ROWS).any(|i| m.normal[i / 64] >> (i % 64) & 1 == 0);
+        assert!(some_normal && some_not);
+        let x: Vec<f32> = (0..cols)
+            .map(|_| f32::from(next()) / 9000.0 - 3.0)
+            .collect();
+        let mut out = vec![0.0; rows];
+        m.matvec(&x, &mut out);
+        for (r, o) in out.iter().enumerate() {
+            assert_eq!(o.to_bits(), m.row_dot(r, &x).to_bits(), "row {r}");
+        }
+    }
+
+    /// An infinity or a NaN anywhere in a half-float tensor fails its check, in a whole block
+    /// and in the rows past the last one.
+    #[test]
+    fn half_blocks_refuse_infinities_and_nans() {
+        let (rows, cols) = (2 * HALF_ROWS + 3, 5);
+        let one = 0x3c00u16.to_le_bytes();
+        let ones: Vec<u8> = one.repeat(rows * cols);
+        assert_eq!(half_blocks(&ones, rows, cols), Some(vec![0b11]));
+        for at in [0, HALF_ROWS * cols + 2, rows * cols - 1] {
+            for bad in [0x7c00u16, 0xfc00, 0x7e00, 0x7c01] {
+                let mut half = ones.clone();
+                half[2 * at..2 * at + 2].copy_from_slice(&bad.to_le_bytes());
+                assert_eq!(half_blocks(&half, rows, cols), None, "{bad:#x} at {at}");
+            }
+        }
+        // A zero clears its block's bit only.
+        let mut half = ones.clone();
+        half[2 * (HALF_ROWS * cols + 1) + 1] = 0x80;
+        half[2 * (HALF_ROWS * cols + 1)] = 0;
+        assert_eq!(half_blocks(&half, rows, cols), Some(vec![0b01]));
     }
 
     #[test]
