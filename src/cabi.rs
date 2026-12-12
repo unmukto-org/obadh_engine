@@ -347,10 +347,10 @@ pub unsafe extern "C" fn obadh_model_frequency(
 /// covers, 0 when none matched), `[u8 count]` (0 to 3), then per emoji `[u8 length]` and its
 /// UTF-8; at most 770 bytes. `text` ends where its last word ends: the text before the caret when
 /// the caret is not inside a word. Of the last three words the longest key wins. Horizontal white
-/// space separates the words of a phrase; a line break, punctuation, a symbol or a run that is not
-/// a Bangla word ends it. Text of any length is taken; the lookup reads its last 4,096 bytes and
-/// never a word the window cuts. No match, or a model without the word emoji file, is the empty
-/// answer with status 0.
+/// space separates the words of a phrase and may follow the last one; a line break, punctuation, a
+/// symbol or a run that is not a Bangla word ends it. Text of any length is taken; the lookup reads
+/// its last 4,096 bytes and never a word the window cuts. No match, or a model without the word
+/// emoji file, is the empty answer with status 0.
 #[no_mangle]
 pub unsafe extern "C" fn obadh_model_word_emoji(
     model: *const ObadhModel,

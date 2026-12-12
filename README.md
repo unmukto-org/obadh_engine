@@ -304,11 +304,12 @@ An app pins an engine version and the matching model files, and ships only the
 bundle files. Corpora, source lexicons and training outputs never ship in an app.
 
 The lexicon and loanword files are built from the word lists of
-[`unmukto-org/obadh_autocorrect_dataset`](https://github.com/unmukto-org/obadh_autocorrect_dataset).
-Its loanword audit, `lexicons/loanwords/verified_expansion_2026-10-09.json`,
-records published Bangla usage, pinned localization message IDs, corpus counts
-and curation decisions. Check it against the shipped files, with a checkout of
-the dataset at `OBADH_AUTOCORRECT_DATA` (default `~/Dev/obadh_autocorrect_dataset`):
+[`unmukto-org/obadh_autocorrect_dataset`](https://github.com/unmukto-org/obadh_autocorrect_dataset),
+an archived, read-only repository kept as the record of where the shipped lexicon came from; the
+built files come from Hugging Face. The dataset's loanword audit,
+`lexicons/loanwords/verified_expansion_2026-10-09.json`, records published Bangla usage, pinned
+localization message IDs, corpus counts and curation decisions. Check it against the shipped
+files, with a checkout of the dataset at `OBADH_AUTOCORRECT_DATA` (default `~/Dev/obadh_autocorrect_dataset`):
 
 ```bash
 cargo build --features cli --bin obadh-autocorrect
