@@ -10,6 +10,7 @@
 use std::mem::ManuallyDrop;
 use std::sync::{Arc, OnceLock};
 
+use crate::generator::TypingMemo;
 use crate::neural::{NeuralLm, NeuralLoadError, NeuralState};
 use crate::neural_text;
 use crate::safety;
@@ -108,6 +109,8 @@ pub struct Session {
     state: Option<NeuralState>,
     /// The state after `<s>` alone, for scores without context (built on first use).
     start: Option<NeuralState>,
+    /// The generator's and the channel's work from the keystrokes before this one.
+    typing: TypingMemo,
 }
 
 /// Fewest next-word candidates one request may draw from the model before giving up on refilling
@@ -130,11 +133,22 @@ impl Session {
             model,
             state,
             start: None,
+            typing: TypingMemo::default(),
         }
     }
 
     pub fn has_model(&self) -> bool {
         self.model.is_some()
+    }
+
+    /// The work kept from earlier keystrokes, taken out for one ranking ([`crate::api::rank`]),
+    /// which hands it back with [`Session::keep_typing`].
+    pub(crate) fn take_typing(&mut self) -> TypingMemo {
+        std::mem::take(&mut self.typing)
+    }
+
+    pub(crate) fn keep_typing(&mut self, typing: TypingMemo) {
+        self.typing = typing;
     }
 
     /// The model input for `committed` (the committed text before the cursor, without the
@@ -419,6 +433,12 @@ mod tests {
         assert_eq!(next.len(), 5);
         assert!(next.windows(2).all(|w| w[0].1 >= w[1].1));
         assert!(s.next_words("", 0).is_empty());
+    }
+
+    #[test]
+    fn sessions_move_and_share_across_threads() {
+        fn send_sync<T: Send + Sync>() {}
+        send_sync::<Session>();
     }
 
     /// A list computed past a request (to the ranking's draw) answers every later request in

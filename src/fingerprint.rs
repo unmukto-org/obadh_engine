@@ -15,6 +15,15 @@
 
 use std::fmt;
 
+/// A number no other loaded artifact in this process has: the identity that work kept from one
+/// artifact (a session's caches) is checked against, where a fingerprint would read every byte.
+/// Never 0, so 0 can mean "none".
+pub(crate) fn next_instance() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// FNV-1a fingerprint over an artifact's raw bytes.
 ///
 /// Stable across platforms and crate versions: identical bytes always hash to

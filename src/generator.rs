@@ -8,7 +8,7 @@ use crate::autocorrect::{
     LoanwordLexicon, LoanwordSearchOptions, RomanRepairOptions, TranslitModel,
     FST_MAX_LEVENSHTEIN_DISTANCE,
 };
-use crate::autocorrect::{translit_channel_input, TRANSLIT_BEAM};
+use crate::autocorrect::{translit_channel_input, SkeletonMemo, TRANSLIT_BEAM};
 use crate::rank::{Channel, Evidence, Proposals, Query};
 use crate::ObadhEngine;
 use std::borrow::Cow;
@@ -151,6 +151,17 @@ impl Generator {
     /// Every correction for an engine input, best first in the generator's own order, with the
     /// deterministic baseline and its lexicon frequency. `None` for blank input.
     pub fn suggest(&self, input: &str) -> Option<FstSuggestResult> {
+        self.suggest_kept(input, None)
+    }
+
+    /// [`Generator::suggest`], resuming the searches `kept` holds from earlier inputs. The answer
+    /// is the same.
+    pub(crate) fn suggest_kept(
+        &self,
+        input: &str,
+        kept: Option<&mut TypingMemo>,
+    ) -> Option<FstSuggestResult> {
+        let skeletons = kept.map(|k| &mut k.skeletons);
         if input.trim().is_empty() {
             return None;
         }
@@ -207,11 +218,12 @@ impl Generator {
         };
         let mut result = self
             .lexicon
-            .suggest_with_repaired_baselines_and_loanwords(
+            .suggest_kept(
                 &baseline,
                 &repaired_baselines,
                 &loanword_matches,
                 options,
+                skeletons,
             )
             .ok()?;
         keep_deliberate_word(
@@ -336,6 +348,15 @@ impl<D: AsRef<[u8]>> Channel for TranslitChannel<'_, D> {
     }
 }
 
+/// Work a session keeps from one keystroke to the next, so that typing a word key by key resumes
+/// the generator's searches instead of starting them over. It holds only answers that are pure
+/// functions of what they were computed from (the input and the loaded files, each checked by
+/// identity), so it never changes an answer.
+#[derive(Default)]
+pub(crate) struct TypingMemo {
+    skeletons: SkeletonMemo,
+}
+
 /// What the generator makes of one keystroke's raw keys: everything a ranking query needs
 /// except the committed text. Every caller (C ABI, web, tools) builds queries through this, so
 /// the literal, its frequency, the corrections and the channel cannot differ between them.
@@ -354,11 +375,16 @@ pub struct Typed<'g> {
 impl Generator {
     /// Build the generator's half of a ranking query from raw keys.
     pub fn typed(&self, raw: &str) -> Typed<'_> {
+        self.typed_kept(raw, None)
+    }
+
+    /// [`Generator::typed`], resuming the searches `kept` holds.
+    pub(crate) fn typed_kept(&self, raw: &str, kept: Option<&mut TypingMemo>) -> Typed<'_> {
         let keys = engine_keys(raw);
         let literal = self.transliterate(&keys);
         let literal_frequency = self.frequency(&literal);
         let candidates = self
-            .suggest(&keys)
+            .suggest_kept(&keys, kept)
             .map(|r| {
                 r.candidates
                     .iter()
