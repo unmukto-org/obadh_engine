@@ -859,6 +859,8 @@ impl<'a> NeuralLm<'a> {
             top: Vec::new(),
             top_asked: 0,
             kept: Vec::new(),
+            #[cfg(test)]
+            steps: 0,
         }
     }
 
@@ -880,7 +882,7 @@ impl<'a> NeuralLm<'a> {
         if common == st.tokens.len() && common == want.len() {
             return;
         }
-        self.keep_context(st);
+        self.keep_context(st, want);
         st.truncate(common);
         if common == want.len() {
             self.restore_context(st, want);
@@ -894,8 +896,9 @@ impl<'a> NeuralLm<'a> {
         }
     }
 
-    /// Keep the context `st` holds (its last position and answers) before `st` leaves it.
-    fn keep_context(&self, st: &mut NeuralState) {
+    /// Keep the context `st` holds (its last position and answers) before `st` leaves it for
+    /// `want`. When the kept contexts are full, the oldest one other than `want` makes room.
+    fn keep_context(&self, st: &mut NeuralState, want: &[u32]) {
         let Some(pos) = st.tokens.len().checked_sub(1) else {
             return;
         };
@@ -914,7 +917,8 @@ impl<'a> NeuralLm<'a> {
         let (k, v) = (rows(&st.k), rows(&st.v));
         st.kept.retain(|c| c.tokens != st.tokens);
         if st.kept.len() >= KEPT_CONTEXTS {
-            st.kept.remove(0);
+            let oldest = st.kept.iter().position(|c| c.tokens != want).unwrap_or(0);
+            st.kept.remove(oldest);
         }
         let (mut top, top_asked) = if st.top.len() <= KEPT_TOP {
             (std::mem::take(&mut st.top), st.top_asked)
@@ -988,6 +992,10 @@ impl<'a> NeuralLm<'a> {
     }
 
     fn step(&self, st: &mut NeuralState, id: u32) {
+        #[cfg(test)]
+        {
+            st.steps += 1;
+        }
         let (d, h, kvh) = (self.dim, self.heads, self.kv_heads);
         let dh = d / h;
         let half = dh / 2;
@@ -1299,6 +1307,9 @@ pub struct NeuralState {
     top_asked: usize,
     /// Contexts the state held before, most recent last.
     kept: Vec<KeptContext>,
+    /// Model steps run on this state.
+    #[cfg(test)]
+    steps: usize,
 }
 
 /// How many contexts a state keeps besides its own: a keyboard moves between a few contexts that
@@ -1794,6 +1805,36 @@ mod tests {
             assert_eq!(lm.top_k_cached(&mut st, 3), reference_top[..3]);
             assert_eq!(lm.log_probs_of(&mut st, &ids).unwrap(), reference_lp);
         }
+    }
+
+    /// A state that has left as many contexts as it keeps, and one more, comes back to the
+    /// oldest of them without a step: the context it goes to is kept past the one it leaves.
+    #[test]
+    fn the_context_a_state_goes_back_to_outlasts_the_one_it_leaves() {
+        let lm = NeuralLm::from_bytes(FIXTURE).unwrap();
+        let mut st = lm.new_state();
+        let context = |last: u32| vec![lm.bos, 2, last];
+        // A, B, C, D, E: the same first words and another last word each.
+        let contexts: Vec<Vec<u32>> = (0..=KEPT_CONTEXTS as u32).map(|i| context(3 + i)).collect();
+        for c in &contexts {
+            lm.sync(&mut st, c);
+            lm.log_probs_of(&mut st, &[1]).unwrap();
+        }
+        assert_eq!(st.kept.len(), KEPT_CONTEXTS);
+        let steps = st.steps;
+        lm.sync(&mut st, &contexts[0]);
+        assert_eq!(st.tokens(), &contexts[0][..]);
+        assert_eq!(st.steps, steps, "going back to A ran a step");
+        let mut fresh = lm.new_state();
+        for &id in &contexts[0] {
+            lm.push(&mut fresh, id);
+        }
+        let ids: Vec<u32> = (0..lm.vocab_size as u32).collect();
+        let bits = |v: Vec<f32>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(
+            bits(lm.log_probs_of(&mut st, &ids).unwrap()),
+            bits(lm.log_probs_of(&mut fresh, &ids).unwrap())
+        );
     }
 
     /// A state moved between contexts by `sync` (words replaced, added and dropped, back and
