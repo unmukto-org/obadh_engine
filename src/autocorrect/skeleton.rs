@@ -191,6 +191,16 @@ impl SkeletonAutomaton {
         // vowel / vowel-sign / hasant / other mark.
         if consonant_class(ch, false).is_some() {
             state.held = Some(ch);
+            // A consonant that cannot be the next one wanted, with or without a phota after
+            // it, ends the branch here rather than at the next character: no word through it
+            // matches.
+            if let Some(&wanted) = self.target.get(state.matched) {
+                if consonant_class(ch, false) != Some(wanted)
+                    && consonant_class(ch, true) != Some(wanted)
+                {
+                    state.dead = true;
+                }
+            }
         }
         state
     }
@@ -425,5 +435,56 @@ mod tests {
         assert!(automaton_accepts("বড়", "বড়ি"));
         // র (rhotic) must NOT match ড় (flap): distinct phonemes.
         assert!(!automaton_accepts("বর", "বড়"));
+    }
+
+    /// A search with the automaton finds exactly the words whose skeleton is the baseline's,
+    /// for words made of every consonant (with and without a phota) between vowel signs.
+    #[test]
+    fn search_finds_every_word_with_the_skeleton() {
+        use fst::{IntoStreamer, Streamer};
+        let consonants = [
+            "ক",
+            "র",
+            "ড",
+            "ড\u{09BC}",
+            "ঢ\u{09BC}",
+            "য",
+            "য\u{09BC}",
+            "জ",
+            "ম",
+            "\u{09DC}",
+        ];
+        let signs = ["", "া", "ি", "্", "ং"];
+        let mut words: Vec<String> = Vec::new();
+        for a in consonants {
+            for x in signs {
+                for b in consonants {
+                    for y in signs {
+                        words.push(format!("{a}{x}{b}{y}"));
+                        words.push(format!("আ{a}{x}{b}{y}ম"));
+                    }
+                }
+            }
+        }
+        words.sort();
+        words.dedup();
+        let map = fst::Map::from_iter(words.iter().map(|w| (w.as_bytes(), 1u64))).unwrap();
+        for baseline in ["কর", "কড়", "বড়", "যয়", "জয", "করম", "ড়ড", "আকম", "মম্", "ক্র"]
+        {
+            let Some(automaton) = SkeletonAutomaton::for_baseline(baseline) else {
+                continue;
+            };
+            let mut found = Vec::new();
+            let mut stream = map.search(automaton).into_stream();
+            while let Some((key, _)) = stream.next() {
+                found.push(String::from_utf8(key.to_vec()).unwrap());
+            }
+            let want: Vec<String> = words
+                .iter()
+                .filter(|w| shares_skeleton(baseline, w))
+                .cloned()
+                .collect();
+            assert_eq!(found, want, "{baseline}");
+        }
     }
 }
