@@ -4,8 +4,8 @@
 //! Autocorrect asks it about the candidates for the word being typed; suggestions ask it for the
 //! most likely next words. The network is a small decoder transformer (RMSNorm, rotary positions,
 //! grouped-query attention, SwiGLU) with one adaptive word table shared by input and output, so
-//! rare words cost few bytes. Weights are int8 with one f32 scale per row and are read straight
-//! from the artifact bytes, which callers memory-map; only scales and norms are copied out.
+//! rare words cost few bytes. Int8 weights and the binary16 rare-word table are read straight
+//! from the mapped artifact. Small f32 projections, scales and norms are decoded on load.
 //!
 //! [`NeuralState`] keeps the attention keys and values of the words already seen, so adding a word
 //! costs one position through the network rather than the whole sentence again.
@@ -23,6 +23,9 @@ const TABLE_ENTRY_LEN: usize = 56;
 const KIND_F32: u32 = 0;
 const KIND_I8: u32 = 1;
 const KIND_F16: u32 = 2;
+const KIND_F16_TILED: u32 = 3;
+
+mod tiles;
 const MAX_BANDS: usize = 4;
 // Upper bounds on every header dimension. They are far above any real model and keep a damaged or
 // hostile header from requesting gigabytes before a size check fails (or from overflowing `usize`
@@ -68,7 +71,6 @@ impl fmt::Display for NeuralLoadError {
 
 impl Error for NeuralLoadError {}
 
-/// An int8 matrix: `rows` rows of `cols` values, value = `q[r][c] * scale[r]`.
 /// A weight matrix: int8 rows with one f32 scale each (value = `q[r][c] * scale[r]`); plain f32 in
 /// `dense` for the small projections whose rounding flips near-tied words; or IEEE half floats read
 /// in place from `half` for the rare-word table (one dominant column makes per-row int8 too coarse).
@@ -79,10 +81,9 @@ struct Q8<'a> {
     q: &'a [u8],
     dense: Vec<f32>,
     half: &'a [u8],
-    /// For half floats, one bit per block of [`HALF_ROWS`] rows: set when every value in the
-    /// block is a normal number (no zero or subnormal), so the block converts the short way.
-    /// Native builds read it; the web build converts with its SIMD kernel.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    tiled: bool,
+    /// One bit per complete block for the short half conversion. The block size and
+    /// eligible values are determined by the weight layout.
     normal: Vec<u64>,
 }
 
@@ -96,6 +97,13 @@ impl Q8<'_> {
     #[inline]
     fn row_dot(&self, r: usize, x: &[f32]) -> f32 {
         if !self.half.is_empty() {
+            if self.tiled {
+                return x
+                    .iter()
+                    .enumerate()
+                    .map(|(c, &v)| finite_f16_to_f32(self.half_bits(r, c)) * v)
+                    .fold(-0.0, |s, p| s + p);
+            }
             let row = &self.half[2 * r * self.cols..2 * (r + 1) * self.cols];
             // In column order from -0.0, as `matvec` sums every row.
             return row
@@ -110,15 +118,21 @@ impl Q8<'_> {
         dot_q8(self.row(r), x) * self.scale[r]
     }
 
+    fn half_bits(&self, r: usize, c: usize) -> u16 {
+        let at = if self.tiled {
+            tiles::index(self.rows, self.cols, r, c)
+        } else {
+            r * self.cols + c
+        } * 2;
+        u16::from_le_bytes([self.half[at], self.half[at + 1]])
+    }
+
     /// Row `r` as f32 values.
     fn row_values(&self, r: usize, out: &mut [f32]) {
         for (c, o) in out.iter_mut().enumerate().take(self.cols) {
             let at = r * self.cols + c;
             *o = if !self.half.is_empty() {
-                f16_to_f32(u16::from_le_bytes([
-                    self.half[2 * at],
-                    self.half[2 * at + 1],
-                ]))
+                f16_to_f32(self.half_bits(r, c))
             } else if !self.dense.is_empty() {
                 self.dense[at]
             } else {
@@ -130,6 +144,13 @@ impl Q8<'_> {
     /// `out[r] = dot(row r, x)` for every row.
     fn matvec(&self, x: &[f32], out: &mut [f32]) {
         debug_assert_eq!(x.len(), self.cols);
+        if self.tiled {
+            let used = tiles::matvec(self.half, x, out, &self.normal);
+            for (row, value) in out.iter_mut().enumerate().take(self.rows).skip(used) {
+                *value = self.row_dot(row, x);
+            }
+            return;
+        }
         if !self.half.is_empty() {
             // Products first, a row at a time (they vectorize), then the row summed in column
             // order from -0.0, as `row_dot` sums it: the same bits. Native builds take the
@@ -640,7 +661,10 @@ impl<'a> NeuralLm<'a> {
             let &(kind, r, c, off) = table
                 .get(name)
                 .ok_or_else(|| NeuralLoadError::MissingTensor(name.into()))?;
-            if r != rows || c != cols || !matches!(kind, KIND_I8 | KIND_F32 | KIND_F16) {
+            if r != rows
+                || c != cols
+                || !matches!(kind, KIND_I8 | KIND_F32 | KIND_F16 | KIND_F16_TILED)
+            {
                 return Err(NeuralLoadError::TensorShape(name.into()));
             }
             if kind == KIND_F32 {
@@ -652,14 +676,20 @@ impl<'a> NeuralLm<'a> {
                     q: &[],
                     dense,
                     half: &[],
+                    tiled: false,
                     normal: Vec::new(),
                 });
             }
             let n = rows.checked_mul(cols);
-            if kind == KIND_F16 {
+            if matches!(kind, KIND_F16 | KIND_F16_TILED) {
                 let half = bytes_at(b, off, n.and_then(|n| n.checked_mul(2)), "tensor data")?;
-                let normal = half_blocks(half, rows, cols)
-                    .ok_or(NeuralLoadError::InvalidHeader("non-finite weight"))?;
+                let tiled = kind == KIND_F16_TILED;
+                let normal = if tiled {
+                    tiles::validate(half, rows, cols)
+                } else {
+                    half_blocks(half, rows, cols)
+                }
+                .ok_or(NeuralLoadError::InvalidHeader("non-finite weight"))?;
                 return Ok(Q8 {
                     rows,
                     cols,
@@ -667,6 +697,7 @@ impl<'a> NeuralLm<'a> {
                     q: &[],
                     dense: Vec::new(),
                     half,
+                    tiled,
                     normal,
                 });
             }
@@ -679,6 +710,7 @@ impl<'a> NeuralLm<'a> {
                 q,
                 dense: Vec::new(),
                 half: &[],
+                tiled: false,
                 normal: Vec::new(),
             })
         };
@@ -1497,6 +1529,7 @@ mod tests {
             q: &[],
             dense: Vec::new(),
             half: &half,
+            tiled: false,
             normal,
         };
         let some_normal = (0..rows / HALF_ROWS).any(|i| m.normal[i / 64] >> (i % 64) & 1 == 1);
@@ -1509,6 +1542,37 @@ mod tests {
         m.matvec(&x, &mut out);
         for (r, o) in out.iter().enumerate() {
             assert_eq!(o.to_bits(), m.row_dot(r, &x).to_bits(), "row {r}");
+        }
+
+        let mut tiled = Vec::with_capacity(half.len());
+        let mut blocks = half.chunks_exact(16 * cols);
+        for block in &mut blocks {
+            for col in 0..cols {
+                for row in 0..8 {
+                    let at = 2 * (row * cols + col);
+                    tiled.extend_from_slice(&block[at..at + 2]);
+                }
+            }
+        }
+        tiled.extend_from_slice(blocks.remainder());
+        let packed = Q8 {
+            half: &tiled,
+            tiled: true,
+            normal: tiles::validate(&tiled, rows, cols).unwrap(),
+            ..m
+        };
+        let mut actual = vec![0.0; rows];
+        packed.matvec(&x, &mut actual);
+        for (r, (a, b)) in out.iter().zip(&actual).enumerate() {
+            assert_eq!(a.to_bits(), b.to_bits(), "tiled row {r}");
+            assert_eq!(a.to_bits(), packed.row_dot(r, &x).to_bits());
+            let mut values = vec![0.0; cols];
+            packed.row_values(r, &mut values);
+            for (c, v) in values.iter().enumerate() {
+                let at = 2 * (r * cols + c);
+                let h = u16::from_le_bytes([half[at], half[at + 1]]);
+                assert_eq!(v.to_bits(), f16_to_f32(h).to_bits());
+            }
         }
     }
 

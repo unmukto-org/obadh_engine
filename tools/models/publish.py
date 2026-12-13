@@ -113,9 +113,10 @@ def stage(_args):
         "obadh_lm": {
             "repository": m.group(1) if m else LM_REPO,
             "commit": m.group(2) if m else None,
-            "file": LM_FILE,
+            "file": m.group(3) if m else LM_FILE,
             "bytes": lm["bytes"],
             "sha256": lm["sha256"],
+            **provenance.get("obadh_lm", {}),
         },
     }
     shutil.rmtree(STAGE, ignore_errors=True)
