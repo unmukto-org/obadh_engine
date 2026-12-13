@@ -1,5 +1,14 @@
 {
   "about": "What built each file of unmukto/obadh_engine, from which inputs. tools/models/publish.py copies it into the repository's manifest.json with every file's size and SHA-256.",
+  "obadh_lm": {
+    "built_by": "tools/models/repack_lm.py",
+    "input": {
+      "repository": "unmukto/obadh-lm",
+      "commit": "925e6a98c2a4cfff4963b929962a05a04b0b0051",
+      "file": "obadh-lm.obnlm",
+      "sha256": "c810529fe6f5c462ff5e45da19d5ca972492cd427162a095f2ade0455fec1b44"
+    }
+  },
   "files": {
     "bn.fst": {
       "what": "The Bangla lexicon: 845,461 words with corpus frequencies, as a finite-state map.",
@@ -52,9 +61,17 @@
     "ranker.obrank": {
       "what": "The correction ranker: 200 gradient-boosted trees over the generator's evidence and obadh-lm, with a calibrated probability of none of the candidates. Bound to the exact files of this set and the pinned obadh-lm.",
       "built_by": "tools/eval/rank/train.py --final 200, tools/eval/rank/export.py, obadh-rank-pack",
+      "binding": "tools/models/repack_lm.py packs the rare-word weights into eight-row tiles and binds the ranker to the resulting model file. The trees and calibration are unchanged.",
       "inputs": [
         {
           "name": "The romanization benchmark's train and select parts (tools/eval/romanization), auto and gold contexts, 439,400 words; calibrated on its calib part (54,480 words). Its test part is not used for training."
+        },
+        {
+          "name": "Ranker input to the packer",
+          "repository": "https://huggingface.co/unmukto/obadh_engine",
+          "commit": "72b53b67beaec08c406208dce2457116f16fad21",
+          "path": "ranker.obrank",
+          "sha256": "90ebbd8d91d8cbce807a73a7b26767cda18b207c749cb0cf5a172ac8f01dd112"
         }
       ],
       "checked": "obadh-rank-pack --check against 2 x 2,000 golden queries: 46,871 scores bit-exact, 4,000 probabilities of none within 1e-6."

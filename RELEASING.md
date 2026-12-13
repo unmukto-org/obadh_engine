@@ -82,11 +82,16 @@ The model files go to Hugging Face before the code release that pins them, in th
 order of docs/design/web-1.0.md, section 4.1:
 
 1. obadh-lm is published from the `obadh-lm` repository to `unmukto/obadh-lm`;
-   its line in `models.lock` takes the source `hf:unmukto/obadh-lm@COMMIT/obadh-lm.obnlm`.
-2. With the five files in `models/` (each matching `models.lock`),
+   its line in `models.lock` takes the source `hf:unmukto/obadh-lm@COMMIT/PATH`, with the
+   pinned remote filename as `PATH` and the local filename `obadh-lm.obnlm`.
+   To pack a row-major binary16 rare-word table, run
+   `python3 tools/models/repack_lm.py SOURCE_MODEL SOURCE_RANKER OUTPUT_DIR`. This changes the
+   tensor layout and model fingerprint, and binds the ranker to the packed model without changing
+   its trees or calibration.
+2. With all six files in `models/` (each matching `models.lock`),
    `tools/models/publish.py stage` opens them as one bundle with every part loaded
    and the ranker bound, runs the C-vs-web parity check on them, and writes the
-   repository's content to `target/models-release/`: the four engine files,
+   repository's content to `target/models-release/`: the five engine files,
    `manifest.json` (sizes, SHA-256, `tools/models/provenance.json` and the pinned
    obadh-lm) and the card (`tools/models/card.md`, which the owner approves).
 3. `tools/models/publish.py upload --yes` uploads it to `unmukto/obadh_engine`
