@@ -8,6 +8,8 @@ Releases before `0.7.0` predate this file; see the git history and tags for thos
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
 ### Changed
 
 - Next-word scoring processes eight rare-word rows at a time. The packed model keeps the same
